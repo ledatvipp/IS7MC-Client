@@ -1,6 +1,7 @@
 //! LauncherOrchestrator — authoritative state machine implementing all commands in `docs/CONTRACTS.md`.
 
 pub mod hardware_tuner;
+pub mod news_feed;
 pub mod status_probe;
 
 use std::collections::HashSet;
@@ -24,9 +25,9 @@ use launcher_contracts::{
     CachePreview, CatalogEntry, ClassicFlavor, DeviceCodeChallenge, DiagnosticsExportResult,
     Engine, EngineCapability, ErrorCode, EventKind, HardwareProfile, Language, LaunchScope,
     LauncherError, LauncherProfile, LauncherResult, LauncherSettings, LauncherSnapshot,
-    ManifestPayload, OperationEvent, OperationState, PlatformInfo, PlayPlan, ProfilePatch,
-    SaveProfileResult, ServerOnlineState, ServerStatusSnapshot, SupportStatus, UpdateOffer,
-    CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
+    ManifestPayload, NewsFeed, OperationEvent, OperationState, PlatformInfo, PlayPlan,
+    ProfilePatch, SaveProfileResult, ServerOnlineState, ServerStatusSnapshot, SupportStatus,
+    UpdateOffer, CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
 };
 use manifest_core::{bundled_fallback_manifest, is_artifact_revoked, resolve_catalog_entry};
 use serde::{Deserialize, Serialize};
@@ -918,6 +919,10 @@ impl LauncherOrchestrator {
             }
         };
         hardware_tuner::compute_generous_recommendation(&hw, engine)
+    }
+
+    pub async fn get_news_feed(&self) -> NewsFeed {
+        news_feed::fetch_news_feed().await
     }
 
     pub fn data_root(&self) -> PathBuf {

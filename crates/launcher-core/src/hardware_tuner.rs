@@ -1,7 +1,8 @@
-//! Real host hardware detection and generous ("headroom-first") Minecraft AI tuner.
+//! Real host hardware detection and generous ("headroom-first") Minecraft AI tuner v2.
 
 use launcher_contracts::{
-    AiTuneRecommendation, Engine, GpuTier, GraphicsPreset, HardwareProfile, ProfilePatch,
+    AiPresetOption, AiTuneRecommendation, Engine, GpuTier, GraphicsPreset, HardwareProfile,
+    ProfilePatch,
 };
 use serde::Deserialize;
 
@@ -21,6 +22,8 @@ struct CimCpu {
     cores: Option<u32>,
     #[serde(default)]
     logical: Option<u32>,
+    #[serde(default)]
+    max_mhz: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -29,10 +32,14 @@ struct CimGpu {
     name: Option<String>,
     #[serde(default)]
     vram_bytes: Option<u64>,
+    #[serde(default)]
+    driver_version: Option<String>,
+    #[serde(default)]
+    refresh_hz: Option<u32>,
 }
 
 #[cfg(windows)]
-fn detect_total_ram_mib() -> u64 {
+fn detect_ram_mib() -> (u64, Option<u64>) {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
     let mut status = MEMORYSTATUSEX {
@@ -50,15 +57,17 @@ fn detect_total_ram_mib() -> u64 {
     #[allow(unsafe_code)]
     let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
     if ok != 0 && status.ullTotalPhys > 0 {
-        status.ullTotalPhys / (1024 * 1024)
+        let total = status.ullTotalPhys / (1024 * 1024);
+        let avail = status.ullAvailPhys / (1024 * 1024);
+        (total, Some(avail))
     } else {
-        8192
+        (8192, None)
     }
 }
 
 #[cfg(not(windows))]
-fn detect_total_ram_mib() -> u64 {
-    8192
+fn detect_ram_mib() -> (u64, Option<u64>) {
+    (8192, None)
 }
 
 /// Prefer discrete GPUs (NVIDIA / AMD RX / Intel Arc discrete) over integrated adapters when multiple exist.
@@ -91,7 +100,6 @@ pub fn classify_gpu(gpu_name: &str, vram_mib: Option<u64>) -> GpuTier {
         .replace("(tm)", "");
     let vram = vram_mib.unwrap_or(0);
 
-    // High-tier discrete GPUs
     let high_tokens = [
         "rtx 3060", "rtx 3070", "rtx 3080", "rtx 3090", "rtx 40", "rtx 50", "rtx 2080", "rtx 2070",
         "rx 67", "rx 68", "rx 69", "rx 77", "rx 78", "rx 79", "rx 90", "arc b580", "arc b570",
@@ -100,7 +108,6 @@ pub fn classify_gpu(gpu_name: &str, vram_mib: Option<u64>) -> GpuTier {
         return GpuTier::DedicatedHigh;
     }
 
-    // Mid-tier discrete GPUs
     let mid_tokens = [
         "nvidia",
         "geforce",
@@ -127,18 +134,16 @@ pub fn classify_gpu(gpu_name: &str, vram_mib: Option<u64>) -> GpuTier {
         };
     }
 
-    // Modern integrated GPUs
     let modern_igpu_tokens = [
         "iris xe",
         "iris plus",
-        "intel(r) arc",
         "intel arc",
         "radeon 680m",
         "radeon 780m",
         "radeon 760m",
         "radeon 890m",
         "radeon 880m",
-        "radeon(tm) graphics",
+        "radeon graphics",
         "vega",
     ];
     if modern_igpu_tokens.iter().any(|tok| lower.contains(tok)) {
@@ -165,15 +170,17 @@ async fn query_cim_hardware() -> Option<CimHardwareOutput> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let script = r#"
 $ErrorActionPreference = 'SilentlyContinue'
-$c = Get-CimInstance Win32_Processor | Select-Object -First 1 Name, NumberOfCores, NumberOfLogicalProcessors
+$c = Get-CimInstance Win32_Processor | Select-Object -First 1 Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed
 $gs = @(Get-CimInstance Win32_VideoController | ForEach-Object {
   [pscustomobject]@{
     name = [string]$_.Name
     vram_bytes = if ($_.AdapterRAM -and $_.AdapterRAM -gt 0) { [uint64]$_.AdapterRAM } else { $null }
+    driver_version = if ($_.DriverVersion) { [string]$_.DriverVersion } else { $null }
+    refresh_hz = if ($_.CurrentRefreshRate -and $_.CurrentRefreshRate -gt 0) { [uint32]$_.CurrentRefreshRate } else { $null }
   }
 })
 $out = [pscustomobject]@{
-  cpu = if ($c) { [pscustomobject]@{ name = [string]$c.Name; cores = [uint32]$c.NumberOfCores; logical = [uint32]$c.NumberOfLogicalProcessors } } else { $null }
+  cpu = if ($c) { [pscustomobject]@{ name = [string]$c.Name; cores = [uint32]$c.NumberOfCores; logical = [uint32]$c.NumberOfLogicalProcessors; max_mhz = if ($c.MaxClockSpeed) { [uint32]$c.MaxClockSpeed } else { $null } } } else { $null }
   gpus = $gs
 }
 $out | ConvertTo-Json -Compress -Depth 4
@@ -184,7 +191,7 @@ $out | ConvertTo-Json -Compress -Depth 4
         .creation_flags(CREATE_NO_WINDOW)
         .output();
 
-    let output = tokio::time::timeout(std::time::Duration::from_millis(2500), fut)
+    let output = tokio::time::timeout(std::time::Duration::from_millis(2600), fut)
         .await
         .ok()?
         .ok()?;
@@ -205,29 +212,32 @@ async fn query_cim_hardware() -> Option<CimHardwareOutput> {
 }
 
 pub async fn detect_hardware_profile() -> HardwareProfile {
-    let total_ram_mib = detect_total_ram_mib();
+    let (total_ram_mib, available_ram_mib) = detect_ram_mib();
     let default_logical = std::thread::available_parallelism()
         .map(|n| n.get() as u32)
         .unwrap_or(4);
 
     let cim = query_cim_hardware().await;
-    let (cpu_name, cpu_cores, cpu_logical) = match cim.as_ref().and_then(|c| c.cpu.as_ref()) {
-        Some(cpu) => (
-            cpu.name
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Unknown CPU")
-                .to_string(),
-            cpu.cores.unwrap_or(default_logical.max(2) / 2),
-            cpu.logical.unwrap_or(default_logical),
-        ),
-        None => (
-            "Unknown CPU".to_string(),
-            default_logical.max(2) / 2,
-            default_logical,
-        ),
-    };
+    let (cpu_name, cpu_cores, cpu_logical, cpu_max_mhz) =
+        match cim.as_ref().and_then(|c| c.cpu.as_ref()) {
+            Some(cpu) => (
+                cpu.name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Unknown CPU")
+                    .to_string(),
+                cpu.cores.unwrap_or(default_logical.max(2) / 2),
+                cpu.logical.unwrap_or(default_logical),
+                cpu.max_mhz,
+            ),
+            None => (
+                "Unknown CPU".to_string(),
+                default_logical.max(2) / 2,
+                default_logical,
+                None,
+            ),
+        };
 
     let best_gpu = cim.and_then(|c| {
         c.gpus
@@ -238,12 +248,13 @@ pub async fn detect_hardware_profile() -> HardwareProfile {
                     return None;
                 }
                 let vram_mib = g.vram_bytes.map(|b| b / (1024 * 1024));
-                Some((name, vram_mib))
+                Some((name, vram_mib, g.driver_version, g.refresh_hz))
             })
-            .max_by_key(|(name, vram)| gpu_preference_score(name, *vram))
+            .max_by_key(|(name, vram, _, _)| gpu_preference_score(name, *vram))
     });
 
-    let (gpu_name, gpu_vram_mib) = best_gpu.unwrap_or_else(|| ("Unknown GPU".to_string(), None));
+    let (gpu_name, gpu_vram_mib, gpu_driver_version, display_refresh_hz) =
+        best_gpu.unwrap_or_else(|| ("Unknown GPU".to_string(), None, None, None));
     let gpu_tier = classify_gpu(&gpu_name, gpu_vram_mib);
 
     HardwareProfile {
@@ -251,30 +262,69 @@ pub async fn detect_hardware_profile() -> HardwareProfile {
         cpu_cores,
         cpu_logical,
         total_ram_mib,
+        available_ram_mib,
+        cpu_max_mhz,
         gpu_name,
         gpu_vram_mib,
+        gpu_driver_version,
+        display_refresh_hz,
         gpu_tier,
     }
 }
 
-/// Computes generous, non-cramped Minecraft settings based on real hardware specs.
+fn compute_scores(hw: &HardwareProfile) -> (u8, u8, u8) {
+    let base_cpu = (hw.cpu_logical * 5).clamp(24, 72) as u16;
+    let mhz_bonus = hw
+        .cpu_max_mhz
+        .map(|m| ((m.saturating_sub(1500)) / 100).min(24) as u16)
+        .unwrap_or(10);
+    let cpu_score = (base_cpu + mhz_bonus).min(98) as u8;
+
+    let gpu_score = match hw.gpu_tier {
+        GpuTier::DedicatedHigh => 94,
+        GpuTier::DedicatedMid => 76,
+        GpuTier::IntegratedModern => 60,
+        GpuTier::IntegratedLow => 38,
+        GpuTier::Unknown => 45,
+    };
+
+    let ram_score = if hw.total_ram_mib >= 30_000 {
+        96
+    } else if hw.total_ram_mib >= 22_000 {
+        86
+    } else if hw.total_ram_mib >= 14_000 {
+        76
+    } else if hw.total_ram_mib >= 7500 {
+        54
+    } else {
+        32
+    };
+
+    (cpu_score, gpu_score, ram_score)
+}
+
+fn snap_fps_target(raw: u32, refresh_hz: Option<u32>) -> u32 {
+    if raw == 0 {
+        return 0;
+    }
+    match refresh_hz {
+        Some(hz) if hz >= 144 => 144,
+        Some(hz) if hz >= 120 => raw.max(120),
+        _ => raw,
+    }
+}
+
+/// Computes generous, non-cramped Minecraft settings + 3 tailored presets from real hardware.
 pub fn compute_generous_recommendation(
     hw: &HardwareProfile,
     engine: Engine,
 ) -> AiTuneRecommendation {
     let ram_gib = (hw.total_ram_mib as f64 / 1024.0).round() as u64;
+    let (cpu_score, gpu_score, ram_score) = compute_scores(hw);
 
-    let (
-        graphics,
-        render_distance,
-        max_fps,
-        ram_mib,
-        jvm_preset,
-        tier_vi,
-        tier_en,
-        note_vi,
-        note_en,
-    ) = match hw.gpu_tier {
+    let (bal_gfx, bal_rd, bal_fps, bal_ram, bal_jvm, tier_vi, tier_en, note_vi, note_en) = match hw
+        .gpu_tier
+    {
         GpuTier::DedicatedHigh => {
             let rd = if hw.total_ram_mib >= 30_000 { 24 } else { 20 };
             let ram = if hw.total_ram_mib >= 30_000 {
@@ -305,7 +355,7 @@ pub fn compute_generous_recommendation(
             (
                 GraphicsPreset::High,
                 16,
-                144,
+                snap_fps_target(144, hw.display_refresh_hz),
                 ram,
                 "balanced",
                 "Cận cao (GPU rời phổ thông)",
@@ -328,16 +378,16 @@ pub fn compute_generous_recommendation(
                 3072
             };
             (
-                    gfx,
-                    14,
-                    120,
-                    ram,
-                    "balanced",
-                    "Cân bằng rộng (iGPU thế hệ mới)",
-                    "Generous Balanced (Modern iGPU)",
-                    "Giữ hình ảnh đẹp (không ép xuống Thấp) và nới tầm nhìn lên 14 chunks cho trải nghiệm mượt.",
-                    "Preserves rich visuals (no harsh downgrade) with a generous 14-chunk render distance.",
-                )
+                gfx,
+                14,
+                snap_fps_target(120, hw.display_refresh_hz),
+                ram,
+                "balanced",
+                "Cân bằng rộng (iGPU thế hệ mới)",
+                "Generous Balanced (Modern iGPU)",
+                "Giữ hình ảnh đẹp (không ép xuống Thấp) và nới tầm nhìn lên 14 chunks cho trải nghiệm mượt.",
+                "Preserves rich visuals (no harsh downgrade) with a generous 14-chunk render distance.",
+            )
         }
         GpuTier::IntegratedLow | GpuTier::Unknown => {
             let gfx = if hw.total_ram_mib < 6144 {
@@ -360,48 +410,175 @@ pub fn compute_generous_recommendation(
                 "balanced"
             };
             (
-                    gfx,
-                    rd,
-                    fps,
-                    ram,
-                    jvm,
-                    "Tiết kiệm hợp lý (Cấu hình cơ bản)",
-                    "Gentle Baseline (Entry Hardware)",
-                    "Tinh chỉnh nhẹ nhàng nhưng vẫn giữ tầm nhìn và độ nét đủ đẹp, tránh bóp quá sát.",
-                    "Gentle tuning keeping visuals readable and comfortable without overly cramped limits.",
-                )
+                gfx,
+                rd,
+                fps,
+                ram,
+                jvm,
+                "Tiết kiệm hợp lý (Cấu hình cơ bản)",
+                "Gentle Baseline (Entry Hardware)",
+                "Tinh chỉnh nhẹ nhàng nhưng vẫn giữ tầm nhìn và độ nét đủ đẹp, tránh bóp quá sát.",
+                "Gentle tuning keeping visuals readable and comfortable without overly cramped limits.",
+            )
         }
     };
 
-    let gfx_vi = match graphics {
+    let (bottleneck_vi, bottleneck_en) = if gpu_score <= cpu_score && gpu_score <= ram_score {
+        (
+            format!("Điểm giới hạn chính: GPU ({}) — ưu tiên giữ đồ họa đẹp nhưng tránh ép tầm nhìn quá cực đoan.", hw.gpu_name),
+            format!("Primary limiter: GPU ({}) — keeps rich visuals while avoiding extreme view distances.", hw.gpu_name),
+        )
+    } else if ram_score <= cpu_score {
+        (
+            format!("Điểm giới hạn chính: RAM ({ram_gib} GiB) — giữ mức heap an toàn để Windows không tràn bộ nhớ."),
+            format!("Primary limiter: RAM ({ram_gib} GiB) — keeps safe JVM heap headroom for Windows."),
+        )
+    } else {
+        (
+            format!(
+                "Điểm giới hạn chính: CPU ({} luồng) — tối ưu GC và FPS mục tiêu ổn định.",
+                hw.cpu_logical
+            ),
+            format!(
+                "Primary limiter: CPU ({} threads) — balances GC pacing and stable frame times.",
+                hw.cpu_logical
+            ),
+        )
+    };
+
+    let jvm_for = |preset: &str| {
+        if engine == Engine::Classic {
+            Some(preset.to_string())
+        } else {
+            None
+        }
+    };
+
+    let balanced_patch = ProfilePatch {
+        graphics_preset: Some(bal_gfx),
+        render_distance: Some(bal_rd),
+        max_fps: Some(bal_fps),
+        ram_mib: Some(Some(bal_ram)),
+        gpu_backend: Some("auto".to_string()),
+        jvm_preset: jvm_for(bal_jvm),
+        ..Default::default()
+    };
+
+    let quality_rd = (bal_rd + 4).min(match hw.gpu_tier {
+        GpuTier::DedicatedHigh => 28,
+        GpuTier::DedicatedMid => 20,
+        GpuTier::IntegratedModern => 18,
+        _ => 12,
+    });
+    let quality_ram = if hw.total_ram_mib >= 22_000 {
+        bal_ram.max(6144)
+    } else if hw.total_ram_mib >= 14_000 {
+        bal_ram.max(4096)
+    } else {
+        bal_ram
+    };
+    let quality_patch = ProfilePatch {
+        graphics_preset: Some(GraphicsPreset::High),
+        render_distance: Some(quality_rd),
+        max_fps: Some(if hw.gpu_tier == GpuTier::DedicatedHigh {
+            0
+        } else {
+            120
+        }),
+        ram_mib: Some(Some(quality_ram)),
+        gpu_backend: Some("auto".to_string()),
+        jvm_preset: jvm_for("balanced"),
+        ..Default::default()
+    };
+
+    let pvp_gfx = if hw.total_ram_mib < 6144 {
+        GraphicsPreset::Low
+    } else {
+        GraphicsPreset::Balanced
+    };
+    let pvp_rd = if hw.total_ram_mib >= 14_000 { 12 } else { 10 };
+    let pvp_fps = if matches!(hw.gpu_tier, GpuTier::DedicatedHigh | GpuTier::DedicatedMid) {
+        0
+    } else {
+        144
+    };
+    let pvp_jvm = if hw.total_ram_mib >= 12_000 {
+        "high-throughput"
+    } else {
+        "balanced"
+    };
+    let pvp_patch = ProfilePatch {
+        graphics_preset: Some(pvp_gfx),
+        render_distance: Some(pvp_rd),
+        max_fps: Some(pvp_fps),
+        ram_mib: Some(Some(bal_ram)),
+        gpu_backend: Some("auto".to_string()),
+        jvm_preset: jvm_for(pvp_jvm),
+        ..Default::default()
+    };
+
+    let presets = vec![
+        AiPresetOption {
+            id: "balanced-generous".to_string(),
+            label_vi: "Đẹp & Mượt (Khuyên dùng)".to_string(),
+            label_en: "Balanced & Rich (Recommended)".to_string(),
+            desc_vi: "Cân bằng rộng rãi, giữ hình ảnh sắc nét và dư tải nhiệt.".to_string(),
+            desc_en: "Generous headroom with crisp visuals and stable thermals.".to_string(),
+            patch: balanced_patch.clone(),
+        },
+        AiPresetOption {
+            id: "max-quality".to_string(),
+            label_vi: "Tối đa Chất lượng".to_string(),
+            label_en: "Max Visuals".to_string(),
+            desc_vi: "Đẩy xa tầm nhìn để ngắm cảnh sảnh IS7MC & cụm Tu Tiên.".to_string(),
+            desc_en: "Extended view distance for scenic hubs and Cultivation builds.".to_string(),
+            patch: quality_patch,
+        },
+        AiPresetOption {
+            id: "pvp-fps".to_string(),
+            label_vi: "Ưu tiên FPS (PvP / Boss)".to_string(),
+            label_en: "High FPS (PvP / Boss)".to_string(),
+            desc_vi: "Tăng trần FPS & tối ưu GC mượt khi giao tranh đông người.".to_string(),
+            desc_en: "Raises FPS headroom and GC pacing for crowded PvP/boss fights.".to_string(),
+            patch: pvp_patch,
+        },
+    ];
+
+    let gfx_vi = match bal_gfx {
         GraphicsPreset::High => "Cao",
         GraphicsPreset::Balanced => "Cân bằng",
         GraphicsPreset::Low => "Thấp",
         GraphicsPreset::Auto => "Tự động",
     };
-    let fps_vi = if max_fps == 0 {
+    let fps_vi = if bal_fps == 0 {
         "Không giới hạn".to_string()
     } else {
-        format!("{max_fps} FPS")
+        format!("{bal_fps} FPS")
     };
-    let fps_en = if max_fps == 0 {
+    let fps_en = if bal_fps == 0 {
         "Unlimited".to_string()
     } else {
-        format!("{max_fps} FPS")
+        format!("{bal_fps} FPS")
     };
 
     let mut rationale_vi = vec![
         format!(
-            "Phát hiện CPU {} ({} nhân / {} luồng) và {} GiB RAM.",
-            hw.cpu_name, hw.cpu_cores, hw.cpu_logical, ram_gib
+            "Phát hiện CPU {} ({} nhân / {} luồng) và {} GiB RAM{}.",
+            hw.cpu_name,
+            hw.cpu_cores,
+            hw.cpu_logical,
+            ram_gib,
+            hw.available_ram_mib
+                .map(|a| format!(" (còn trống ~{} GiB)", (a as f64 / 1024.0).round() as u64))
+                .unwrap_or_default()
         ),
         format!("GPU: {} — {}.", hw.gpu_name, note_vi),
         format!(
             "Đề xuất nới rộng: Đồ họa {}, tầm nhìn {} chunks, giới hạn {}, cấp {} GB RAM để vừa đẹp vừa ổn định.",
             gfx_vi,
-            render_distance,
+            bal_rd,
             fps_vi,
-            ram_mib / 1024
+            bal_ram / 1024
         ),
     ];
     let mut rationale_en = vec![
@@ -412,13 +589,17 @@ pub fn compute_generous_recommendation(
         format!("GPU: {} — {}", hw.gpu_name, note_en),
         format!(
             "Generous profile: {:?} graphics, {} chunks, {}, {} GB RAM for rich quality with headroom.",
-            graphics,
-            render_distance,
+            bal_gfx,
+            bal_rd,
             fps_en,
-            ram_mib / 1024
+            bal_ram / 1024
         ),
     ];
 
+    if let Some(hz) = hw.display_refresh_hz {
+        rationale_vi.push(format!("Màn hình hiện tại: {hz} Hz."));
+        rationale_en.push(format!("Current display refresh: {hz} Hz."));
+    }
     if engine == Engine::Native {
         rationale_vi.push("Chế độ Native (Horizon Rust) không cần JVM preset.".to_string());
         rationale_en.push("Native (Horizon Rust) ignores JVM preset settings.".to_string());
@@ -426,23 +607,17 @@ pub fn compute_generous_recommendation(
 
     AiTuneRecommendation {
         hardware: hw.clone(),
-        recommended: ProfilePatch {
-            graphics_preset: Some(graphics),
-            render_distance: Some(render_distance),
-            max_fps: Some(max_fps),
-            ram_mib: Some(Some(ram_mib)),
-            gpu_backend: Some("auto".to_string()),
-            jvm_preset: if engine == Engine::Classic {
-                Some(jvm_preset.to_string())
-            } else {
-                None
-            },
-            ..Default::default()
-        },
+        recommended: balanced_patch,
         tier_label_vi: tier_vi.to_string(),
         tier_label_en: tier_en.to_string(),
         rationale_vi,
         rationale_en,
+        cpu_score,
+        gpu_score,
+        ram_score,
+        bottleneck_vi,
+        bottleneck_en,
+        presets,
     }
 }
 
@@ -450,56 +625,81 @@ pub fn compute_generous_recommendation(
 mod tests {
     use super::*;
 
+    fn sample_hw(
+        cpu: &str,
+        c: u32,
+        t: u32,
+        ram_mib: u64,
+        gpu: &str,
+        vram: Option<u64>,
+    ) -> HardwareProfile {
+        HardwareProfile {
+            cpu_name: cpu.to_string(),
+            cpu_cores: c,
+            cpu_logical: t,
+            total_ram_mib: ram_mib,
+            available_ram_mib: Some(ram_mib / 2),
+            cpu_max_mhz: Some(3200),
+            gpu_name: gpu.to_string(),
+            gpu_vram_mib: vram,
+            gpu_driver_version: Some("32.0.101.7076".to_string()),
+            display_refresh_hz: Some(60),
+            gpu_tier: classify_gpu(gpu, vram),
+        }
+    }
+
     #[test]
-    fn iris_xe_16gb_gets_generous_settings() {
-        let hw = HardwareProfile {
-            cpu_name: "13th Gen Intel Core i7-1355U".to_string(),
-            cpu_cores: 10,
-            cpu_logical: 12,
-            total_ram_mib: 16_027,
-            gpu_name: "Intel(R) Iris(R) Xe Graphics".to_string(),
-            gpu_vram_mib: Some(1024),
-            gpu_tier: classify_gpu("Intel(R) Iris(R) Xe Graphics", Some(1024)),
-        };
+    fn iris_xe_16gb_gets_generous_settings_and_three_presets() {
+        let hw = sample_hw(
+            "13th Gen Intel Core i7-1355U",
+            10,
+            12,
+            16_027,
+            "Intel(R) Iris(R) Xe Graphics",
+            Some(2048),
+        );
         assert_eq!(hw.gpu_tier, GpuTier::IntegratedModern);
         let rec = compute_generous_recommendation(&hw, Engine::Classic);
         assert_eq!(rec.recommended.graphics_preset, Some(GraphicsPreset::High));
         assert_eq!(rec.recommended.render_distance, Some(14));
         assert_eq!(rec.recommended.max_fps, Some(120));
         assert_eq!(rec.recommended.ram_mib, Some(Some(4096)));
-        assert_eq!(rec.recommended.jvm_preset.as_deref(), Some("balanced"));
+        assert_eq!(rec.presets.len(), 3);
+        assert_eq!(rec.presets[1].patch.render_distance, Some(18));
+        assert_eq!(rec.presets[2].patch.max_fps, Some(144));
+        assert!(rec.gpu_score < rec.cpu_score);
+        assert!(rec.bottleneck_vi.contains("GPU"));
     }
 
     #[test]
     fn dedicated_high_32gb_unlocks_fps_and_long_distance() {
-        let hw = HardwareProfile {
-            cpu_name: "Ryzen 7 7800X3D".to_string(),
-            cpu_cores: 8,
-            cpu_logical: 16,
-            total_ram_mib: 32_768,
-            gpu_name: "NVIDIA GeForce RTX 4070".to_string(),
-            gpu_vram_mib: Some(12_288),
-            gpu_tier: classify_gpu("NVIDIA GeForce RTX 4070", Some(12_288)),
-        };
+        let hw = sample_hw(
+            "Ryzen 7 7800X3D",
+            8,
+            16,
+            32_768,
+            "NVIDIA GeForce RTX 4070",
+            Some(12_288),
+        );
         assert_eq!(hw.gpu_tier, GpuTier::DedicatedHigh);
         let rec = compute_generous_recommendation(&hw, Engine::Classic);
         assert_eq!(rec.recommended.graphics_preset, Some(GraphicsPreset::High));
         assert_eq!(rec.recommended.render_distance, Some(24));
         assert_eq!(rec.recommended.max_fps, Some(0));
         assert_eq!(rec.recommended.ram_mib, Some(Some(8192)));
+        assert_eq!(rec.presets[1].patch.render_distance, Some(28));
     }
 
     #[test]
     fn dedicated_mid_16gb_recommends_high_16_chunks() {
-        let hw = HardwareProfile {
-            cpu_name: "Core i5-12400F".to_string(),
-            cpu_cores: 6,
-            cpu_logical: 12,
-            total_ram_mib: 16_384,
-            gpu_name: "NVIDIA GeForce RTX 3050".to_string(),
-            gpu_vram_mib: Some(8192),
-            gpu_tier: classify_gpu("NVIDIA GeForce RTX 3050", Some(4096)),
-        };
+        let hw = sample_hw(
+            "Core i5-12400F",
+            6,
+            12,
+            16_384,
+            "NVIDIA GeForce RTX 3050",
+            Some(4096),
+        );
         assert_eq!(hw.gpu_tier, GpuTier::DedicatedMid);
         let rec = compute_generous_recommendation(&hw, Engine::Classic);
         assert_eq!(rec.recommended.graphics_preset, Some(GraphicsPreset::High));
@@ -510,15 +710,14 @@ mod tests {
 
     #[test]
     fn integrated_low_8gb_stays_balanced_and_safe() {
-        let hw = HardwareProfile {
-            cpu_name: "Intel Core i3-10100".to_string(),
-            cpu_cores: 4,
-            cpu_logical: 8,
-            total_ram_mib: 8192,
-            gpu_name: "Intel(R) UHD Graphics 630".to_string(),
-            gpu_vram_mib: None,
-            gpu_tier: classify_gpu("Intel(R) UHD Graphics 630", None),
-        };
+        let hw = sample_hw(
+            "Intel Core i3-10100",
+            4,
+            8,
+            8192,
+            "Intel(R) UHD Graphics 630",
+            None,
+        );
         assert_eq!(hw.gpu_tier, GpuTier::IntegratedLow);
         let rec = compute_generous_recommendation(&hw, Engine::Native);
         assert_eq!(

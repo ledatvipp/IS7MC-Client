@@ -10,7 +10,7 @@
 
 | Artifact | Path | Size (bytes) | SHA-256 |
 |---|---|---:|---|
-| Desktop Launcher (`ld-client-desktop.exe`, Website-IS7MC overhaul + AI Tuner) | `D:\ldc-target\release\ld-client-desktop.exe` | `30,237,694` | `B296447C1B5811EEB45B299A6CFBC1A81FDE3C6875914B9E8EFC8B82F1A34DDE` |
+| Desktop Launcher (`ld-client-desktop.exe`, v0.3.1 matte obsidian + NewsOverlay + AI Tuner v2) | `D:\ldc-target\release\ld-client-desktop.exe` | `30,483,685` | `4DF74D0F6E792F409302F2465DA93E9BAC85992AD5776274EB653BE33DE9C243` |
 | Upstream Horizon Preparer (`horizon-prepare.exe`, unedited) | `D:\LD Client\.build-cache\horizon-target\fast\horizon-prepare.exe` | `4,854,807` | `FCEEDD151EAD2E5A1CDC2CE29A2C63A485620E2B072DF4D43E94CA12C57D42A5` |
 
 ## Verification Summary
@@ -19,11 +19,11 @@
 |---|---:|---|---|
 | `cargo +1.100.0-x86_64-pc-windows-gnu fmt --all -- --check` | `0` | **PASS** | — |
 | `cargo +1.100.0-x86_64-pc-windows-gnu clippy --workspace --exclude ld-client-desktop --all-targets -- -D warnings` | `0` | **PASS (0 warnings/errors)** | — |
-| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **32 passed, 0 failed** (incl. vanilla default & 4 `hardware_tuner` tests) | — |
+| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **34 passed, 0 failed** (incl. vanilla default, 4 `hardware_tuner` v2 tests & 2 `news_feed` tests) | — |
 | `pnpm typecheck` (`apps/desktop`) | `0` | **PASS** | — |
-| `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **4/4 passed** (hero/icon-only settings/4 tabs, MS vs Offline separation, `1.21.4` block, `AI Điều chỉnh` flow) | — |
-| `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (offline `@fontsource` Vietnamese fonts + 6 IS7MC assets bundled) | — |
-| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`PrintWindow` 1136×689, idle WS **33.6 MiB** ≤ 150 MiB, live SLP `ONLINE · PING 335ms`) | [desktop-home-v3-verified.png](desktop-home-v3-verified.png) |
+| `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **5/5 passed** (eyebrow/2-col bar/no micro-meta/icon-only settings, NewsOverlay, MS vs Offline separation, `1.21.4` block, `AI Điều chỉnh` v2 3-preset flow) | — |
+| `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (bundled `be-vietnam-pro` 900 + offline fonts + 6 IS7MC assets) | — |
+| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`PrintWindow` 1136×689, idle WS **31.3 MiB** ≤ 150 MiB, live SLP `ONLINE · PING 289ms`) | [desktop-home-v4-verified.png](desktop-home-v4-verified.png) |
 | `engines/horizon`: `cargo +1.100.0-x86_64-pc-windows-gnu build --locked --profile fast -p horizon-prepare` | `0` | **PASS** (`--help` verified) | [t02-retest-gnu.log](logs/t02-retest-gnu.log) |
 
 ## Test Matrix Coverage (`docs/TEST_MATRIX.md`)

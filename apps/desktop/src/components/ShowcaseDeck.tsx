@@ -8,6 +8,7 @@ import type { Language, ServerStatusSnapshot } from "../types";
 interface ShowcaseDeckProps {
   serverStatus?: ServerStatusSnapshot;
   lang: Language;
+  pausedExternally?: boolean;
 }
 
 const SLIDES = [
@@ -45,12 +46,16 @@ const SLIDES = [
   },
 ] as const;
 
-export function ShowcaseDeck({ serverStatus, lang }: ShowcaseDeckProps) {
+export function ShowcaseDeck({
+  serverStatus,
+  lang,
+  pausedExternally = false,
+}: ShowcaseDeckProps) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (paused) return;
+    if (paused || pausedExternally) return;
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -60,7 +65,7 @@ export function ShowcaseDeck({ serverStatus, lang }: ShowcaseDeckProps) {
       setIndex((prev) => (prev + 1) % SLIDES.length);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [paused]);
+  }, [paused, pausedExternally]);
 
   const state = serverStatus?.state ?? "unknown";
   const badgeText =

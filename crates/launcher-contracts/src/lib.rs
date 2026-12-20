@@ -294,10 +294,28 @@ pub struct HardwareProfile {
     pub cpu_cores: u32,
     pub cpu_logical: u32,
     pub total_ram_mib: u64,
+    #[serde(default)]
+    pub available_ram_mib: Option<u64>,
+    #[serde(default)]
+    pub cpu_max_mhz: Option<u32>,
     pub gpu_name: String,
     #[serde(default)]
     pub gpu_vram_mib: Option<u64>,
+    #[serde(default)]
+    pub gpu_driver_version: Option<String>,
+    #[serde(default)]
+    pub display_refresh_hz: Option<u32>,
     pub gpu_tier: GpuTier,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiPresetOption {
+    pub id: String,
+    pub label_vi: String,
+    pub label_en: String,
+    pub desc_vi: String,
+    pub desc_en: String,
+    pub patch: ProfilePatch,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,6 +326,44 @@ pub struct AiTuneRecommendation {
     pub tier_label_en: String,
     pub rationale_vi: Vec<String>,
     pub rationale_en: Vec<String>,
+    #[serde(default)]
+    pub cpu_score: u8,
+    #[serde(default)]
+    pub gpu_score: u8,
+    #[serde(default)]
+    pub ram_score: u8,
+    #[serde(default)]
+    pub bottleneck_vi: String,
+    #[serde(default)]
+    pub bottleneck_en: String,
+    #[serde(default)]
+    pub presets: Vec<AiPresetOption>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewsEntry {
+    pub id: String,
+    pub category: String,
+    pub title: String,
+    pub author_name: String,
+    #[serde(default)]
+    pub author_avatar: Option<String>,
+    pub date_label: String,
+    pub short_date: String,
+    pub body_lines: Vec<String>,
+    #[serde(default)]
+    pub code_chips: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewsFeed {
+    pub items: Vec<NewsEntry>,
+    pub live_synced: bool,
 }
 
 /// Public account summary exposed to UI. NEVER contains tokens, passwords, or email.

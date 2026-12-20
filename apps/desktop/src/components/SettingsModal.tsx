@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import type {
+  AiPresetOption,
   AiTuneRecommendation,
   CacheCleanupResult,
   CachePreview,
@@ -30,6 +31,24 @@ interface SettingsModalProps {
   onExportDiag: (consent: boolean) => Promise<DiagnosticsExportResult>;
   onCheckUpdate: () => Promise<UpdateOffer>;
   onClose: () => void;
+}
+
+function fmtGfx(lang: Language, g?: GraphicsPreset): string {
+  if (!g) return "—";
+  if (g === "high") return t(lang, "gfxHigh");
+  if (g === "balanced") return t(lang, "gfxBalanced");
+  if (g === "low") return t(lang, "gfxLow");
+  return t(lang, "gfxAuto");
+}
+
+function fmtFps(fps?: number): string {
+  if (fps === undefined) return "—";
+  return fps === 0 ? "∞ FPS" : `${fps} FPS`;
+}
+
+function fmtRam(ram?: number | null): string {
+  if (ram == null) return "Auto";
+  return `${Math.round(ram / 1024)} GB`;
 }
 
 export function SettingsModal({
@@ -63,6 +82,7 @@ export function SettingsModal({
 
   const [aiBusy, setAiBusy] = useState(false);
   const [aiRec, setAiRec] = useState<AiTuneRecommendation | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>("balanced-generous");
   const [aiNotice, setAiNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -91,6 +111,7 @@ export function SettingsModal({
     try {
       const rec = await onRecommendAi();
       setAiRec(rec);
+      setSelectedPresetId(rec.presets?.[0]?.id ?? "balanced-generous");
     } catch {
       setAiNotice(
         lang === "vi"
@@ -102,16 +123,42 @@ export function SettingsModal({
     }
   };
 
+  const activePresetPatch: ProfilePatch | null = (() => {
+    if (!aiRec) return null;
+    const found: AiPresetOption | undefined = aiRec.presets?.find(
+      (p) => p.id === selectedPresetId,
+    );
+    return found?.patch ?? aiRec.recommended;
+  })();
+
+  const applyPatchToForm = (patch: ProfilePatch) => {
+    if (patch.graphics_preset) setGraphics(patch.graphics_preset);
+    if (patch.max_fps !== undefined) setMaxFps(patch.max_fps);
+    if (patch.render_distance !== undefined) setRenderDist(patch.render_distance);
+    if (patch.ram_mib !== undefined) setRamMib(patch.ram_mib);
+    if (patch.gpu_backend) setGpuBackend(patch.gpu_backend);
+    if (patch.jvm_preset) setJvmPreset(patch.jvm_preset);
+  };
+
   const handleApplyAi = () => {
-    if (!aiRec) return;
-    const rec = aiRec.recommended;
-    if (rec.graphics_preset) setGraphics(rec.graphics_preset);
-    if (rec.max_fps !== undefined) setMaxFps(rec.max_fps);
-    if (rec.render_distance !== undefined) setRenderDist(rec.render_distance);
-    if (rec.ram_mib !== undefined) setRamMib(rec.ram_mib);
-    if (rec.gpu_backend) setGpuBackend(rec.gpu_backend);
-    if (rec.jvm_preset) setJvmPreset(rec.jvm_preset);
+    if (!activePresetPatch) return;
+    applyPatchToForm(activePresetPatch);
     setAiNotice(t(lang, "aiTuneApplied"));
+  };
+
+  const handleApplyAndSaveAi = async () => {
+    if (!activePresetPatch) return;
+    applyPatchToForm(activePresetPatch);
+    await onSaveProfile({
+      graphics_preset: activePresetPatch.graphics_preset ?? graphics,
+      max_fps: activePresetPatch.max_fps ?? maxFps,
+      render_distance: activePresetPatch.render_distance ?? renderDist,
+      ram_mib:
+        activePresetPatch.ram_mib !== undefined ? activePresetPatch.ram_mib : ramMib,
+      gpu_backend: activePresetPatch.gpu_backend ?? gpuBackend,
+      jvm_preset: activePresetPatch.jvm_preset ?? jvmPreset,
+    });
+    setAiNotice(t(lang, "aiTuneSaved"));
   };
 
   const handleResetVanilla = () => {
@@ -176,15 +223,18 @@ export function SettingsModal({
         <div className="modal-body" style={{ paddingTop: 12, paddingBottom: 12 }}>
           {tab === "basic" ? (
             <div>
-              {/* ── AI Hardware Tuner Card ── */}
+              {/* ── AI Hardware Tuner v2 Card ── */}
               <div className="ai-tuner-card">
                 <div className="ai-tuner-head">
                   <div className="ai-tuner-info">
                     <span className="ai-tuner-icon" aria-hidden="true">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 2l2.2 6.2L20 10.5l-5.8 2.3L12 19l-2.2-6.2L4 10.5l5.8-2.3L12 2z" />
-                        <path d="M19 3v4" />
-                        <path d="M21 5h-4" />
+                        <rect x="4" y="4" width="16" height="16" rx="2" />
+                        <rect x="9" y="9" width="6" height="6" />
+                        <line x1="9" y1="1" x2="9" y2="4" />
+                        <line x1="15" y1="1" x2="15" y2="4" />
+                        <line x1="9" y1="20" x2="9" y2="23" />
+                        <line x1="15" y1="20" x2="15" y2="23" />
                       </svg>
                     </span>
                     <div>
@@ -199,55 +249,149 @@ export function SettingsModal({
                     onClick={() => void handleRunAiTune()}
                     disabled={aiBusy}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
-                      <rect x="4" y="4" width="16" height="16" rx="2" />
-                      <rect x="9" y="9" width="6" height="6" />
-                      <line x1="9" y1="1" x2="9" y2="4" />
-                      <line x1="15" y1="1" x2="15" y2="4" />
-                      <line x1="9" y1="20" x2="9" y2="23" />
-                      <line x1="15" y1="20" x2="15" y2="23" />
-                    </svg>
                     <span>{aiBusy ? t(lang, "aiTuneLoading") : t(lang, "aiTuneTitle")}</span>
                   </button>
                 </div>
 
                 {aiRec && (
                   <div className="ai-tuner-result">
+                    {/* Hardware Chips */}
                     <div className="ai-hw-grid">
                       <div className="ai-hw-chip">
                         <span className="ai-hw-k">CPU</span>
-                        <span className="ai-hw-v">
-                          {aiRec.hardware.cpu_name} ({aiRec.hardware.cpu_cores}C/{aiRec.hardware.cpu_logical}T)
+                        <span className="ai-hw-v" title={aiRec.hardware.cpu_name}>
+                          {aiRec.hardware.cpu_name}
+                        </span>
+                        <span className="ai-hw-sub">
+                          {aiRec.hardware.cpu_cores}C / {aiRec.hardware.cpu_logical}T
+                          {aiRec.hardware.cpu_max_mhz
+                            ? ` · ${(aiRec.hardware.cpu_max_mhz / 1000).toFixed(1)}GHz`
+                            : ""}
                         </span>
                       </div>
                       <div className="ai-hw-chip">
                         <span className="ai-hw-k">GPU</span>
-                        <span className="ai-hw-v">{aiRec.hardware.gpu_name}</span>
+                        <span className="ai-hw-v" title={aiRec.hardware.gpu_name}>
+                          {aiRec.hardware.gpu_name}
+                        </span>
+                        <span className="ai-hw-sub">
+                          {aiRec.hardware.gpu_vram_mib
+                            ? `${(aiRec.hardware.gpu_vram_mib / 1024).toFixed(1)} GB VRAM`
+                            : "Shared"}
+                          {aiRec.hardware.display_refresh_hz
+                            ? ` · ${aiRec.hardware.display_refresh_hz}Hz`
+                            : ""}
+                        </span>
                       </div>
                       <div className="ai-hw-chip">
                         <span className="ai-hw-k">RAM</span>
                         <span className="ai-hw-v">
                           {Math.round(aiRec.hardware.total_ram_mib / 1024)} GiB
                         </span>
+                        <span className="ai-hw-sub">
+                          {aiRec.hardware.available_ram_mib != null
+                            ? lang === "vi"
+                              ? `Trống ~${Math.round(aiRec.hardware.available_ram_mib / 1024)} GiB`
+                              : `Free ~${Math.round(aiRec.hardware.available_ram_mib / 1024)} GiB`
+                            : lang === "vi"
+                              ? "Bộ nhớ vật lý"
+                              : "Physical memory"}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="ai-rationale-list">
-                      <div className="ai-tier-badge">
-                        {lang === "vi" ? aiRec.tier_label_vi : aiRec.tier_label_en}
+                    {/* Score Bars */}
+                    {(aiRec.cpu_score != null || aiRec.gpu_score != null || aiRec.ram_score != null) && (
+                      <div className="ai-scores">
+                        {[
+                          ["CPU", aiRec.cpu_score ?? 0, "amber"],
+                          ["GPU", aiRec.gpu_score ?? 0, "cyan"],
+                          ["RAM", aiRec.ram_score ?? 0, "emerald"],
+                        ].map(([label, score, color]) => (
+                          <div key={String(label)} className="ai-score-row">
+                            <span className="ai-score-label">{label}</span>
+                            <div className="ai-score-track">
+                              <div
+                                className={`ai-score-fill ${color}`}
+                                style={{ width: `${Number(score)}%` }}
+                              />
+                            </div>
+                            <span className="ai-score-num">{score}</span>
+                          </div>
+                        ))}
                       </div>
-                      {(lang === "vi" ? aiRec.rationale_vi : aiRec.rationale_en).map(
-                        (line, idx) => (
-                          <p key={idx} className="ai-rationale-item">
-                            {line}
-                          </p>
-                        ),
-                      )}
-                    </div>
+                    )}
+
+                    {(aiRec.bottleneck_vi || aiRec.bottleneck_en) && (
+                      <p className="ai-bottleneck">
+                        {lang === "vi" ? aiRec.bottleneck_vi : aiRec.bottleneck_en}
+                      </p>
+                    )}
+
+                    {/* 3 Tailored Presets */}
+                    {aiRec.presets && aiRec.presets.length > 0 && (
+                      <div className="ai-presets-grid" role="tablist" aria-label="AI Presets">
+                        {aiRec.presets.map((preset) => {
+                          const active = preset.id === selectedPresetId;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              className={`ai-preset-card ${active ? "active" : ""}`}
+                              onClick={() => setSelectedPresetId(preset.id)}
+                            >
+                              <span className="ai-preset-name">
+                                {lang === "vi" ? preset.label_vi : preset.label_en}
+                              </span>
+                              <span className="ai-preset-desc">
+                                {lang === "vi" ? preset.desc_vi : preset.desc_en}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Exact Before -> After Diff Chips */}
+                    {activePresetPatch && (
+                      <div className="ai-diff-row">
+                        <span className="ai-diff-chip">
+                          <b>{lang === "vi" ? "Đồ họa" : "Gfx"}:</b> {fmtGfx(lang, graphics)} →{" "}
+                          <em>{fmtGfx(lang, activePresetPatch.graphics_preset)}</em>
+                        </span>
+                        <span className="ai-diff-chip">
+                          <b>Chunks:</b> {renderDist} →{" "}
+                          <em>{activePresetPatch.render_distance ?? renderDist}</em>
+                        </span>
+                        <span className="ai-diff-chip">
+                          <b>FPS:</b> {fmtFps(maxFps)} →{" "}
+                          <em>{fmtFps(activePresetPatch.max_fps ?? maxFps)}</em>
+                        </span>
+                        <span className="ai-diff-chip">
+                          <b>RAM:</b> {fmtRam(ramMib)} →{" "}
+                          <em>
+                            {fmtRam(
+                              activePresetPatch.ram_mib !== undefined
+                                ? activePresetPatch.ram_mib
+                                : ramMib,
+                            )}
+                          </em>
+                        </span>
+                      </div>
+                    )}
 
                     <div className="ai-tuner-actions">
-                      <button type="button" className="btn-primary sm" onClick={handleApplyAi}>
+                      <button type="button" className="btn-ghost" onClick={handleApplyAi}>
                         {t(lang, "aiTuneApply")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-primary sm"
+                        onClick={() => void handleApplyAndSaveAi()}
+                      >
+                        {t(lang, "aiTuneApplySave")}
                       </button>
                     </div>
                   </div>

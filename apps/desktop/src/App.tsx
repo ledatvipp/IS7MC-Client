@@ -5,6 +5,7 @@ import is7mcLogo from "./assets/is7mc-logo.png";
 import { launcherApi } from "./api";
 import { AccountModal } from "./components/AccountModal";
 import { ErrorModal } from "./components/ErrorModal";
+import { NewsOverlay } from "./components/NewsOverlay";
 import { PlayerHead } from "./components/PlayerHead";
 import { SettingsModal } from "./components/SettingsModal";
 import { ShowcaseDeck } from "./components/ShowcaseDeck";
@@ -23,15 +24,15 @@ import type {
 const HERO_WORDS_VI = ["chinh phục", "sinh tồn", "tu tiên", "đột phá"] as const;
 const HERO_WORDS_EN = ["conquer", "survive", "cultivate", "ascend"] as const;
 
-function BlurWord({ word }: { word: string }) {
+function BlurWord({ word, exiting }: { word: string; exiting: boolean }) {
   return (
-    <span className="blur-word">
+    <span className={`blur-word ${exiting ? "exiting" : ""}`}>
       {word.split("").map((char, i) => (
         <span
           key={`${word}-${i}`}
           className="blur-letter"
           style={{
-            animationDelay: `${i * 36}ms`,
+            animationDelay: `${i * 38}ms`,
             minWidth: char === " " ? "0.28em" : undefined,
           }}
         >
@@ -45,11 +46,12 @@ function BlurWord({ word }: { word: string }) {
 export function App() {
   const [snapshot, setSnapshot] = useState<LauncherSnapshot | null>(null);
   const [versions, setVersions] = useState<CatalogEntry[]>([]);
-  const [modal, setModal] = useState<"none" | "version" | "settings" | "account">("none");
+  const [modal, setModal] = useState<"none" | "version" | "settings" | "account" | "news">("none");
   const [error, setError] = useState<LauncherError | null>(null);
   const [busyPlay, setBusyPlay] = useState(false);
   const [copiedIp, setCopiedIp] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
+  const [wordExiting, setWordExiting] = useState(false);
 
   const loadAll = useCallback(async () => {
     const [snap, vers] = await Promise.all([
@@ -83,16 +85,25 @@ export function App() {
   }, [loadAll]);
 
   useEffect(() => {
+    if (modal !== "none") return;
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) return;
 
-    const timer = window.setInterval(() => {
-      setWordIndex((prev) => (prev + 1) % HERO_WORDS_VI.length);
+    let fadeTimer: number | undefined;
+    const interval = window.setInterval(() => {
+      setWordExiting(true);
+      fadeTimer = window.setTimeout(() => {
+        setWordIndex((prev) => (prev + 1) % HERO_WORDS_VI.length);
+        setWordExiting(false);
+      }, 240);
     }, 2800);
-    return () => window.clearInterval(timer);
-  }, []);
+    return () => {
+      window.clearInterval(interval);
+      if (fadeTimer !== undefined) window.clearTimeout(fadeTimer);
+    };
+  }, [modal]);
 
   const lang: Language = snapshot?.settings.language ?? "vi";
   const words = lang === "en" ? HERO_WORDS_EN : HERO_WORDS_VI;
@@ -144,15 +155,6 @@ export function App() {
     }
   };
 
-  const handleRefreshStatus = async () => {
-    try {
-      const status = await launcherApi.getServerStatus(true);
-      setSnapshot((prev) => (prev ? { ...prev, server_status: status } : prev));
-    } catch {
-      // Keep honest state from backend.
-    }
-  };
-
   const handleCopyIp = async () => {
     const host = snapshot?.server_status.host ?? "play.is7mc.net";
     try {
@@ -164,24 +166,14 @@ export function App() {
     }
   };
 
-  const status = snapshot?.server_status;
-  const statusState = status?.state ?? "unknown";
-  const statusLabel =
-    statusState === "online"
-      ? t(lang, "statusOnline")
-      : statusState === "offline"
-        ? t(lang, "statusOffline")
-        : t(lang, "statusUnknown");
+  const handleSpotlight = (e: React.MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
 
+  const status = snapshot?.server_status;
   const runtimes = snapshot?.detected_runtimes ?? [];
-  const runtimeBadge =
-    activeProfile?.engine === "native"
-      ? "PIN 26.4.1"
-      : runtimes.length > 0
-        ? `JAVA ${[...new Set(runtimes.map((r) => r.major_version))].sort((a, b) => a - b).join(" & ")}`
-        : lang === "vi"
-          ? "THIẾU JAVA"
-          : "NO JAVA";
 
   const engineLabel = activeProfile
     ? activeProfile.engine === "native"
@@ -226,7 +218,17 @@ export function App() {
         <div className="topbar-brand" data-tauri-drag-region>
           <img src={is7mcLogo} alt="IS7MC" className="brand-logo-img" />
           <span className="brand-wordmark">IS7MC</span>
-          <span className="version-pill">v{snapshot?.launcher_version ?? "0.1.0"}</span>
+          <button
+            type="button"
+            className="version-pill-btn"
+            onClick={() => setModal("news")}
+            title={lang === "vi" ? "Xem tin tức & changelog" : "View news & changelog"}
+            aria-label={`v${snapshot?.launcher_version ?? "0.1.0"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
+          >
+            <span className="version-pill-dot" aria-hidden="true" />
+            <span>v{snapshot?.launcher_version ?? "0.1.0"}</span>
+            <span className="version-pill-tag">{lang === "vi" ? "TIN TỨC" : "NEWS"}</span>
+          </button>
         </div>
 
         <div className="topbar-drag" data-tauri-drag-region />
@@ -293,24 +295,24 @@ export function App() {
           <section className="hero-left">
             <div className="eyebrow hero-rise">
               <span className="eyebrow-line" aria-hidden="true" />
-              <span>IS7MC NETWORK // JAVA CLIENT 1.21.4+</span>
+              <span>IS7MC NETWORK // LAUNCHER</span>
             </div>
 
-            <div className="hero-rise" style={{ animationDelay: "0.08s" }}>
+            <div className="hero-rise" style={{ animationDelay: "0.07s" }}>
               <h1 className="hero-heading">IS7MC CLIENT</h1>
             </div>
 
-            <div className="hero-divider hero-line" style={{ animationDelay: "0.18s" }} aria-hidden="true" />
+            <div className="hero-divider hero-line" style={{ animationDelay: "0.16s" }} aria-hidden="true" />
 
-            <div className="hero-rise hero-sub-wrap" style={{ animationDelay: "0.24s" }}>
+            <div className="hero-rise hero-sub-wrap" style={{ animationDelay: "0.22s" }}>
               <p className="hero-sub">
                 {lang === "vi" ? "NƠI ĐỂ " : "BUILT TO "}
-                <BlurWord word={words[wordIndex]} />
+                <BlurWord word={words[wordIndex]} exiting={wordExiting} />
               </p>
             </div>
 
-            {/* Primary 3-Action Row: iOS Play + Version + Icon-Only Settings */}
-            <div className="hero-actions hero-rise" style={{ animationDelay: "0.32s" }}>
+            {/* Primary 3-Action Row: Matte Anodized Play + Version + Icon-Only Settings */}
+            <div className="hero-actions hero-rise" style={{ animationDelay: "0.3s" }}>
               <button
                 type="button"
                 className="btn-ios-play"
@@ -318,7 +320,7 @@ export function App() {
                 disabled={busyPlay || !activeProfile}
               >
                 <span className="btn-shimmer" aria-hidden="true" />
-                <svg className="btn-ios-play-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <svg className="btn-ios-play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M7.5 4.8a1.5 1.5 0 0 1 2.26-1.29l10.2 6.2a1.5 1.5 0 0 1 0 2.58l-10.2 6.2A1.5 1.5 0 0 1 7.5 17.2V4.8Z" />
                 </svg>
                 <span className="btn-ios-play-label">{t(lang, "playNow")}</span>
@@ -354,35 +356,26 @@ export function App() {
                 </svg>
               </button>
             </div>
-
-            <div className="hero-micro-meta hero-rise" style={{ animationDelay: "0.4s" }}>
-              <span className="micro-ip-pill">
-                <span className={`micro-dot ${statusState}`} aria-hidden="true" />
-                {status?.host ?? "play.is7mc.net"}
-              </span>
-              <span>{flavorShort}</span>
-              <span className="micro-sep" aria-hidden="true">•</span>
-              <span>
-                {activeProfile
-                  ? `${activeProfile.render_distance} chunks · ${activeProfile.max_fps === 0 ? "∞ FPS" : `${activeProfile.max_fps} FPS`}`
-                  : "—"}
-              </span>
-            </div>
           </section>
 
-          {/* Right Column: Elevated Glass Showcase Deck */}
+          {/* Right Column: Elevated Matte Obsidian Showcase Deck */}
           <section className="hero-right">
-            <ShowcaseDeck serverStatus={status} lang={lang} />
+            <ShowcaseDeck
+              serverStatus={status}
+              lang={lang}
+              pausedExternally={modal !== "none"}
+            />
           </section>
         </div>
 
-        {/* ── Bottom 3-Column Telemetry Bar (100% Real Data) ── */}
-        <footer className="telemetry-bar hero-rise" style={{ animationDelay: "0.42s" }}>
+        {/* ── Bottom 2-Column Architectural Bar (03 // TRẠNG THÁI removed) ── */}
+        <footer className="telemetry-bar hero-rise" style={{ animationDelay: "0.38s" }}>
           {/* 01 // Server Address */}
           <button
             type="button"
-            className="telemetry-cell interactive"
+            className="telemetry-cell solar-spotlight-card interactive"
             onClick={() => void handleCopyIp()}
+            onMouseMove={handleSpotlight}
             aria-label={lang === "vi" ? "Sao chép IP máy chủ IS7MC" : "Copy IS7MC server IP"}
           >
             <div className="telemetry-left">
@@ -413,7 +406,7 @@ export function App() {
           </button>
 
           {/* 02 // Active Engine & Version */}
-          <div className="telemetry-cell">
+          <div className="telemetry-cell solar-spotlight-card" onMouseMove={handleSpotlight}>
             <div className="telemetry-left">
               <span className="telemetry-icon cyan" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
@@ -439,47 +432,19 @@ export function App() {
               {lang === "vi" ? "ĐỔI" : "CHANGE"}
             </button>
           </div>
-
-          {/* 03 // Live Status & Runtime */}
-          <div className="telemetry-cell">
-            <div className="telemetry-left">
-              <span className={`telemetry-icon status-${statusState}`} aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                </svg>
-              </span>
-              <div className="telemetry-copy">
-                <span className="telemetry-kicker">
-                  03 // {lang === "vi" ? "TRẠNG THÁI" : "STATUS"}
-                </span>
-                <span className={`telemetry-value status-${statusState}`}>
-                  {statusLabel.toUpperCase()}
-                  {statusState === "online" && status?.latency_ms != null
-                    ? ` · ${status.latency_ms}ms`
-                    : ""}
-                </span>
-              </div>
-            </div>
-            <div className="telemetry-right-group">
-              <span className="telemetry-chip gold">{runtimeBadge}</span>
-              <button
-                type="button"
-                className="telemetry-refresh-btn"
-                title={t(lang, "refresh")}
-                aria-label={t(lang, "refresh")}
-                onClick={() => void handleRefreshStatus()}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
-                  <polyline points="23 4 23 10 17 10" />
-                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                </svg>
-              </button>
-            </div>
-          </div>
         </footer>
       </main>
 
-      {/* ── Modals ── */}
+      {/* ── Modals & News Overlay ── */}
+      {modal === "news" && (
+        <NewsOverlay
+          lang={lang}
+          onFetchFeed={() => launcherApi.getNewsFeed()}
+          onCheckUpdate={() => launcherApi.checkUpdate()}
+          onClose={() => setModal("none")}
+        />
+      )}
+
       {modal === "version" && activeProfile && (
         <VersionModal
           lang={lang}

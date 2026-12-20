@@ -5,7 +5,7 @@ use std::sync::Arc;
 use launcher_contracts::{
     AccountSummary, AiTuneRecommendation, CacheCleanupResult, CachePreview, CatalogEntry,
     DeviceCodeChallenge, DiagnosticsExportResult, Engine, Language, LaunchScope, LauncherError,
-    LauncherSettings, LauncherSnapshot, OperationEvent, ProfilePatch, SaveProfileResult,
+    LauncherSettings, LauncherSnapshot, NewsFeed, OperationEvent, ProfilePatch, SaveProfileResult,
     ServerStatusSnapshot, UpdateOffer,
 };
 use launcher_core::LauncherOrchestrator;
@@ -150,6 +150,11 @@ async fn recommend_ai_settings(
     Ok(state.core.recommend_ai_settings(profile_id).await)
 }
 
+#[tauri::command]
+async fn get_news_feed(state: State<'_, AppState>) -> Result<NewsFeed, LauncherError> {
+    Ok(state.core.get_news_feed().await)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let core =
@@ -188,6 +193,7 @@ pub fn run() {
             check_update,
             get_server_status,
             recommend_ai_settings,
+            get_news_feed,
         ])
         .run(tauri::generate_context!())
         .expect("error while running IS7MC Client");

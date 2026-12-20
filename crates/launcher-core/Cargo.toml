@@ -21,6 +21,7 @@ uuid.workspace = true
 chrono.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+reqwest.workspace = true
 tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]

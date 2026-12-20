@@ -13,6 +13,7 @@ import type {
   LauncherSettings,
   LauncherSnapshot,
   LaunchScope,
+  NewsFeed,
   OperationEvent,
   ProfilePatch,
   ServerStatusSnapshot,
@@ -66,6 +67,7 @@ export const launcherApi = {
     invoke<AiTuneRecommendation>("recommend_ai_settings", {
       profileId: profileId ?? null,
     }),
+  getNewsFeed: () => invoke<NewsFeed>("get_news_feed"),
   onEvent: (cb: (event: OperationEvent) => void): Promise<UnlistenFn> =>
     listen<OperationEvent>("launcher://event", (msg) => cb(msg.payload)),
 };

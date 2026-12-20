@@ -217,9 +217,22 @@ export interface HardwareProfile {
   cpu_cores: number;
   cpu_logical: number;
   total_ram_mib: number;
+  available_ram_mib?: number | null;
+  cpu_max_mhz?: number | null;
   gpu_name: string;
   gpu_vram_mib?: number | null;
+  gpu_driver_version?: string | null;
+  display_refresh_hz?: number | null;
   gpu_tier: GpuTier;
+}
+
+export interface AiPresetOption {
+  id: string;
+  label_vi: string;
+  label_en: string;
+  desc_vi: string;
+  desc_en: string;
+  patch: ProfilePatch;
 }
 
 export interface AiTuneRecommendation {
@@ -229,4 +242,30 @@ export interface AiTuneRecommendation {
   tier_label_en: string;
   rationale_vi: string[];
   rationale_en: string[];
+  cpu_score?: number;
+  gpu_score?: number;
+  ram_score?: number;
+  bottleneck_vi?: string;
+  bottleneck_en?: string;
+  presets?: AiPresetOption[];
+}
+
+export interface NewsEntry {
+  id: string;
+  category: string;
+  title: string;
+  author_name: string;
+  author_avatar?: string | null;
+  date_label: string;
+  short_date: string;
+  body_lines: string[];
+  code_chips: string[];
+  tags: string[];
+  url?: string | null;
+  source: string;
+}
+
+export interface NewsFeed {
+  items: NewsEntry[];
+  live_synced: boolean;
 }

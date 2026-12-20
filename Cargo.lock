@@ -1886,6 +1886,7 @@ dependencies = [
  "launcher-contracts",
  "manifest-core",
  "native-adapter",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tempfile",

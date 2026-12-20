@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 — 2026-12-20
+
+### Matte Obsidian Polish, Live News/Changelog Overlay & AI Hardware Tuner v2
+- **Typography & Hero refinement:** switched `IS7MC CLIENT` heading to `Be Vietnam Pro` 900 (`font-black`, matching `Website-IS7MC`), updated eyebrow to `IS7MC NETWORK // LAUNCHER`, restored real `blur(14px) → blur(0)` character-by-character fade-in/out on `NƠI ĐỂ ...`, enlarged `CHƠI NGAY` text to `24px / 900`, removed plastic white gloss overlays, removed redundant micro-meta line (`Horizon Rust • 8 chunks · 60 FPS`), and removed `03 // TRẠNG THÁI` cell (leaving a crisp 2-column spotlight bottom bar).
+- **Performance optimization:** stripped redundant `backdrop-filter` blur layers from topbar/buttons/HUD pills and paused `BlurWord` & `ShowcaseDeck` timers whenever a modal/overlay is open, reducing idle WorkingSet to **31.3 MiB**.
+- **News & Changelog Overlay (`v0.1.0 | TIN TỨC`):** added `crates/launcher-core/src/news_feed.rs` fetching live public `https://is7mc.net/api/discord/messages` (3s timeout, HTTPS allowlist) with deterministic launcher changelog fallback, plus `NewsOverlay.tsx` matching `Website-IS7MC`'s exact 2-column news deck (`TIN TỨC` solid + `MỚI NHẤT.` amber outline, `# Thông Báo`, Discord link/prev/next, inline code chips, tag pills, active gradient sidebar, progress track, `+ KIỂM TRA CẬP NHẬT`).
+- **AI Điều chỉnh v2:** extended hardware telemetry (`available_ram_mib`, `cpu_max_mhz`, `gpu_driver_version`, `display_refresh_hz`), added 0–100 `CPU/GPU/RAM` score bars, bottleneck explanation, 3 tailored presets (`Đẹp & Mượt`, `Tối đa Chất lượng`, `Ưu tiên FPS`), before→after diff chips, and `Áp dụng & Lưu ngay`.
+- **Verification:** `34/34` Rust tests PASS, `fmt=0`, `clippy -D warnings = 0`, `typecheck=0`, `vitest 5/5` PASS, release binary `30,483,685` bytes (SHA-256 `4DF74D0F6E792F409302F2465DA93E9BAC85992AD5776274EB653BE33DE9C243`), live `PrintWindow` capture (`1136×689`, idle WS **31.3 MiB**) at `docs/QA/runs/m1-20261220/desktop-home-v4-verified.png`.
+
 ## 0.3.0 — 2026-12-20
 
 ### Website-IS7MC Visual Overhaul, Vanilla Defaults & Real AI Hardware Tuner

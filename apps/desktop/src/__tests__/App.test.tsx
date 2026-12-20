@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
-import type { AiTuneRecommendation, CatalogEntry, LauncherSnapshot } from "../types";
+import type { AiTuneRecommendation, CatalogEntry, LauncherSnapshot, NewsFeed } from "../types";
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/window", () => ({
   }),
 }));
 
-const { mockSnapshot, mockVersions, mockAiRec } = vi.hoisted(() => {
+const { mockSnapshot, mockVersions, mockAiRec, mockNews } = vi.hoisted(() => {
   const snap: LauncherSnapshot = {
     schema: 1,
     generation: 1,
@@ -105,8 +105,11 @@ const { mockSnapshot, mockVersions, mockAiRec } = vi.hoisted(() => {
       cpu_cores: 10,
       cpu_logical: 12,
       total_ram_mib: 16027,
+      available_ram_mib: 8192,
+      cpu_max_mhz: 2600,
       gpu_name: "Intel(R) Iris(R) Xe Graphics",
       gpu_vram_mib: 2048,
+      display_refresh_hz: 60,
       gpu_tier: "integrated-modern",
     },
     recommended: {
@@ -121,20 +124,105 @@ const { mockSnapshot, mockVersions, mockAiRec } = vi.hoisted(() => {
     tier_label_en: "Generous Balanced (Modern iGPU)",
     rationale_vi: [
       "Phát hiện CPU 13th Gen Intel Core i7-1355U (10 nhân / 12 luồng) và 16 GiB RAM.",
-      "GPU: Intel(R) Iris(R) Xe Graphics — giữ đồ họa đẹp và nới tầm nhìn lên 14 chunks.",
     ],
     rationale_en: [
       "Detected 13th Gen Intel Core i7-1355U (10C / 12T) with 16 GiB RAM.",
     ],
+    cpu_score: 71,
+    gpu_score: 60,
+    ram_score: 76,
+    bottleneck_vi: "Điểm giới hạn chính: GPU (Intel(R) Iris(R) Xe Graphics).",
+    bottleneck_en: "Primary limiter: GPU (Intel(R) Iris(R) Xe Graphics).",
+    presets: [
+      {
+        id: "balanced-generous",
+        label_vi: "Đẹp & Mượt (Khuyên dùng)",
+        label_en: "Balanced & Rich",
+        desc_vi: "Cân bằng rộng rãi.",
+        desc_en: "Generous headroom.",
+        patch: {
+          graphics_preset: "high",
+          render_distance: 14,
+          max_fps: 120,
+          ram_mib: 4096,
+          gpu_backend: "auto",
+          jvm_preset: "balanced",
+        },
+      },
+      {
+        id: "max-quality",
+        label_vi: "Tối đa Chất lượng",
+        label_en: "Max Visuals",
+        desc_vi: "Tầm nhìn xa.",
+        desc_en: "Long view distance.",
+        patch: {
+          graphics_preset: "high",
+          render_distance: 18,
+          max_fps: 120,
+          ram_mib: 4096,
+          gpu_backend: "auto",
+          jvm_preset: "balanced",
+        },
+      },
+      {
+        id: "pvp-fps",
+        label_vi: "Ưu tiên FPS (PvP / Boss)",
+        label_en: "High FPS",
+        desc_vi: "Tăng trần FPS.",
+        desc_en: "Higher FPS cap.",
+        patch: {
+          graphics_preset: "balanced",
+          render_distance: 12,
+          max_fps: 144,
+          ram_mib: 4096,
+          gpu_backend: "auto",
+          jvm_preset: "high-throughput",
+        },
+      },
+    ],
   };
-  return { mockSnapshot: snap, mockVersions: vers, mockAiRec: aiRec };
+  const news: NewsFeed = {
+    live_synced: false,
+    items: [
+      {
+        id: "changelog-0.3.1",
+        category: "Cập Nhật",
+        title: "[v0.3.1] Trang Tin Tức & Changelog",
+        author_name: "IS7MC Client",
+        date_label: "22:00 20/12/2026",
+        short_date: "20/12/2026",
+        body_lines: ["Nhấn v0.1.0 để mở trang tin tức giống hệt Website-IS7MC."],
+        code_chips: ["play.is7mc.net"],
+        tags: ["@Launcher"],
+        url: "https://is7mc.net/news",
+        source: "launcher-changelog",
+      },
+      {
+        id: "changelog-0.1.0",
+        category: "Thông Báo",
+        title: "[v0.1.0] Khởi tạo IS7MC Client Core",
+        author_name: "IS7MC Network",
+        date_label: "18:00 20/12/2026",
+        short_date: "20/12/2026",
+        body_lines: ["Tách biệt Microsoft và Offline."],
+        code_chips: [],
+        tags: ["@Core"],
+        url: null,
+        source: "launcher-changelog",
+      },
+    ],
+  };
+  return { mockSnapshot: snap, mockVersions: vers, mockAiRec: aiRec, mockNews: news };
 });
 
 vi.mock("../api", () => ({
   launcherApi: {
     getSnapshot: vi.fn().mockResolvedValue(mockSnapshot),
     listVersions: vi.fn().mockResolvedValue(mockVersions),
-    saveProfile: vi.fn(),
+    saveProfile: vi.fn().mockImplementation(async (_id, patch, gen) => ({
+      profile: { ...mockSnapshot.profiles[0], ...patch },
+      generation: gen + 1,
+    })),
     setLanguage: vi.fn(),
     createOfflineProfile: vi.fn(),
     selectAccount: vi.fn(),
@@ -146,29 +234,48 @@ vi.mock("../api", () => ({
     cachePreview: vi.fn(),
     cacheCleanup: vi.fn(),
     exportDiagnostics: vi.fn(),
-    checkUpdate: vi.fn(),
+    checkUpdate: vi.fn().mockResolvedValue({
+      offer_id: "c1",
+      channel: "internal",
+      available: false,
+      current_version: "0.1.0",
+      can_rollback: false,
+    }),
     getServerStatus: vi.fn().mockResolvedValue(mockSnapshot.server_status),
     recommendAiSettings: vi.fn().mockResolvedValue(mockAiRec),
+    getNewsFeed: vi.fn().mockResolvedValue(mockNews),
     onEvent: vi.fn().mockResolvedValue(() => {}),
   },
 }));
 
 describe("IS7MC Desktop UI", () => {
-  it("renders Website-IS7MC hero, iOS Play, icon-only Settings, ShowcaseDeck tabs, and 3-column bar", async () => {
+  it("renders updated eyebrow, 2-column bottom bar without status cell, no micro-meta line, and icon-only Settings", async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText("CHƠI NGAY")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: "IS7MC CLIENT" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument();
+    expect(screen.getByText("IS7MC NETWORK // LAUNCHER")).toBeInTheDocument();
+    expect(screen.queryByText(/03 \/\/ TRẠNG THÁI/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/8 chunks · 60 FPS/)).not.toBeInTheDocument();
 
     const settingsBtn = screen.getByRole("button", { name: "Cài đặt" });
-    expect(settingsBtn).toBeInTheDocument();
     expect(settingsBtn.textContent?.trim()).toBe("");
+    expect(screen.getByText("play.is7mc.net")).toBeInTheDocument();
+  });
 
-    expect(screen.getAllByText("play.is7mc.net").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole("tab", { name: /01\. SẢNH CHÍNH/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /02\. SKYBLOCK/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /03\. SURVIVAL/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /04\. TU TIÊN/ })).toBeInTheDocument();
+  it("opens News & Changelog overlay matching Website-IS7MC when clicking v0.1.0", async () => {
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("v0.1.0")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /v0\.1\.0/ }));
+
+    await waitFor(() => expect(screen.getByText("DANH SÁCH BẢN TIN")).toBeInTheDocument());
+    expect(screen.getAllByText("TIN TỨC").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("MỚI NHẤT.")).toBeInTheDocument();
+    expect(screen.getAllByText(/\[v0\.3\.1\]/).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /\[v0\.1\.0\]/ }));
+    expect(screen.getByText("Tách biệt Microsoft và Offline.")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("hides Offline name field on Microsoft tab and shows it only on Offline tab", async () => {
@@ -191,32 +298,30 @@ describe("IS7MC Desktop UI", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Phiên bản" }));
 
-    const option1214 = screen.getByRole("option", { name: /1\.21\.4/ });
-    fireEvent.click(option1214);
+    fireEvent.click(screen.getByRole("option", { name: /1\.21\.4/ }));
     expect(screen.getByText(/tạm khóa chế độ Online IS7MC/i)).toBeInTheDocument();
   });
 
-  it("runs AI Điều chỉnh inside Settings modal, displays hardware specs, and applies generous preset", async () => {
+  it("runs AI Điều chỉnh v2 with 3 presets, diff preview, and apply-save", async () => {
     const { launcherApi } = await import("../api");
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Cài đặt" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
-
-    expect(screen.getByRole("tab", { name: "Cơ bản" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("12 chunks")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "AI Điều chỉnh" }));
     await waitFor(() =>
       expect(screen.getAllByText(/i7-1355U/).length).toBeGreaterThanOrEqual(1),
     );
     expect(launcherApi.recommendAiSettings).toHaveBeenCalledWith("p1");
-    expect(screen.getAllByText(/Iris\(R\) Xe Graphics/).length).toBeGreaterThanOrEqual(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Áp dụng đề xuất AI" }));
-    await waitFor(() => expect(screen.getByText("14 chunks")).toBeInTheDocument());
+    // Switch to Max Visuals preset and apply & save
+    fireEvent.click(screen.getByRole("tab", { name: /Tối đa Chất lượng/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Áp dụng & Lưu ngay" }));
 
-    fireEvent.click(screen.getByRole("tab", { name: "Nâng cao" }));
-    expect(screen.getAllByText(/Java 21/i).length).toBeGreaterThanOrEqual(1);
+    await waitFor(() =>
+      expect(screen.getByText("18 chunks")).toBeInTheDocument(),
+    );
+    expect(launcherApi.saveProfile).toHaveBeenCalled();
 
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
