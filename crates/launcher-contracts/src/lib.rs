@@ -249,9 +249,9 @@ impl Default for LauncherProfile {
             target_version: DEFAULT_TARGET_VERSION.to_string(),
             flavor: ClassicFlavor::Vanilla,
             account_id: None,
-            graphics_preset: GraphicsPreset::Balanced,
-            max_fps: 60,
-            render_distance: 8,
+            graphics_preset: GraphicsPreset::High,
+            max_fps: 120,
+            render_distance: 12,
             ram_mib: None,
             game_dir_id: id,
             modpack_build: None,
@@ -276,6 +276,38 @@ pub struct ProfilePatch {
     pub resolution_scale: Option<u8>,
     pub jvm_preset: Option<String>,
     pub gpu_backend: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GpuTier {
+    IntegratedLow,
+    IntegratedModern,
+    DedicatedMid,
+    DedicatedHigh,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardwareProfile {
+    pub cpu_name: String,
+    pub cpu_cores: u32,
+    pub cpu_logical: u32,
+    pub total_ram_mib: u64,
+    pub gpu_name: String,
+    #[serde(default)]
+    pub gpu_vram_mib: Option<u64>,
+    pub gpu_tier: GpuTier,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiTuneRecommendation {
+    pub hardware: HardwareProfile,
+    pub recommended: ProfilePatch,
+    pub tier_label_vi: String,
+    pub tier_label_en: String,
+    pub rationale_vi: Vec<String>,
+    pub rationale_en: Vec<String>,
 }
 
 /// Public account summary exposed to UI. NEVER contains tokens, passwords, or email.
@@ -766,5 +798,19 @@ mod tests {
         assert!(!json.contains("token"));
         assert!(!json.contains("password"));
         assert!(!json.contains("email"));
+    }
+
+    #[test]
+    fn default_profile_uses_vanilla_minecraft_defaults() {
+        let p = LauncherProfile::default();
+        assert_eq!(p.engine, Engine::Classic);
+        assert_eq!(p.flavor, ClassicFlavor::Vanilla);
+        assert_eq!(p.graphics_preset, GraphicsPreset::High);
+        assert_eq!(p.render_distance, 12);
+        assert_eq!(p.max_fps, 120);
+        assert_eq!(p.ram_mib, None);
+        assert_eq!(p.resolution_scale, Some(100));
+        assert_eq!(p.jvm_preset.as_deref(), Some("balanced"));
+        assert_eq!(p.gpu_backend.as_deref(), Some("auto"));
     }
 }

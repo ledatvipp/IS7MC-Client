@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AccountSummary,
+  AiTuneRecommendation,
   CacheCleanupResult,
   CachePreview,
   CatalogEntry,
@@ -61,6 +62,10 @@ export const launcherApi = {
   checkUpdate: () => invoke<UpdateOffer>("check_update"),
   getServerStatus: (force: boolean) =>
     invoke<ServerStatusSnapshot>("get_server_status", { force }),
+  recommendAiSettings: (profileId?: string) =>
+    invoke<AiTuneRecommendation>("recommend_ai_settings", {
+      profileId: profileId ?? null,
+    }),
   onEvent: (cb: (event: OperationEvent) => void): Promise<UnlistenFn> =>
     listen<OperationEvent>("launcher://event", (msg) => cb(msg.payload)),
 };

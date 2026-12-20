@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import heroBg from "./assets/hero-bg.jpg";
+import backdropTutien from "./assets/backdrop-tutien.png";
+import is7mcLogo from "./assets/is7mc-logo.png";
 import { launcherApi } from "./api";
 import { AccountModal } from "./components/AccountModal";
 import { ErrorModal } from "./components/ErrorModal";
+import { PlayerHead } from "./components/PlayerHead";
 import { SettingsModal } from "./components/SettingsModal";
+import { ShowcaseDeck } from "./components/ShowcaseDeck";
 import { VersionModal } from "./components/VersionModal";
 import { t } from "./i18n";
 import type {
@@ -17,6 +20,28 @@ import type {
   ProfilePatch,
 } from "./types";
 
+const HERO_WORDS_VI = ["chinh phục", "sinh tồn", "tu tiên", "đột phá"] as const;
+const HERO_WORDS_EN = ["conquer", "survive", "cultivate", "ascend"] as const;
+
+function BlurWord({ word }: { word: string }) {
+  return (
+    <span className="blur-word">
+      {word.split("").map((char, i) => (
+        <span
+          key={`${word}-${i}`}
+          className="blur-letter"
+          style={{
+            animationDelay: `${i * 36}ms`,
+            minWidth: char === " " ? "0.28em" : undefined,
+          }}
+        >
+          {char === " " ? "\u00A0" : char}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function App() {
   const [snapshot, setSnapshot] = useState<LauncherSnapshot | null>(null);
   const [versions, setVersions] = useState<CatalogEntry[]>([]);
@@ -24,6 +49,7 @@ export function App() {
   const [error, setError] = useState<LauncherError | null>(null);
   const [busyPlay, setBusyPlay] = useState(false);
   const [copiedIp, setCopiedIp] = useState(false);
+  const [wordIndex, setWordIndex] = useState(0);
 
   const loadAll = useCallback(async () => {
     const [snap, vers] = await Promise.all([
@@ -56,7 +82,20 @@ export function App() {
     };
   }, [loadAll]);
 
+  useEffect(() => {
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    const timer = window.setInterval(() => {
+      setWordIndex((prev) => (prev + 1) % HERO_WORDS_VI.length);
+    }, 2800);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const lang: Language = snapshot?.settings.language ?? "vi";
+  const words = lang === "en" ? HERO_WORDS_EN : HERO_WORDS_VI;
   const activeProfile =
     snapshot?.profiles.find((p) => p.profile_id === snapshot.settings.active_profile_id) ??
     snapshot?.profiles[0];
@@ -119,7 +158,7 @@ export function App() {
     try {
       await navigator.clipboard.writeText(host);
       setCopiedIp(true);
-      window.setTimeout(() => setCopiedIp(false), 1500);
+      window.setTimeout(() => setCopiedIp(false), 1800);
     } catch {
       // Clipboard may be restricted in headless test environments.
     }
@@ -135,35 +174,57 @@ export function App() {
         : t(lang, "statusUnknown");
 
   const runtimes = snapshot?.detected_runtimes ?? [];
-  const runtimeSummary =
+  const runtimeBadge =
     activeProfile?.engine === "native"
-      ? lang === "vi"
-        ? "Chưa chuẩn bị tài nguyên 26.4.1"
-        : "26.4.1 resources not prepared"
+      ? "PIN 26.4.1"
       : runtimes.length > 0
-        ? `Java ${[...new Set(runtimes.map((r) => r.major_version))].sort((a, b) => a - b).join(" & ")} ${lang === "vi" ? "sẵn sàng" : "ready"}`
-        : t(lang, "noneDetected");
+        ? `JAVA ${[...new Set(runtimes.map((r) => r.major_version))].sort((a, b) => a - b).join(" & ")}`
+        : lang === "vi"
+          ? "THIẾU JAVA"
+          : "NO JAVA";
 
   const engineLabel = activeProfile
     ? activeProfile.engine === "native"
       ? `Native · ${activeProfile.target_version}`
-      : `Classic · ${activeProfile.target_version} (${activeProfile.flavor === "optimized-fabric" ? "Fabric" : "Vanilla"})`
+      : `Classic · ${activeProfile.target_version}`
     : "—";
 
-  const dockProfileLabel = activeProfile
-    ? `${activeProfile.engine === "native" ? "Native" : "Classic"} · ${activeProfile.target_version}`
-    : "—";
+  const flavorShort =
+    activeProfile?.engine === "native"
+      ? "Horizon Rust"
+      : activeProfile?.flavor === "optimized-fabric"
+        ? "Fabric"
+        : "Vanilla";
 
   return (
     <div className="app-shell">
-      {/* Slim 48px Studio Title Bar */}
+      {/* ── Architectural Obsidian Backdrop (Website-IS7MC) ── */}
+      <div className="backdrop-layers" aria-hidden="true">
+        <img src={backdropTutien} alt="" className="backdrop-img" />
+        <div className="backdrop-ambient" />
+        <div className="backdrop-scrim" />
+        <div className="compute-grid">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <span
+              key={`h-${i}`}
+              className="grid-line-h"
+              style={{ top: `${12.5 * (i + 1)}%` }}
+            />
+          ))}
+          {Array.from({ length: 12 }).map((_, i) => (
+            <span
+              key={`v-${i}`}
+              className="grid-line-v"
+              style={{ left: `${8.33 * (i + 1)}%` }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* ── Slim 46px Frameless Title Bar ── */}
       <header className="topbar">
         <div className="topbar-brand" data-tauri-drag-region>
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-            <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="#d97706" />
-            <polygon points="12,2 21,7 12,12 3,7" fill="#fbbf24" />
-            <polygon points="12,12 21,7 21,17 12,22" fill="#b45309" />
-          </svg>
+          <img src={is7mcLogo} alt="IS7MC" className="brand-logo-img" />
           <span className="brand-wordmark">IS7MC</span>
           <span className="version-pill">v{snapshot?.launcher_version ?? "0.1.0"}</span>
         </div>
@@ -171,46 +232,52 @@ export function App() {
         <div className="topbar-drag" data-tauri-drag-region />
 
         <div className="topbar-right">
-          <div className="topbar-account-wrap">
-            <button className="account-btn" onClick={() => setModal("account")}>
-              <span className="account-avatar">
-                {activeAccount ? activeAccount.display_name[0]?.toUpperCase() : "P"}
-              </span>
-              <span>{activeAccount ? activeAccount.display_name : t(lang, "noAccount")}</span>
-              {activeAccount && (
-                <span className={`account-kind-dot ${activeAccount.kind}`} aria-hidden="true" />
-              )}
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="account-btn"
+            onClick={() => setModal("account")}
+            aria-label={activeAccount ? activeAccount.display_name : t(lang, "noAccount")}
+          >
+            <PlayerHead name={activeAccount?.display_name ?? null} size={24} />
+            <span className="account-name">
+              {activeAccount ? activeAccount.display_name : t(lang, "noAccount")}
+            </span>
+            {activeAccount && (
+              <span className={`account-kind-dot ${activeAccount.kind}`} aria-hidden="true" />
+            )}
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
 
           <div className="win-controls">
             <button
+              type="button"
               className="win-btn"
               aria-label="Minimize"
               onClick={() => void getCurrentWindow().minimize()}
             >
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2">
-                <line x1="1" y1="6" x2="11" y2="6" />
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3">
+                <line x1="1.5" y1="6" x2="10.5" y2="6" />
               </svg>
             </button>
             <button
+              type="button"
               className="win-btn"
               aria-label="Maximize"
               onClick={() => void getCurrentWindow().toggleMaximize()}
             >
-              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2">
-                <rect x="1.5" y="1.5" width="9" height="9" />
+              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25">
+                <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
               </svg>
             </button>
             <button
+              type="button"
               className="win-btn close"
               aria-label="Close"
               onClick={() => void getCurrentWindow().close()}
             >
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25">
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.35">
                 <line x1="2" y1="2" x2="10" y2="10" />
                 <line x1="10" y1="2" x2="2" y2="10" />
               </svg>
@@ -219,107 +286,200 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Editorial Hero Stage */}
+      {/* ── Main Split Hero (Matching Website-IS7MC) ── */}
       <main className="hero-stage">
-        <div className="hero-art" aria-hidden="true">
-          <img src={heroBg} alt="" />
-          <div className="hero-art-mask" />
+        <div className="hero-grid">
+          {/* Left Column */}
+          <section className="hero-left">
+            <div className="eyebrow hero-rise">
+              <span className="eyebrow-line" aria-hidden="true" />
+              <span>IS7MC NETWORK // JAVA CLIENT 1.21.4+</span>
+            </div>
+
+            <div className="hero-rise" style={{ animationDelay: "0.08s" }}>
+              <h1 className="hero-heading">IS7MC CLIENT</h1>
+            </div>
+
+            <div className="hero-divider hero-line" style={{ animationDelay: "0.18s" }} aria-hidden="true" />
+
+            <div className="hero-rise hero-sub-wrap" style={{ animationDelay: "0.24s" }}>
+              <p className="hero-sub">
+                {lang === "vi" ? "NƠI ĐỂ " : "BUILT TO "}
+                <BlurWord word={words[wordIndex]} />
+              </p>
+            </div>
+
+            {/* Primary 3-Action Row: iOS Play + Version + Icon-Only Settings */}
+            <div className="hero-actions hero-rise" style={{ animationDelay: "0.32s" }}>
+              <button
+                type="button"
+                className="btn-ios-play"
+                onClick={() => void handlePlay()}
+                disabled={busyPlay || !activeProfile}
+              >
+                <span className="btn-shimmer" aria-hidden="true" />
+                <svg className="btn-ios-play-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M7.5 4.8a1.5 1.5 0 0 1 2.26-1.29l10.2 6.2a1.5 1.5 0 0 1 0 2.58l-10.2 6.2A1.5 1.5 0 0 1 7.5 17.2V4.8Z" />
+                </svg>
+                <span className="btn-ios-play-label">{t(lang, "playNow")}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-ios-version"
+                onClick={() => setModal("version")}
+                aria-label={t(lang, "version")}
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                  <polyline points="2 17 12 22 22 17" />
+                  <polyline points="2 12 12 17 22 12" />
+                </svg>
+                <span className="btn-ios-version-stack">
+                  <span className="btn-ios-version-title">{t(lang, "version")}</span>
+                  <span className="btn-ios-version-sub">{engineLabel}</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-ios-settings"
+                onClick={() => setModal("settings")}
+                aria-label={t(lang, "settings")}
+                title={t(lang, "settings")}
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3.2" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.3.13.63.2.96.2H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1z" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="hero-micro-meta hero-rise" style={{ animationDelay: "0.4s" }}>
+              <span className="micro-ip-pill">
+                <span className={`micro-dot ${statusState}`} aria-hidden="true" />
+                {status?.host ?? "play.is7mc.net"}
+              </span>
+              <span>{flavorShort}</span>
+              <span className="micro-sep" aria-hidden="true">•</span>
+              <span>
+                {activeProfile
+                  ? `${activeProfile.render_distance} chunks · ${activeProfile.max_fps === 0 ? "∞ FPS" : `${activeProfile.max_fps} FPS`}`
+                  : "—"}
+              </span>
+            </div>
+          </section>
+
+          {/* Right Column: Elevated Glass Showcase Deck */}
+          <section className="hero-right">
+            <ShowcaseDeck serverStatus={status} lang={lang} />
+          </section>
         </div>
 
-        <section className="hero-panel">
-          <div className="status-row">
-            <span className={`status-dot ${statusState}`} aria-hidden="true" />
-            <span className={`status-text ${statusState}`}>
-              {statusLabel}
-              {statusState === "online" && status?.latency_ms != null
-                ? ` · ${status.latency_ms}ms`
-                : ""}
-              {statusState === "online" && status?.players_online != null
-                ? ` · ${status.players_online}${status.players_max != null ? `/${status.players_max}` : ""}`
-                : ""}
+        {/* ── Bottom 3-Column Telemetry Bar (100% Real Data) ── */}
+        <footer className="telemetry-bar hero-rise" style={{ animationDelay: "0.42s" }}>
+          {/* 01 // Server Address */}
+          <button
+            type="button"
+            className="telemetry-cell interactive"
+            onClick={() => void handleCopyIp()}
+            aria-label={lang === "vi" ? "Sao chép IP máy chủ IS7MC" : "Copy IS7MC server IP"}
+          >
+            <div className="telemetry-left">
+              <span className="telemetry-icon amber" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <rect x="2" y="3" width="20" height="7" rx="1.5" />
+                  <rect x="2" y="14" width="20" height="7" rx="1.5" />
+                  <line x1="6" y1="6.5" x2="6.01" y2="6.5" />
+                  <line x1="6" y1="17.5" x2="6.01" y2="17.5" />
+                </svg>
+              </span>
+              <div className="telemetry-copy">
+                <span className="telemetry-kicker">
+                  01 // {lang === "vi" ? "ĐỊA CHỈ MÁY CHỦ" : "SERVER ADDRESS"}
+                </span>
+                <span className="telemetry-value amber">{status?.host ?? "play.is7mc.net"}</span>
+              </div>
+            </div>
+            <span className={`telemetry-chip amber ${copiedIp ? "copied" : ""}`}>
+              {copiedIp
+                ? lang === "vi"
+                  ? "ĐÃ CHÉP"
+                  : "COPIED"
+                : lang === "vi"
+                  ? "CHÉP IP"
+                  : "COPY IP"}
             </span>
+          </button>
+
+          {/* 02 // Active Engine & Version */}
+          <div className="telemetry-cell">
+            <div className="telemetry-left">
+              <span className="telemetry-icon cyan" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                  <path d="M2 17l10 5 10-5" />
+                  <path d="M2 12l10 5 10-5" />
+                </svg>
+              </span>
+              <div className="telemetry-copy">
+                <span className="telemetry-kicker">
+                  02 // {lang === "vi" ? "ENGINE & PHIÊN BẢN" : "ENGINE & VERSION"}
+                </span>
+                <span className="telemetry-value">
+                  {engineLabel} <small>{flavorShort}</small>
+                </span>
+              </div>
+            </div>
             <button
-              className="status-refresh-btn"
-              title={t(lang, "refresh")}
-              aria-label={t(lang, "refresh")}
-              onClick={() => void handleRefreshStatus()}
+              type="button"
+              className="telemetry-chip cyan action"
+              onClick={() => setModal("version")}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="23 4 23 10 17 10" />
-                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-              </svg>
+              {lang === "vi" ? "ĐỔI" : "CHANGE"}
             </button>
           </div>
 
-          <div className="eyebrow">IS7MC NETWORK</div>
-          <h1 className="hero-heading">IS7MC Client</h1>
-
-          <button className="address-pill" onClick={() => void handleCopyIp()}>
-            <span>{status?.host ?? "play.is7mc.net"}</span>
-            {copiedIp ? (
-              <span className="address-copy-hint">{lang === "vi" ? "Đã chép" : "Copied"}</span>
-            ) : (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <rect x="9" y="9" width="13" height="13" rx="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-            )}
-          </button>
-
-          <div className="meta-table">
-            <div className="meta-row">
-              <span className="meta-label">Engine</span>
-              <span className="meta-value">{engineLabel}</span>
-              <button className="text-link-btn" onClick={() => setModal("version")}>
-                {lang === "vi" ? "Đổi" : "Change"}
+          {/* 03 // Live Status & Runtime */}
+          <div className="telemetry-cell">
+            <div className="telemetry-left">
+              <span className={`telemetry-icon status-${statusState}`} aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+              </span>
+              <div className="telemetry-copy">
+                <span className="telemetry-kicker">
+                  03 // {lang === "vi" ? "TRẠNG THÁI" : "STATUS"}
+                </span>
+                <span className={`telemetry-value status-${statusState}`}>
+                  {statusLabel.toUpperCase()}
+                  {statusState === "online" && status?.latency_ms != null
+                    ? ` · ${status.latency_ms}ms`
+                    : ""}
+                </span>
+              </div>
+            </div>
+            <div className="telemetry-right-group">
+              <span className="telemetry-chip gold">{runtimeBadge}</span>
+              <button
+                type="button"
+                className="telemetry-refresh-btn"
+                title={t(lang, "refresh")}
+                aria-label={t(lang, "refresh")}
+                onClick={() => void handleRefreshStatus()}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+                  <polyline points="23 4 23 10 17 10" />
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </svg>
               </button>
             </div>
-            <div className="meta-row">
-              <span className="meta-label">{lang === "vi" ? "Môi trường" : "Runtime"}</span>
-              <span className={`meta-value ${activeProfile?.engine === "native" ? "warn" : ""}`}>
-                {runtimeSummary}
-              </span>
-              <span />
-            </div>
           </div>
-        </section>
+        </footer>
       </main>
 
-      {/* Frosted Bottom Action Dock — strictly 1 selector + 3 actions */}
-      <footer className="dock">
-        <button className="dock-profile-btn" onClick={() => setModal("version")}>
-          <span>{dockProfileLabel}</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
-        </button>
-
-        <div className="dock-actions">
-          <button className="btn-dock-secondary" onClick={() => setModal("version")}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-            <span>{t(lang, "version")}</span>
-          </button>
-
-          <button className="btn-dock-secondary" onClick={() => setModal("settings")}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.3.13.63.2.96.2H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1z" />
-            </svg>
-            <span>{t(lang, "settings")}</span>
-          </button>
-
-          <button className="btn-dock-play" onClick={() => void handlePlay()} disabled={busyPlay || !activeProfile}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <polygon points="5 3 19 12 5 21 5 3" />
-            </svg>
-            <span>{t(lang, "playNow")}</span>
-          </button>
-        </div>
-      </footer>
-
-      {/* Modals */}
+      {/* ── Modals ── */}
       {modal === "version" && activeProfile && (
         <VersionModal
           lang={lang}
@@ -360,6 +520,7 @@ export function App() {
           officialDetected={Boolean(snapshot.official_minecraft_detected)}
           officialVersions={snapshot.official_installed_versions ?? []}
           onSaveProfile={handleSaveProfile}
+          onRecommendAi={() => launcherApi.recommendAiSettings(activeProfile.profile_id)}
           onChangeLanguage={async (nextLang) => {
             const s = await launcherApi.setLanguage(nextLang);
             setSnapshot((prev) => (prev ? { ...prev, settings: s } : prev));
@@ -399,4 +560,5 @@ export function App() {
     </div>
   );
 }
+
 export default App;

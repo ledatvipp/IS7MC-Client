@@ -204,3 +204,29 @@ export interface DeviceCodeChallenge {
   expires_in_secs: number;
   interval_secs: number;
 }
+
+export type GpuTier =
+  | "integrated-low"
+  | "integrated-modern"
+  | "dedicated-mid"
+  | "dedicated-high"
+  | "unknown";
+
+export interface HardwareProfile {
+  cpu_name: string;
+  cpu_cores: number;
+  cpu_logical: number;
+  total_ram_mib: number;
+  gpu_name: string;
+  gpu_vram_mib?: number | null;
+  gpu_tier: GpuTier;
+}
+
+export interface AiTuneRecommendation {
+  hardware: HardwareProfile;
+  recommended: ProfilePatch;
+  tier_label_vi: string;
+  tier_label_en: string;
+  rationale_vi: string[];
+  rationale_en: string[];
+}

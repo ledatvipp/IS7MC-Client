@@ -54,17 +54,25 @@ export function VersionModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t(lang, "version")}>
-      <div className="modal-card wide">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, "version")}
+      onClick={onClose}
+    >
+      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-top-accent" aria-hidden="true" />
         <div className="modal-header">
           <div>
+            <span className="modal-kicker">01 // ENGINE &amp; RELEASE</span>
             <h2 className="modal-title">{t(lang, "version")}</h2>
             <p className="modal-subtitle">
               {engine === "native" ? t(lang, "nativeDesc") : t(lang, "classicDesc")}
             </p>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -74,6 +82,7 @@ export function VersionModal({
         <div className="modal-body">
           <div className="segmented" role="tablist" aria-label="Engine">
             <button
+              type="button"
               role="tab"
               aria-selected={engine === "native"}
               className={`seg-btn ${engine === "native" ? "active" : ""}`}
@@ -82,6 +91,7 @@ export function VersionModal({
               Native · Horizon Rust
             </button>
             <button
+              type="button"
               role="tab"
               aria-selected={engine === "classic"}
               className={`seg-btn ${engine === "classic" ? "active" : ""}`}
@@ -95,13 +105,13 @@ export function VersionModal({
             <div className="inline-note">{t(lang, "enginePinNote")}</div>
           )}
 
-          {/* Custom Horizon-style version listbox (replaces native OS select) */}
           <div className="version-list" role="listbox" aria-label={t(lang, "version")}>
             {filtered.map((item) => {
               const isSelected = (selectedEntry?.version ?? version) === item.version;
               const isRecommended = item.version === "1.21.11";
               return (
                 <button
+                  type="button"
                   key={`${item.engine}-${item.version}`}
                   role="option"
                   aria-selected={isSelected}
@@ -111,7 +121,9 @@ export function VersionModal({
                   <div className="version-item-main">
                     <span className="version-id">{item.version}</span>
                     <span className="version-meta">
-                      {item.java_major ? `Java ${item.java_major}` : `Pin ${item.resource_build ?? "26.4.1"}`}
+                      {item.java_major
+                        ? `Java ${item.java_major}`
+                        : `Pin ${item.resource_build ?? "26.4.1"}`}
                       {item.target_protocol ? ` · proto ${item.target_protocol}` : ""}
                     </span>
                   </div>
@@ -144,9 +156,10 @@ export function VersionModal({
 
           {engine === "classic" && (
             <div className="field-group">
-              <span className="field-label">Profile</span>
+              <span className="field-label">02 // PROFILE</span>
               <div className="segmented" role="tablist">
                 <button
+                  type="button"
                   role="tab"
                   aria-selected={flavor === "vanilla"}
                   className={`seg-btn ${flavor === "vanilla" ? "active" : ""}`}
@@ -155,6 +168,7 @@ export function VersionModal({
                   Vanilla
                 </button>
                 <button
+                  type="button"
                   role="tab"
                   aria-selected={flavor === "optimized-fabric"}
                   className={`seg-btn ${flavor === "optimized-fabric" ? "active" : ""}`}
@@ -168,10 +182,10 @@ export function VersionModal({
         </div>
 
         <div className="modal-footer">
-          <button className="btn-ghost" onClick={onClose}>
+          <button type="button" className="btn-ghost" onClick={onClose}>
             {t(lang, "cancel")}
           </button>
-          <button className="btn-primary" onClick={handleApply} disabled={saving}>
+          <button type="button" className="btn-primary" onClick={() => void handleApply()} disabled={saving}>
             {t(lang, "apply")}
           </button>
         </div>

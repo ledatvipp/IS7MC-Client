@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 — 2026-12-20
+
+### Website-IS7MC Visual Overhaul, Vanilla Defaults & Real AI Hardware Tuner
+- **Website-IS7MC layout & offline Vietnamese typography:** bundled `@fontsource/anton`, `@fontsource/be-vietnam-pro`, `@fontsource/chakra-petch`, and `@fontsource/jetbrains-mono` plus real IS7MC assets (`is7mc-logo.png`, `backdrop-tutien.png`, `mode-global.png`, `mode-skyblock.png`, `mode-survival.png`, `mode-tutien.webp`). Added monumental `Anton` `IS7MC CLIENT` heading, animated `hero-rise` / `hero-line` / `BlurWord` motion (respecting `prefers-reduced-motion`), right-side elevated glass `ShowcaseDeck` bound strictly to real SLP status (zero fake TPS/player counts), and 3-column bottom telemetry bar (`01 // ĐỊA CHỈ MÁY CHỦ`, `02 // ENGINE & PHIÊN BẢN`, `03 // TRẠNG THÁI`).
+- **iOS-style Play & Icon-only Settings:** enlarged primary `CHƠI NGAY` CTA (`58px` height, `18px` squircle, top specular highlight, hover shimmer, `Chakra Petch` 700) and turned `Cài đặt` into a matching `58×58px` SVG gear icon-only button (`aria-label="Cài đặt"`).
+- **Minecraft player head avatars:** added `PlayerHead.tsx` loading crisp pixelated Minecraft head textures from `https://mc-heads.net/avatar/<name>/<size>` (CSP `img-src` updated in `tauri.conf.json`) with an inline 8×8 pixel Steve SVG fallback when offline.
+- **Vanilla Minecraft defaults & real `AI Điều chỉnh` tuner:** updated `LauncherProfile::default()` to normal Minecraft defaults (`High`, `12` chunks, `120` FPS, Auto RAM, `Vanilla`). Added `crates/launcher-core/src/hardware_tuner.rs` (Win32 `GlobalMemoryStatusEx` + bounded CIM CPU/GPU detection) with generous headroom tuning and exposed `recommend_ai_settings` Tauri command inside the upgraded obsidian glass `SettingsModal`. Fixed GPU classification normalization for `(R)`/`(TM)` marketing markers (e.g., `Intel(R) Iris(R) Xe Graphics`).
+- **Upgraded popups:** refined `SettingsModal`, `VersionModal`, `AccountModal`, and `ErrorModal` with Website-IS7MC obsidian glass, amber-cyan top accent bar, mono `01 // ...` kickers, and smooth `modalEnter` animations while preserving strict Microsoft/Offline separation and the `1.21.4` security block.
+- **Verification:** `32/32` Rust tests PASS, `fmt=0`, `clippy -D warnings = 0`, `typecheck=0`, `vitest 4/4` PASS, release binary `30,237,694` bytes (SHA-256 `B296447C1B5811EEB45B299A6CFBC1A81FDE3C6875914B9E8EFC8B82F1A34DDE`), live `PrintWindow` capture (`1136x689`, idle WorkingSet **33.6 MiB**) at `docs/QA/runs/m1-20261220/desktop-home-v3-verified.png`.
+
 ## 0.2.0 — 2026-12-20
 
 ### Redesigned Desktop UI (Horizon Launcher & Modrinth App craft)

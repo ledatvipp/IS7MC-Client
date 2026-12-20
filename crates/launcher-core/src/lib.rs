@@ -1,5 +1,6 @@
 //! LauncherOrchestrator — authoritative state machine implementing all commands in `docs/CONTRACTS.md`.
 
+pub mod hardware_tuner;
 pub mod status_probe;
 
 use std::collections::HashSet;
@@ -19,13 +20,13 @@ use content_store::{
 };
 use diagnostics::export_diagnostics_zip;
 use launcher_contracts::{
-    apply_profile_patch, AccountKind, AccountSummary, CacheCleanupResult, CachePreview,
-    CatalogEntry, ClassicFlavor, DeviceCodeChallenge, DiagnosticsExportResult, Engine,
-    EngineCapability, ErrorCode, EventKind, Language, LaunchScope, LauncherError, LauncherProfile,
-    LauncherResult, LauncherSettings, LauncherSnapshot, ManifestPayload, OperationEvent,
-    OperationState, PlatformInfo, PlayPlan, ProfilePatch, SaveProfileResult, ServerOnlineState,
-    ServerStatusSnapshot, SupportStatus, UpdateOffer, CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST,
-    DEFAULT_SERVER_PORT,
+    apply_profile_patch, AccountKind, AccountSummary, AiTuneRecommendation, CacheCleanupResult,
+    CachePreview, CatalogEntry, ClassicFlavor, DeviceCodeChallenge, DiagnosticsExportResult,
+    Engine, EngineCapability, ErrorCode, EventKind, HardwareProfile, Language, LaunchScope,
+    LauncherError, LauncherProfile, LauncherResult, LauncherSettings, LauncherSnapshot,
+    ManifestPayload, OperationEvent, OperationState, PlatformInfo, PlayPlan, ProfilePatch,
+    SaveProfileResult, ServerOnlineState, ServerStatusSnapshot, SupportStatus, UpdateOffer,
+    CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
 };
 use manifest_core::{bundled_fallback_manifest, is_artifact_revoked, resolve_catalog_entry};
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,7 @@ struct InnerState {
     running_child: Option<tokio::process::Child>,
     official_mc_dir: Option<PathBuf>,
     official_versions: Vec<String>,
+    cached_hardware: Option<HardwareProfile>,
 }
 
 pub struct LauncherOrchestrator {
@@ -162,6 +164,7 @@ impl LauncherOrchestrator {
                 running_child: None,
                 official_mc_dir,
                 official_versions,
+                cached_hardware: None,
             }),
             events_tx,
             platform,
@@ -891,6 +894,30 @@ impl LauncherOrchestrator {
         st.server_status = snap.clone();
         st.last_status_probe = Some(std::time::Instant::now());
         snap
+    }
+
+    pub async fn recommend_ai_settings(&self, profile_id: Option<Uuid>) -> AiTuneRecommendation {
+        let (cached, engine) = {
+            let st = self.state.lock().await;
+            let pid = profile_id.unwrap_or(st.settings.active_profile_id);
+            let eng = st
+                .profiles
+                .iter()
+                .find(|p| p.profile_id == pid)
+                .map(|p| p.engine)
+                .unwrap_or(Engine::Classic);
+            (st.cached_hardware.clone(), eng)
+        };
+        let hw = match cached {
+            Some(h) => h,
+            None => {
+                let detected = hardware_tuner::detect_hardware_profile().await;
+                let mut st = self.state.lock().await;
+                st.cached_hardware = Some(detected.clone());
+                detected
+            }
+        };
+        hardware_tuner::compute_generous_recommendation(&hw, engine)
     }
 
     pub fn data_root(&self) -> PathBuf {

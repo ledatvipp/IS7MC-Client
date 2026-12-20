@@ -22,23 +22,33 @@ export function ErrorModal({
   const [showDetails, setShowDetails] = useState(false);
 
   return (
-    <div className="modal-backdrop" role="alertdialog" aria-modal="true" aria-label={error.code}>
-      <div className="modal-card compact">
+    <div
+      className="modal-backdrop"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label={error.code}
+      onClick={onClose}
+    >
+      <div className="modal-card compact" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-top-accent error" aria-hidden="true" />
         <div className="modal-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--status-error)" strokeWidth="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span className="error-icon-box" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+            </span>
             <div>
-              <h2 className="modal-title" style={{ fontSize: 16 }}>
+              <span className="modal-kicker error">SYSTEM // NOTICE</span>
+              <h2 className="modal-title" style={{ fontSize: 17 }}>
                 {error.code}
               </h2>
             </div>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -50,21 +60,21 @@ export function ErrorModal({
 
           <div className="action-wrap">
             {error.retry_hint === "open_account" && onOpenAccount && (
-              <button className="btn-primary" onClick={onOpenAccount}>
+              <button type="button" className="btn-primary" onClick={onOpenAccount}>
                 {t(lang, "account")}
               </button>
             )}
             {error.retry_hint === "switch_classic" && onSwitchClassic && (
-              <button className="btn-ghost" onClick={onSwitchClassic}>
+              <button type="button" className="btn-ghost" onClick={onSwitchClassic}>
                 {t(lang, "switchClassic")}
               </button>
             )}
             {onRetry && (
-              <button className="btn-ghost" onClick={onRetry}>
+              <button type="button" className="btn-ghost" onClick={onRetry}>
                 {t(lang, "retry")}
               </button>
             )}
-            <button className="btn-ghost" onClick={() => setShowDetails((s) => !s)}>
+            <button type="button" className="btn-ghost" onClick={() => setShowDetails((s) => !s)}>
               {t(lang, "details")}
             </button>
           </div>
@@ -81,7 +91,7 @@ export function ErrorModal({
         </div>
 
         <div className="modal-footer">
-          <button className="btn-ghost" onClick={onClose}>
+          <button type="button" className="btn-ghost" onClick={onClose}>
             {t(lang, "close")}
           </button>
         </div>

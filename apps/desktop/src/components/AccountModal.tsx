@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
+import { PlayerHead } from "./PlayerHead";
 import type {
   AccountKind,
   AccountSummary,
@@ -72,10 +73,18 @@ export function AccountModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t(lang, "account")}>
-      <div className="modal-card compact">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, "account")}
+      onClick={onClose}
+    >
+      <div className="modal-card compact" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-top-accent" aria-hidden="true" />
         <div className="modal-header">
           <div>
+            <span className="modal-kicker">01 // PLAYER IDENTITY</span>
             <h2 className="modal-title">{t(lang, "account")}</h2>
             <p className="modal-subtitle">
               {lang === "vi"
@@ -83,8 +92,8 @@ export function AccountModal({
                 : "Separated Microsoft OAuth and local Offline profiles."}
             </p>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -94,6 +103,7 @@ export function AccountModal({
         <div className="modal-body">
           <div className="segmented" role="tablist">
             <button
+              type="button"
               role="tab"
               aria-selected={tab === "microsoft"}
               className={`seg-btn ${tab === "microsoft" ? "active" : ""}`}
@@ -111,6 +121,7 @@ export function AccountModal({
               <span>Microsoft</span>
             </button>
             <button
+              type="button"
               role="tab"
               aria-selected={tab === "offline"}
               className={`seg-btn ${tab === "offline" ? "active" : ""}`}
@@ -139,11 +150,15 @@ export function AccountModal({
                   {challenge.verification_uri} — <strong>{challenge.user_code}</strong>
                 </div>
               )}
-              <div>
-                <button className="btn-primary" style={{ width: "100%" }} onClick={handleMicrosoft} disabled={busy}>
-                  {t(lang, "msStart")}
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: "100%" }}
+                onClick={() => void handleMicrosoft()}
+                disabled={busy}
+              >
+                {t(lang, "msStart")}
+              </button>
             </div>
           ) : (
             <div className="field-group">
@@ -151,20 +166,27 @@ export function AccountModal({
               <label className="field-label" htmlFor="offline-name-input">
                 {t(lang, "offlinePlaceholder")}
               </label>
-              <input
-                id="offline-name-input"
-                className="input-ctrl"
-                type="text"
-                maxLength={16}
-                placeholder={t(lang, "offlinePlaceholder")}
-                value={offlineName}
-                onChange={(e) => setOfflineName(e.target.value)}
-              />
-              <div>
-                <button className="btn-primary" style={{ width: "100%" }} onClick={handleCreateOffline} disabled={busy}>
-                  {t(lang, "offlineCreate")}
-                </button>
+              <div className="offline-input-row">
+                <PlayerHead name={offlineName.trim() || null} size={36} />
+                <input
+                  id="offline-name-input"
+                  className="input-ctrl"
+                  type="text"
+                  maxLength={16}
+                  placeholder={t(lang, "offlinePlaceholder")}
+                  value={offlineName}
+                  onChange={(e) => setOfflineName(e.target.value)}
+                />
               </div>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: "100%" }}
+                onClick={() => void handleCreateOffline()}
+                disabled={busy}
+              >
+                {t(lang, "offlineCreate")}
+              </button>
             </div>
           )}
 
@@ -172,25 +194,28 @@ export function AccountModal({
 
           {accounts.length > 0 && (
             <div className="field-group">
-              <span className="field-label">{t(lang, "savedAccounts")}</span>
+              <span className="field-label">02 // {t(lang, "savedAccounts").toUpperCase()}</span>
               <div className="account-list">
                 {accounts.map((acc) => {
                   const isSelected = acc.account_id === activeAccountId;
                   return (
-                    <div key={acc.account_id} className="account-item">
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <strong>{acc.display_name}</strong>
-                        <span className="status-badge pending-test">{acc.kind}</span>
+                    <div key={acc.account_id} className={`account-item ${isSelected ? "selected" : ""}`}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <PlayerHead name={acc.display_name} size={30} />
+                        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                          <strong style={{ fontSize: 13 }}>{acc.display_name}</strong>
+                          <span className="account-kind-label">{acc.kind.toUpperCase()}</span>
+                        </div>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         {isSelected ? (
                           <span className="status-badge stable">{t(lang, "active")}</span>
                         ) : (
-                          <button className="btn-ghost" onClick={() => onSelect(acc.account_id)}>
+                          <button type="button" className="btn-ghost" onClick={() => void onSelect(acc.account_id)}>
                             {t(lang, "select")}
                           </button>
                         )}
-                        <button className="btn-ghost" onClick={() => onRemove(acc.account_id)}>
+                        <button type="button" className="btn-ghost" onClick={() => void onRemove(acc.account_id)}>
                           {t(lang, "remove")}
                         </button>
                       </div>
@@ -203,7 +228,7 @@ export function AccountModal({
         </div>
 
         <div className="modal-footer">
-          <button className="btn-ghost" onClick={onClose}>
+          <button type="button" className="btn-ghost" onClick={onClose}>
             {t(lang, "close")}
           </button>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import type {
+  AiTuneRecommendation,
   CacheCleanupResult,
   CachePreview,
   DetectedRuntime,
@@ -20,6 +21,7 @@ interface SettingsModalProps {
   officialDetected: boolean;
   officialVersions: string[];
   onSaveProfile: (patch: ProfilePatch) => Promise<void>;
+  onRecommendAi: () => Promise<AiTuneRecommendation>;
   onChangeLanguage: (lang: Language) => Promise<void>;
   onOpenAccount: () => void;
   onRepair: () => Promise<string>;
@@ -38,6 +40,7 @@ export function SettingsModal({
   officialDetected,
   officialVersions,
   onSaveProfile,
+  onRecommendAi,
   onChangeLanguage,
   onOpenAccount,
   onRepair,
@@ -57,6 +60,10 @@ export function SettingsModal({
   const [consent, setConsent] = useState(false);
   const [preview, setPreview] = useState<CachePreview | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiRec, setAiRec] = useState<AiTuneRecommendation | null>(null);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -78,20 +85,67 @@ export function SettingsModal({
     onClose();
   };
 
+  const handleRunAiTune = async () => {
+    setAiBusy(true);
+    setAiNotice(null);
+    try {
+      const rec = await onRecommendAi();
+      setAiRec(rec);
+    } catch {
+      setAiNotice(
+        lang === "vi"
+          ? "Không thể đọc thông số phần cứng lúc này."
+          : "Could not inspect hardware specifications.",
+      );
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleApplyAi = () => {
+    if (!aiRec) return;
+    const rec = aiRec.recommended;
+    if (rec.graphics_preset) setGraphics(rec.graphics_preset);
+    if (rec.max_fps !== undefined) setMaxFps(rec.max_fps);
+    if (rec.render_distance !== undefined) setRenderDist(rec.render_distance);
+    if (rec.ram_mib !== undefined) setRamMib(rec.ram_mib);
+    if (rec.gpu_backend) setGpuBackend(rec.gpu_backend);
+    if (rec.jvm_preset) setJvmPreset(rec.jvm_preset);
+    setAiNotice(t(lang, "aiTuneApplied"));
+  };
+
+  const handleResetVanilla = () => {
+    setGraphics("high");
+    setMaxFps(120);
+    setRenderDist(12);
+    setRamMib(null);
+    setGpuBackend("auto");
+    setJvmPreset("balanced");
+    setAiNotice(t(lang, "aiTuneResetDone"));
+  };
+
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t(lang, "settings")}>
-      <div className="modal-card wide">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, "settings")}
+      onClick={onClose}
+    >
+      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-top-accent" aria-hidden="true" />
         <div className="modal-header">
           <div>
+            <span className="modal-kicker">01 // LAUNCHER CONFIG</span>
             <h2 className="modal-title">{t(lang, "settings")}</h2>
             <p className="modal-subtitle">
               {lang === "vi"
-                ? "Đồ họa, bộ nhớ, tài khoản và công cụ bảo trì launcher."
-                : "Graphics, memory, accounts, and launcher maintenance."}
+                ? "Mặc định giữ nguyên chuẩn Minecraft. Dùng AI Điều chỉnh để phân tích CPU/GPU/RAM."
+                : "Keeps standard Minecraft defaults. Use AI Auto-Tune to inspect CPU/GPU/RAM."}
             </p>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -100,6 +154,7 @@ export function SettingsModal({
 
         <div className="modal-tabs" role="tablist">
           <button
+            type="button"
             role="tab"
             aria-selected={tab === "basic"}
             className={`tab-btn ${tab === "basic" ? "active" : ""}`}
@@ -108,6 +163,7 @@ export function SettingsModal({
             {t(lang, "tabBasic")}
           </button>
           <button
+            type="button"
             role="tab"
             aria-selected={tab === "advanced"}
             className={`tab-btn ${tab === "advanced" ? "active" : ""}`}
@@ -117,9 +173,89 @@ export function SettingsModal({
           </button>
         </div>
 
-        <div className="modal-body" style={{ paddingTop: 6, paddingBottom: 10 }}>
+        <div className="modal-body" style={{ paddingTop: 12, paddingBottom: 12 }}>
           {tab === "basic" ? (
             <div>
+              {/* ── AI Hardware Tuner Card ── */}
+              <div className="ai-tuner-card">
+                <div className="ai-tuner-head">
+                  <div className="ai-tuner-info">
+                    <span className="ai-tuner-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 2l2.2 6.2L20 10.5l-5.8 2.3L12 19l-2.2-6.2L4 10.5l5.8-2.3L12 2z" />
+                        <path d="M19 3v4" />
+                        <path d="M21 5h-4" />
+                      </svg>
+                    </span>
+                    <div>
+                      <div className="ai-tuner-title">{t(lang, "aiTuneTitle")}</div>
+                      <div className="ai-tuner-desc">{t(lang, "aiTuneDesc")}</div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn-ai-tune"
+                    onClick={() => void handleRunAiTune()}
+                    disabled={aiBusy}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                      <rect x="4" y="4" width="16" height="16" rx="2" />
+                      <rect x="9" y="9" width="6" height="6" />
+                      <line x1="9" y1="1" x2="9" y2="4" />
+                      <line x1="15" y1="1" x2="15" y2="4" />
+                      <line x1="9" y1="20" x2="9" y2="23" />
+                      <line x1="15" y1="20" x2="15" y2="23" />
+                    </svg>
+                    <span>{aiBusy ? t(lang, "aiTuneLoading") : t(lang, "aiTuneTitle")}</span>
+                  </button>
+                </div>
+
+                {aiRec && (
+                  <div className="ai-tuner-result">
+                    <div className="ai-hw-grid">
+                      <div className="ai-hw-chip">
+                        <span className="ai-hw-k">CPU</span>
+                        <span className="ai-hw-v">
+                          {aiRec.hardware.cpu_name} ({aiRec.hardware.cpu_cores}C/{aiRec.hardware.cpu_logical}T)
+                        </span>
+                      </div>
+                      <div className="ai-hw-chip">
+                        <span className="ai-hw-k">GPU</span>
+                        <span className="ai-hw-v">{aiRec.hardware.gpu_name}</span>
+                      </div>
+                      <div className="ai-hw-chip">
+                        <span className="ai-hw-k">RAM</span>
+                        <span className="ai-hw-v">
+                          {Math.round(aiRec.hardware.total_ram_mib / 1024)} GiB
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="ai-rationale-list">
+                      <div className="ai-tier-badge">
+                        {lang === "vi" ? aiRec.tier_label_vi : aiRec.tier_label_en}
+                      </div>
+                      {(lang === "vi" ? aiRec.rationale_vi : aiRec.rationale_en).map(
+                        (line, idx) => (
+                          <p key={idx} className="ai-rationale-item">
+                            {line}
+                          </p>
+                        ),
+                      )}
+                    </div>
+
+                    <div className="ai-tuner-actions">
+                      <button type="button" className="btn-primary sm" onClick={handleApplyAi}>
+                        {t(lang, "aiTuneApply")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {aiNotice && <div className="inline-note success ai-notice">{aiNotice}</div>}
+              </div>
+
               <div className="setting-row">
                 <span className="setting-index">01</span>
                 <div>
@@ -135,6 +271,7 @@ export function SettingsModal({
                     ] as const
                   ).map(([val, label]) => (
                     <button
+                      type="button"
                       key={val}
                       className={`pill-btn ${graphics === val ? "active" : ""}`}
                       onClick={() => setGraphics(val)}
@@ -159,6 +296,7 @@ export function SettingsModal({
                     [0, "∞"],
                   ].map(([val, label]) => (
                     <button
+                      type="button"
                       key={String(val)}
                       className={`pill-btn ${maxFps === val ? "active" : ""}`}
                       onClick={() => setMaxFps(Number(val))}
@@ -185,6 +323,7 @@ export function SettingsModal({
                     ] as const
                   ).map(([val, label]) => (
                     <button
+                      type="button"
                       key={String(val)}
                       className={`pill-btn ${ramMib === val ? "active" : ""}`}
                       onClick={() => setRamMib(val)}
@@ -220,12 +359,14 @@ export function SettingsModal({
                 </div>
                 <div className="pill-group">
                   <button
+                    type="button"
                     className={`pill-btn ${lang === "vi" ? "active" : ""}`}
                     onClick={() => void onChangeLanguage("vi")}
                   >
                     Tiếng Việt
                   </button>
                   <button
+                    type="button"
                     className={`pill-btn ${lang === "en" ? "active" : ""}`}
                     onClick={() => void onChangeLanguage("en")}
                   >
@@ -241,6 +382,7 @@ export function SettingsModal({
                   <div className="setting-desc">Microsoft OAuth &amp; Offline profiles</div>
                 </div>
                 <button
+                  type="button"
                   className="btn-ghost"
                   onClick={() => {
                     onClose();
@@ -261,6 +403,7 @@ export function SettingsModal({
                 <div className="pill-group">
                   {["auto", "vulkan", "dx12", "opengl"].map((val) => (
                     <button
+                      type="button"
                       key={val}
                       className={`pill-btn ${gpuBackend === val ? "active" : ""}`}
                       onClick={() => setGpuBackend(val)}
@@ -285,6 +428,7 @@ export function SettingsModal({
                       ["high-throughput", "Fast GC"],
                     ].map(([val, label]) => (
                       <button
+                        type="button"
                         key={val}
                         className={`pill-btn ${jvmPreset === val ? "active" : ""}`}
                         onClick={() => setJvmPreset(val)}
@@ -319,23 +463,28 @@ export function SettingsModal({
                 </div>
                 <div className="action-wrap">
                   <button
+                    type="button"
                     className="btn-ghost"
                     onClick={async () => setStatusNote(await onRepair())}
                   >
                     {t(lang, "repairGame")}
                   </button>
                   <button
+                    type="button"
                     className="btn-ghost"
                     onClick={async () => {
                       const p = await onCachePreview();
                       setPreview(p);
-                      setStatusNote(`${p.file_count} files · ${p.reclaimable_bytes} B (saves kept: ${p.excluded_saves_count})`);
+                      setStatusNote(
+                        `${p.file_count} files · ${p.reclaimable_bytes} B (saves kept: ${p.excluded_saves_count})`,
+                      );
                     }}
                   >
                     {t(lang, "cachePreview")}
                   </button>
                   {preview && (
                     <button
+                      type="button"
                       className="btn-ghost"
                       onClick={async () => {
                         const r = await onCacheClean(preview.preview_id);
@@ -347,6 +496,7 @@ export function SettingsModal({
                     </button>
                   )}
                   <button
+                    type="button"
                     className="btn-ghost"
                     onClick={async () => {
                       const u = await onCheckUpdate();
@@ -371,11 +521,14 @@ export function SettingsModal({
                   </label>
                   <div>
                     <button
+                      type="button"
                       className="btn-ghost"
                       disabled={!consent}
                       onClick={async () => {
                         const res = await onExportDiag(consent);
-                        setStatusNote(`${res.file_name} (${res.bytes_written} B, redacted=${res.redacted_items})`);
+                        setStatusNote(
+                          `${res.file_name} (${res.bytes_written} B, redacted=${res.redacted_items})`,
+                        );
                       }}
                     >
                       {t(lang, "diagnostics")}
@@ -393,13 +546,18 @@ export function SettingsModal({
           )}
         </div>
 
-        <div className="modal-footer">
-          <button className="btn-ghost" onClick={onClose}>
-            {t(lang, "cancel")}
+        <div className="modal-footer spread">
+          <button type="button" className="btn-ghost subtle" onClick={handleResetVanilla}>
+            {t(lang, "aiTuneResetVanilla")}
           </button>
-          <button className="btn-primary" onClick={handleSave}>
-            {t(lang, "save")}
-          </button>
+          <div className="modal-footer-right">
+            <button type="button" className="btn-ghost" onClick={onClose}>
+              {t(lang, "cancel")}
+            </button>
+            <button type="button" className="btn-primary" onClick={() => void handleSave()}>
+              {t(lang, "save")}
+            </button>
+          </div>
         </div>
       </div>
     </div>

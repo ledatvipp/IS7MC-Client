@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
-import type { CatalogEntry, LauncherSnapshot } from "../types";
+import type { AiTuneRecommendation, CatalogEntry, LauncherSnapshot } from "../types";
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/window", () => ({
   }),
 }));
 
-const { mockSnapshot, mockVersions } = vi.hoisted(() => {
+const { mockSnapshot, mockVersions, mockAiRec } = vi.hoisted(() => {
   const snap: LauncherSnapshot = {
     schema: 1,
     generation: 1,
@@ -35,11 +35,13 @@ const { mockSnapshot, mockVersions } = vi.hoisted(() => {
         target_version: "1.21.11",
         flavor: "vanilla",
         account_id: null,
-        graphics_preset: "balanced",
-        max_fps: 60,
-        render_distance: 8,
+        graphics_preset: "high",
+        max_fps: 120,
+        render_distance: 12,
         ram_mib: null,
         game_dir_id: "p1",
+        jvm_preset: "balanced",
+        gpu_backend: "auto",
       },
     ],
     accounts: [],
@@ -97,7 +99,35 @@ const { mockSnapshot, mockVersions } = vi.hoisted(() => {
       reason_code: "UNTESTED",
     },
   ];
-  return { mockSnapshot: snap, mockVersions: vers };
+  const aiRec: AiTuneRecommendation = {
+    hardware: {
+      cpu_name: "13th Gen Intel Core i7-1355U",
+      cpu_cores: 10,
+      cpu_logical: 12,
+      total_ram_mib: 16027,
+      gpu_name: "Intel(R) Iris(R) Xe Graphics",
+      gpu_vram_mib: 2048,
+      gpu_tier: "integrated-modern",
+    },
+    recommended: {
+      graphics_preset: "high",
+      render_distance: 14,
+      max_fps: 120,
+      ram_mib: 4096,
+      gpu_backend: "auto",
+      jvm_preset: "balanced",
+    },
+    tier_label_vi: "Cân bằng rộng (iGPU thế hệ mới)",
+    tier_label_en: "Generous Balanced (Modern iGPU)",
+    rationale_vi: [
+      "Phát hiện CPU 13th Gen Intel Core i7-1355U (10 nhân / 12 luồng) và 16 GiB RAM.",
+      "GPU: Intel(R) Iris(R) Xe Graphics — giữ đồ họa đẹp và nới tầm nhìn lên 14 chunks.",
+    ],
+    rationale_en: [
+      "Detected 13th Gen Intel Core i7-1355U (10C / 12T) with 16 GiB RAM.",
+    ],
+  };
+  return { mockSnapshot: snap, mockVersions: vers, mockAiRec: aiRec };
 });
 
 vi.mock("../api", () => ({
@@ -118,18 +148,27 @@ vi.mock("../api", () => ({
     exportDiagnostics: vi.fn(),
     checkUpdate: vi.fn(),
     getServerStatus: vi.fn().mockResolvedValue(mockSnapshot.server_status),
+    recommendAiSettings: vi.fn().mockResolvedValue(mockAiRec),
     onEvent: vi.fn().mockResolvedValue(() => {}),
   },
 }));
 
 describe("IS7MC Desktop UI", () => {
-  it("renders strictly three primary dock actions and copyable address", async () => {
+  it("renders Website-IS7MC hero, iOS Play, icon-only Settings, ShowcaseDeck tabs, and 3-column bar", async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText("CHƠI NGAY")).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "IS7MC CLIENT" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cài đặt" })).toBeInTheDocument();
-    expect(screen.getByText("play.is7mc.net")).toBeInTheDocument();
-    expect(screen.getByText("IS7MC Client")).toBeInTheDocument();
+
+    const settingsBtn = screen.getByRole("button", { name: "Cài đặt" });
+    expect(settingsBtn).toBeInTheDocument();
+    expect(settingsBtn.textContent?.trim()).toBe("");
+
+    expect(screen.getAllByText("play.is7mc.net").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("tab", { name: /01\. SẢNH CHÍNH/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /02\. SKYBLOCK/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /03\. SURVIVAL/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /04\. TU TIÊN/ })).toBeInTheDocument();
   });
 
   it("hides Offline name field on Microsoft tab and shows it only on Offline tab", async () => {
@@ -157,13 +196,25 @@ describe("IS7MC Desktop UI", () => {
     expect(screen.getByText(/tạm khóa chế độ Online IS7MC/i)).toBeInTheDocument();
   });
 
-  it("switches between Basic and Advanced numbered settings tabs and closes on Esc", async () => {
+  it("runs AI Điều chỉnh inside Settings modal, displays hardware specs, and applies generous preset", async () => {
+    const { launcherApi } = await import("../api");
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Cài đặt" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
 
     expect(screen.getByRole("tab", { name: "Cơ bản" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("01")).toBeInTheDocument();
+    expect(screen.getByText("12 chunks")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "AI Điều chỉnh" }));
+    await waitFor(() =>
+      expect(screen.getAllByText(/i7-1355U/).length).toBeGreaterThanOrEqual(1),
+    );
+    expect(launcherApi.recommendAiSettings).toHaveBeenCalledWith("p1");
+    expect(screen.getAllByText(/Iris\(R\) Xe Graphics/).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Áp dụng đề xuất AI" }));
+    await waitFor(() => expect(screen.getByText("14 chunks")).toBeInTheDocument());
+
     fireEvent.click(screen.getByRole("tab", { name: "Nâng cao" }));
     expect(screen.getAllByText(/Java 21/i).length).toBeGreaterThanOrEqual(1);
 
