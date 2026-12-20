@@ -1,6 +1,8 @@
 //! Managed data layout, cross-process locks, atomic JSON migrations, installer journal,
 //! resumable streaming downloader, safe archive extractor, repair, and mark-and-sweep GC.
 
+pub mod servers_dat;
+
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};

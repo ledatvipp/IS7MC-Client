@@ -92,6 +92,84 @@ pub fn is_prepared_resources_ready(resources_dir: &Path) -> bool {
     dir.join(HORIZON_PREPARE_STAMP).is_file() || dir.join("horizon-resources.json").is_file()
 }
 
+/// Runs `horizon-prepare --check --root <horizon_root> --output <output_dir>` silently.
+/// Returns `true` strictly when Horizon reports exit `0` (complete and current resources).
+pub fn verify_prepared_resources_cli(
+    prep_exe: &Path,
+    horizon_root: &Path,
+    output_dir: &Path,
+) -> bool {
+    let mut cmd = std::process::Command::new(prep_exe);
+    cmd.args([
+        "--check",
+        "--root",
+        &horizon_root.to_string_lossy(),
+        "--output",
+        &output_dir.to_string_lossy(),
+    ])
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.status().map(|s| s.success()).unwrap_or(false)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HorizonLaunchApiInfo {
+    pub launch_api: String,
+    pub horizon: String,
+    pub minecraft: String,
+    pub options: Vec<String>,
+}
+
+/// Runs `horizon-client --launch-api` and parses the advertised Launch API contract JSON.
+pub fn probe_horizon_launch_api(client_exe: &Path) -> Option<HorizonLaunchApiInfo> {
+    let mut cmd = std::process::Command::new(client_exe);
+    cmd.arg("--launch-api")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let val: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let options = val
+        .get("options")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|o| o.get("name").and_then(|n| n.as_str()).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(HorizonLaunchApiInfo {
+        launch_api: val.get("launch_api")?.as_str()?.to_string(),
+        horizon: val.get("horizon")?.as_str()?.to_string(),
+        minecraft: val.get("minecraft")?.as_str()?.to_string(),
+        options,
+    })
+}
+
+/// Maps Horizon Launch API `0.1.1` exit codes to typed launcher error codes and i18n keys.
+pub fn map_horizon_exit_code(code: Option<i32>) -> (&'static str, ErrorCode) {
+    match code {
+        Some(2) => ("error.native_cli_refused", ErrorCode::LaunchFailed),
+        Some(75) => (
+            "error.native_gpu_or_resources",
+            ErrorCode::RuntimeUnsupported,
+        ),
+        _ => ("error.engine_crash", ErrorCode::EngineCrash),
+    }
+}
+
 /// Checks real on-disk availability of the compiled Horizon executable and prepared `26.4.1` resources.
 pub fn probe_capabilities(engines_dir: &Path, resources_dir: &Path) -> EngineCapability {
     if find_horizon_client(engines_dir).is_none() {
@@ -176,6 +254,7 @@ pub struct NativeLaunchSpec {
 /// - Explicitly strips `HORIZON_CONTROL` and `HORIZON_MCP_SOCKET` from child environment
 /// - Passes Microsoft session strictly over `--session-stdin`, never on CLI argv
 /// - Uses `--developer-single-player` for local offline runs (no online impersonation)
+#[allow(clippy::too_many_arguments)]
 pub fn build_native_launch_spec(
     engines_dir: &Path,
     resources_dir: &Path,
@@ -184,6 +263,7 @@ pub fn build_native_launch_spec(
     server_host: Option<&str>,
     server_port: Option<u16>,
     session_json: Option<String>,
+    gpu_backend: Option<&str>,
 ) -> LauncherResult<NativeLaunchSpec> {
     let target_protocol = protocol_for_release(target_version).ok_or_else(|| {
         LauncherError::new(
@@ -241,6 +321,11 @@ pub fn build_native_launch_spec(
         "HORIZON_HOME".to_string(),
         game_home.to_string_lossy().to_string(),
     );
+    if let Some(backend) = gpu_backend {
+        if matches!(backend, "vulkan" | "dx12") {
+            env_set.insert("WGPU_BACKEND".to_string(), backend.to_string());
+        }
+    }
 
     let env_remove = vec![
         "HORIZON_CONTROL".to_string(),
@@ -307,6 +392,7 @@ mod tests {
                 r#"{"name":"Alex","uuid":"069a79f444e94726a5befca90e38aaf5","access_token":"tok"}"#
                     .to_string(),
             ),
+            Some("vulkan"),
         )
         .unwrap();
         assert_eq!(online.target_protocol, 774);
@@ -314,17 +400,49 @@ mod tests {
         assert!(online.args.contains(&"--quickPlayMultiplayer".to_string()));
         assert!(online.args.contains(&"play.is7mc.net:25565".to_string()));
         assert!(online.stdin_session_json.is_some());
+        assert_eq!(
+            online.env_set.get("WGPU_BACKEND").map(String::as_str),
+            Some("vulkan")
+        );
         assert!(online.env_remove.contains(&"HORIZON_CONTROL".to_string()));
+        assert!(online
+            .env_remove
+            .contains(&"HORIZON_MCP_SOCKET".to_string()));
         assert!(!online.args.iter().any(|a| a.contains("control")));
         assert!(!online.args.iter().any(|a| a.contains("access_token")));
 
-        let local =
-            build_native_launch_spec(&eng, &res, tmp.join("home"), "1.21.11", None, None, None)
-                .unwrap();
+        let local = build_native_launch_spec(
+            &eng,
+            &res,
+            tmp.join("home"),
+            "1.21.11",
+            None,
+            None,
+            None,
+            Some("auto"),
+        )
+        .unwrap();
         assert!(local
             .args
             .contains(&"--developer-single-player".to_string()));
         assert!(!local.args.contains(&"--session-stdin".to_string()));
+        assert!(!local.env_set.contains_key("WGPU_BACKEND"));
+
+        assert_eq!(
+            map_horizon_exit_code(Some(2)),
+            ("error.native_cli_refused", ErrorCode::LaunchFailed)
+        );
+        assert_eq!(
+            map_horizon_exit_code(Some(75)),
+            (
+                "error.native_gpu_or_resources",
+                ErrorCode::RuntimeUnsupported
+            )
+        );
+        assert_eq!(
+            map_horizon_exit_code(Some(101)),
+            ("error.engine_crash", ErrorCode::EngineCrash)
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

@@ -10,3 +10,4 @@ workspace = true
 [dependencies]
 launcher-contracts = { path = "../launcher-contracts" }
 manifest-core = { path = "../manifest-core" }
+serde_json.workspace = true

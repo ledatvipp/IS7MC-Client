@@ -107,7 +107,13 @@ impl LauncherOrchestrator {
             (persisted.settings, persisted.profiles)
         } else {
             let default_profile = LauncherProfile::default();
-            let _ = layout.ensure_instance_dirs(default_profile.game_dir_id);
+            if let Ok(default_game_dir) = layout.ensure_instance_dirs(default_profile.game_dir_id) {
+                let _ = content_store::servers_dat::ensure_default_server_entry(
+                    &default_game_dir,
+                    content_store::servers_dat::DEFAULT_IS7MC_SERVER_NAME,
+                    DEFAULT_SERVER_HOST,
+                );
+            }
             let default_settings = LauncherSettings {
                 schema: CONTRACT_SCHEMA_VERSION,
                 language: Language::Vi,
@@ -735,8 +741,16 @@ impl LauncherOrchestrator {
     ) -> LauncherResult<()> {
         let session = self.accounts.session_for(account_id, scope).await?;
         let game_dir = self.layout.ensure_instance_dirs(profile.game_dir_id)?;
+        // Always ensure play.is7mc.net is present in Multiplayer servers.dat for both engines
+        // without touching any user-added servers, icons, or hidden entries.
+        let _ = content_store::servers_dat::ensure_default_server_entry(
+            &game_dir,
+            content_store::servers_dat::DEFAULT_IS7MC_SERVER_NAME,
+            DEFAULT_SERVER_HOST,
+        );
         let mc_root = self.layout.root.join("minecraft");
         let runtimes_dir = self.layout.runtimes_dir();
+        let launched_engine = profile.engine;
 
         let (child, session_id) = match profile.engine {
             Engine::Classic => {
@@ -880,25 +894,33 @@ impl LauncherOrchestrator {
                 let resources_dir = self.layout.root.join("horizon-resources");
                 let res_out_dir = resources_dir.join(HORIZON_RESOURCE_BUILD);
 
-                if !native_adapter::is_prepared_resources_ready(&resources_dir) {
-                    let prep_exe = native_adapter::find_horizon_prepare(&self.layout.engines_dir())
-                        .ok_or_else(|| {
-                            LauncherError::new(
-                                ErrorCode::RuntimeUnsupported,
-                                "error.native_preparer_missing",
-                                true,
-                            )
-                            .with_hint("switch_classic")
-                        })?;
-                    let horizon_root =
-                        native_adapter::find_horizon_checkout_root().ok_or_else(|| {
-                            LauncherError::new(
-                                ErrorCode::RuntimeUnsupported,
-                                "error.native_root_missing",
-                                true,
-                            )
-                            .with_hint("switch_classic")
-                        })?;
+                let maybe_prep_exe =
+                    native_adapter::find_horizon_prepare(&self.layout.engines_dir());
+                let maybe_horizon_root = native_adapter::find_horizon_checkout_root();
+                let resources_valid = match (&maybe_prep_exe, &maybe_horizon_root) {
+                    (Some(prep), Some(root)) if res_out_dir.is_dir() => {
+                        native_adapter::verify_prepared_resources_cli(prep, root, &res_out_dir)
+                    }
+                    _ => native_adapter::is_prepared_resources_ready(&resources_dir),
+                };
+
+                if !resources_valid {
+                    let prep_exe = maybe_prep_exe.ok_or_else(|| {
+                        LauncherError::new(
+                            ErrorCode::RuntimeUnsupported,
+                            "error.native_preparer_missing",
+                            true,
+                        )
+                        .with_hint("switch_classic")
+                    })?;
+                    let horizon_root = maybe_horizon_root.ok_or_else(|| {
+                        LauncherError::new(
+                            ErrorCode::RuntimeUnsupported,
+                            "error.native_root_missing",
+                            true,
+                        )
+                        .with_hint("switch_classic")
+                    })?;
 
                     // 1. Ensure Java 25 for Horizon 26.4.1 exporters.
                     let this_j25 = Arc::clone(self);
@@ -1041,6 +1063,14 @@ impl LauncherOrchestrator {
                     }
                 }
 
+                // Seed default options.txt (only when absent) so Horizon picks up defaults & lastServer.
+                ensure_default_options_txt(
+                    &game_dir,
+                    profile.render_distance,
+                    profile.max_fps,
+                    profile.graphics_preset,
+                );
+
                 self.emit_progress(op_id, gen, OperationState::Launching, "launching", 1, 1)
                     .await;
 
@@ -1058,6 +1088,7 @@ impl LauncherOrchestrator {
                     server_host,
                     server_host.map(|_| DEFAULT_SERVER_PORT),
                     session_json,
+                    profile.gpu_backend.as_deref(),
                 )?;
 
                 let mut cmd = tokio::process::Command::new(&spec.program);
@@ -1135,21 +1166,28 @@ impl LauncherOrchestrator {
                                 st.running_child = None;
                                 st.running_session_id = None;
                                 st.active_op = None;
-                                Some(status.success())
+                                Some((status.success(), status.code()))
                             }
                             Ok(None) => None,
                             Err(_) => {
                                 st.running_child = None;
                                 st.running_session_id = None;
                                 st.active_op = None;
-                                Some(false)
+                                Some((false, None))
                             }
                         },
                         None => return,
                     }
                 };
-                if let Some(ok) = exited {
+                if let Some((ok, exit_code)) = exited {
                     let _ = pid;
+                    let (msg_key, err_code) = if ok {
+                        ("state.completed", ErrorCode::Unknown)
+                    } else if launched_engine == Engine::Native {
+                        native_adapter::map_horizon_exit_code(exit_code)
+                    } else {
+                        ("error.engine_crash", ErrorCode::EngineCrash)
+                    };
                     let ev = OperationEvent {
                         schema: CONTRACT_SCHEMA_VERSION,
                         operation_id: op_id,
@@ -1165,20 +1203,12 @@ impl LauncherOrchestrator {
                         bytes_received: 0,
                         bytes_verified: 0,
                         bytes_total: 0,
-                        message_key: if ok {
-                            "state.completed".to_string()
-                        } else {
-                            "error.engine_crash".to_string()
-                        },
+                        message_key: msg_key.to_string(),
                         terminal: true,
                         error: if ok {
                             None
                         } else {
-                            Some(LauncherError::new(
-                                ErrorCode::EngineCrash,
-                                "error.engine_crash",
-                                true,
-                            ))
+                            Some(LauncherError::new(err_code, msg_key, true))
                         },
                     };
                     let _ = watcher.events_tx.send(ev);

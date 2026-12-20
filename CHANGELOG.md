@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.2 — 2026-12-21
+
+### Pre-Seed `play.is7mc.net`, Horizon Launch API `0.1.1` Hardening & Binary/Storage Optimization
+- **Multiplayer `servers.dat` NBT seeder (`crates/content-store/src/servers_dat.rs`):** pure, zero-panic, bounded uncompressed Minecraft Java / Horizon NBT reader & writer (`TAG_End`..`TAG_LongArray`). Automatically adds `IS7MC Network` (`play.is7mc.net`) as a visible entry in `servers.dat` for **both Classic and Native Horizon** (plus `lastServer:play.is7mc.net` in default `options.txt` only when absent) while losslessly preserving all player servers, favicons, `acceptTextures`, `acceptedCodeOfConduct`, and hidden entries. Leaves corrupt `servers.dat` files untouched.
+- **Horizon Launch API `0.1.1` hardening (`crates/native-adapter`, `crates/launcher-core`):** added `verify_prepared_resources_cli` (`horizon-prepare --check --root ... --output ...`), `probe_horizon_launch_api`, `map_horizon_exit_code` (maps exit `2` → `error.native_cli_refused`, `75` → `error.native_gpu_or_resources`), explicit `WGPU_BACKEND` (`vulkan`/`dx12`) forwarding, and kept `HORIZON_CONTROL`/`HORIZON_MCP_SOCKET` unconditionally stripped.
+- **Classic JVM smoothness tuning (`crates/classic-adapter`):** upgraded `balanced` (`G1HeapRegionSize=32M`, `ParallelRefProcEnabled`, `DisableExplicitGC`), `low-memory` (`UseStringDeduplication`), and `high-throughput` (`AlwaysPreTouch`, `MaxGCPauseMillis=50` replacing `200`, `G1NewSizePercent=30`, `G1HeapRegionSize=32M`).
+- **Size & bundle optimization:**
+  - Enabled workspace `[profile.release]` (`opt-level = 3`, `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`, `panic = "abort"`) and cleaned all 3 Cargo manifest warnings.
+  - **`ld-client-desktop.exe`:** **`31,875,585` → `11,481,088` bytes** (**-64.0% / -19.45 MiB**, SHA-256 `2D6ADA95F77BC1A63347650AFEEA0E73005CECA9BCA545E9103133A141782869`).
+  - **Staged Horizon binaries (`--strip-unneeded`, `--launch-api` exit `0` verified):**
+    - `horizon-client.exe`: **`281,308,621` → `196,108,300` bytes** (**-30.3% / -81.25 MiB**, SHA-256 `76E63538CA9592A98F664D4A73D2E0D248CF1B97973F10DDD401A22E260713C2`).
+    - `horizon-prepare.exe`: **`4,854,807` → `3,482,030` bytes** (**-28.3% / -1.31 MiB**, SHA-256 `B50ACAEE90613C25AB62448451F0E21EBF36B208F77481A5DADF6897B96CD67E`).
+  - **Frontend bundle:** trimmed `@fontsource` imports to `latin` + `vietnamese` only and removed unused `hero-bg.jpg` (`563 KB`); CSS **`92.91 kB` → `68.82 kB`** (**-25.9%**), `dist/` = **52 files (`3,183,615` bytes)**.
+- **Verification:** `fmt=0`, `clippy -D warnings = 0` (**0 warnings**), **45/45 Rust unit tests PASS**, `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`, live `PrintWindow` capture (`1136×689`, startup `3.0s`, idle WS **32.1 MiB**) at `docs/QA/runs/m1-20261220/desktop-home-v6-verified.png`.
+
 ## 0.4.1 — 2026-12-20
 
 ### Auto-Install Curated Fabric Optimization Mods (Modrinth, SHA-1 Verified)

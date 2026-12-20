@@ -311,14 +311,18 @@ pub fn jvm_preset_args(preset: &str, ram_mib: u32) -> LauncherResult<Vec<String>
             args.extend([
                 "-XX:+UseG1GC".into(),
                 "-XX:+UnlockExperimentalVMOptions".into(),
+                "-XX:+ParallelRefProcEnabled".into(),
+                "-XX:+DisableExplicitGC".into(),
                 "-XX:G1NewSizePercent=20".into(),
                 "-XX:G1ReservePercent=20".into(),
                 "-XX:MaxGCPauseMillis=50".into(),
+                "-XX:G1HeapRegionSize=32M".into(),
             ]);
         }
         "low-memory" => {
             args.extend([
                 "-XX:+UseG1GC".into(),
+                "-XX:+UseStringDeduplication".into(),
                 "-XX:MaxGCPauseMillis=35".into(),
                 "-XX:+DisableExplicitGC".into(),
             ]);
@@ -326,8 +330,14 @@ pub fn jvm_preset_args(preset: &str, ram_mib: u32) -> LauncherResult<Vec<String>
         "high-throughput" => {
             args.extend([
                 "-XX:+UseG1GC".into(),
+                "-XX:+UnlockExperimentalVMOptions".into(),
+                "-XX:+AlwaysPreTouch".into(),
                 "-XX:+ParallelRefProcEnabled".into(),
-                "-XX:MaxGCPauseMillis=200".into(),
+                "-XX:+DisableExplicitGC".into(),
+                "-XX:G1NewSizePercent=30".into(),
+                "-XX:G1ReservePercent=20".into(),
+                "-XX:MaxGCPauseMillis=50".into(),
+                "-XX:G1HeapRegionSize=32M".into(),
             ]);
         }
         _ => {}
@@ -542,6 +552,23 @@ mod tests {
         assert!(spec.args.contains(&"play.is7mc.net:25565".to_string()));
 
         assert!(jvm_preset_args("-javaagent:bad.jar", 4096).is_err());
+
+        let safe = jvm_preset_args("safe", 4096).unwrap();
+        assert!(safe.contains(&"-XX:+UseG1GC".to_string()));
+        assert!(!safe.iter().any(|a| a.contains("AlwaysPreTouch")));
+
+        let bal = jvm_preset_args("balanced", 4096).unwrap();
+        assert!(bal.contains(&"-XX:G1HeapRegionSize=32M".to_string()));
+        assert!(bal.contains(&"-XX:+ParallelRefProcEnabled".to_string()));
+        assert!(bal.contains(&"-XX:+DisableExplicitGC".to_string()));
+
+        let low = jvm_preset_args("low-memory", 2048).unwrap();
+        assert!(low.contains(&"-XX:+UseStringDeduplication".to_string()));
+
+        let high = jvm_preset_args("high-throughput", 6144).unwrap();
+        assert!(high.contains(&"-XX:+AlwaysPreTouch".to_string()));
+        assert!(high.contains(&"-XX:MaxGCPauseMillis=50".to_string()));
+        assert!(!high.contains(&"-XX:MaxGCPauseMillis=200".to_string()));
     }
 
     #[test]

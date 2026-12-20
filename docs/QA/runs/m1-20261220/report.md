@@ -10,9 +10,9 @@
 
 | Artifact | Path | Size (bytes) | SHA-256 |
 |---|---|---:|---|
-| Desktop Launcher (`ld-client-desktop.exe`, v0.4.1 Fabric optimization mods sync) | `D:\ldc-target\release\ld-client-desktop.exe` | `31,875,585` | `EF47940B6359806B3CC9B4D6FF9EF14EF80D45AC40E388050C7EA206AF662A42` |
-| Upstream Horizon Client (`horizon-client.exe`, unedited `fast` profile) | `D:\LD Client\.build-cache\horizon-target\fast\horizon-client.exe` | `281,308,621` | `5904862B67ACFAB23BD0AD19B7B99C60DBDF6DEE55D6DC17372F4D0CAFCCE86F` |
-| Upstream Horizon Preparer (`horizon-prepare.exe`, unedited `fast` profile) | `D:\LD Client\.build-cache\horizon-target\fast\horizon-prepare.exe` | `4,854,807` | `FCEEDD151EAD2E5A1CDC2CE29A2C63A485620E2B072DF4D43E94CA12C57D42A5` |
+| Desktop Launcher (`ld-client-desktop.exe`, v0.4.2 `servers.dat` + Horizon 0.1.1 + LTO/strip/fonts) | `D:\ldc-target\release\ld-client-desktop.exe` | `11,481,088` | `2D6ADA95F77BC1A63347650AFEEA0E73005CECA9BCA545E9103133A141782869` |
+| Upstream Horizon Client (staged, `--strip-unneeded`, unedited src) | `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\horizon-client.exe` | `196,108,300` | `76E63538CA9592A98F664D4A73D2E0D248CF1B97973F10DDD401A22E260713C2` |
+| Upstream Horizon Preparer (staged, `--strip-unneeded`, unedited src) | `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\horizon-prepare.exe` | `3,482,030` | `B50ACAEE90613C25AB62448451F0E21EBF36B208F77481A5DADF6897B96CD67E` |
 
 > Cả `horizon-client.exe` và `horizon-prepare.exe` đã được stage tại `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\` (gitignored).
 
@@ -22,12 +22,12 @@
 |---|---:|---|---|
 | `cargo +1.100.0-x86_64-pc-windows-gnu fmt --all -- --check` | `0` | **PASS** | — |
 | `cargo +1.100.0-x86_64-pc-windows-gnu clippy --workspace --exclude ld-client-desktop --all-targets -- -D warnings` | `0` | **PASS (0 warnings/errors)** | — |
-| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **42 passed, 0 failed** (1 ignored live network test; classic-adapter 10+1) | — |
+| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **45 passed, 0 failed** (1 ignored live network test; content-store 8 incl. 3 NBT `servers.dat` tests) | — |
 | `cargo +1.100.0-x86_64-pc-windows-gnu test -p classic-adapter -- --ignored --nocapture` | `0` | **PASS** (live Modrinth sync `1.21.11`: **7/7 JARs** SHA-1 verified & `.is7mc-managed-mods.json` written in `3.80s`) | — |
 | `pnpm typecheck` (`apps/desktop`) | `0` | **PASS** | — |
-| `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **5/5 passed** (eyebrow/2-col bar/no micro-meta/icon-only settings, NewsOverlay, MS vs Offline separation, `1.21.4` block, `AI Điều chỉnh` v2 3-preset flow) | — |
-| `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (bundled `be-vietnam-pro` 900 + offline fonts + 6 IS7MC assets) | — |
-| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`PrintWindow` 1136×689, startup 3.0s, idle WS **33.9 MiB** ≤ 150 MiB, live SLP `ONLINE · PING 335ms`) | [desktop-home-v5-verified.png](desktop-home-v5-verified.png) |
+| `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **5/5 passed** | — |
+| `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (CSS `92.91 kB` → `68.82 kB`, `dist/` = 52 files / `3,183,615` bytes) | — |
+| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`11,481,088` bytes **-64.0%**, `PrintWindow` 1136×689, startup `3.0s`, idle WS **32.1 MiB** ≤ 150 MiB, live SLP `ONLINE · PING 468ms`) | [desktop-home-v6-verified.png](desktop-home-v6-verified.png) |
 | `engines/horizon`: `horizon-client.exe --launch-api` | `0` | **PASS** (Launch API `0.1.1`, `minecraft: "26.4.1"`, `horizon: "0.1.0"`, flags verified verbatim) | — |
 | `engines/horizon`: `horizon-prepare.exe --root "D:\LD Client\engines\horizon" --launch-api` | `0` | **PASS** (Launch API `0.1.1`, `minecraft: "26.4.1"`, `java_major: 25`, `schema: 7`, `output_version: 5`) | [t02-retest-gnu.log](logs/t02-retest-gnu.log) |
 | Live Mojang & Fabric metadata check | `0` | **PASS** (`version_manifest_v2.json` latest `26.4.1`, `1.21.11` found; `meta.fabricmc.net` 255 loaders for `1.21.11`, latest `0.20.1`) | — |
