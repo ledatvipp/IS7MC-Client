@@ -1,0 +1,36 @@
+# Local build caches and tool outputs
+.build-cache/
+target/
+build/
+dist/
+node_modules/
+
+# Local-only upstream audit references (do not mix into primary git history)
+third_party/audit-refs/
+
+# Compiled binaries, installers, and signing material
+*.exe
+*.msi
+*.dll
+*.pdb
+*.apk
+*.aab
+*.jks
+*.keystore
+*.key
+*.pem
+.env
+.env.*
+
+# Local game instances, runtimes, and downloaded official assets
+instances/
+objects/
+runtimes/
+.minecraft/
+staging/
+journals/
+locks/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
