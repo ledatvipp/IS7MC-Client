@@ -162,6 +162,8 @@ export interface LauncherSnapshot {
   running_session_id?: string | null;
   manifest_sequence: number;
   manifest_channel: string;
+  official_minecraft_detected?: boolean;
+  official_installed_versions?: string[];
 }
 
 export interface CachePreview {

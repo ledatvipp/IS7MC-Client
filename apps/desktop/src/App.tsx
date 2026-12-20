@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import heroBg from "./assets/hero-bg.jpg";
 import { launcherApi } from "./api";
 import { AccountModal } from "./components/AccountModal";
 import { ErrorModal } from "./components/ErrorModal";
@@ -15,6 +16,20 @@ import type {
   LauncherSnapshot,
   ProfilePatch,
 } from "./types";
+
+function PlayerAvatarSvg({ initial }: { initial: string }) {
+  return (
+    <svg width="26" height="26" viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" fill="#4e3422" />
+      <rect x="2" y="2" width="12" height="3" fill="#2d1b10" />
+      <rect x="2" y="5" width="12" height="9" fill="#d9a57e" />
+      <rect x="4" y="8" width="2" height="2" fill="#2b211a" />
+      <rect x="10" y="8" width="2" height="2" fill="#2b211a" />
+      <rect x="6" y="11" width="4" height="1" fill="#8b5a3c" />
+      <title>{initial}</title>
+    </svg>
+  );
+}
 
 export function App() {
   const [snapshot, setSnapshot] = useState<LauncherSnapshot | null>(null);
@@ -95,7 +110,10 @@ export function App() {
     setBusyPlay(true);
     setError(null);
     try {
-      await launcherApi.beginPlay(activeProfile.profile_id, "online-is7mc");
+      // Offline identities use Local scope (singleplayer/LAN/allowed offline-mode);
+      // Microsoft identities target OnlineIS7MC. Never silently impersonate online-mode.
+      const scope = activeAccount?.kind === "offline" ? "local" : "online-is7mc";
+      await launcherApi.beginPlay(activeProfile.profile_id, scope);
     } catch (err) {
       setError(err as LauncherError);
     } finally {
@@ -123,45 +141,9 @@ export function App() {
 
   return (
     <div className="app-shell">
-      {/* Lightweight atmospheric charcoal/amber skyline SVG (no idle video/gif) */}
+      {/* Real bundled hero artwork matching IS7MC floating citadel sunset */}
       <div className="hero-backdrop" aria-hidden="true">
-        <svg viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <radialGradient id="sunGlow" cx="68%" cy="38%" r="36%">
-              <stop offset="0%" stopColor="#ffe58f" stopOpacity="0.9" />
-              <stop offset="28%" stopColor="#ffaa22" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#08090d" stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#08090d" />
-              <stop offset="55%" stopColor="#1e150c" />
-              <stop offset="100%" stopColor="#0e0c0a" />
-            </linearGradient>
-          </defs>
-          <rect width="1120" height="680" fill="url(#sky)" />
-          <circle cx="760" cy="255" r="240" fill="url(#sunGlow)" />
-          <circle cx="760" cy="255" r="46" fill="#ffcf54" opacity="0.88" />
-          {/* Stylized voxel floating citadel silhouette */}
-          <g fill="#1d1812" stroke="#6c4d1f" strokeWidth="1.2">
-            <rect x="640" y="340" width="290" height="44" rx="2" />
-            <rect x="680" y="384" width="210" height="36" rx="2" />
-            <rect x="720" y="420" width="130" height="28" rx="2" />
-            <rect x="760" y="210" width="66" height="130" />
-            <rect x="826" y="260" width="52" height="80" />
-            <rect x="690" y="275" width="70" height="65" />
-            <rect x="490" y="250" width="120" height="28" />
-            <rect x="515" y="278" width="70" height="20" />
-            <rect x="945" y="290" width="105" height="26" />
-          </g>
-          {/* Warm lantern windows */}
-          <g fill="#ffc324" opacity="0.85">
-            <rect x="774" y="248" width="10" height="16" />
-            <rect x="802" y="248" width="10" height="16" />
-            <rect x="786" y="286" width="14" height="22" />
-            <rect x="844" y="290" width="10" height="16" />
-            <rect x="714" y="302" width="10" height="14" />
-          </g>
-        </svg>
+        <img src={heroBg} alt="" className="hero-bg-img" />
       </div>
       <div className="hero-scrim" aria-hidden="true" />
 
@@ -169,8 +151,8 @@ export function App() {
       <header className="topbar" data-tauri-drag-region>
         <div className="brand-mark">
           <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
-            <polygon points="14,2 26,8.5 26,19.5 14,26 2,19.5 2,8.5" fill="#ff9e1b" stroke="#ffd666" strokeWidth="1.5" />
-            <polygon points="14,2 26,8.5 14,15 2,8.5" fill="#ffc324" />
+            <polygon points="14,2 26,8.5 26,19.5 14,26 2,19.5 2,8.5" fill="#ff9e1b" stroke="#ffe066" strokeWidth="1.4" />
+            <polygon points="14,2 26,8.5 14,15 2,8.5" fill="#ffd447" />
             <polygon points="14,15 26,8.5 26,19.5 14,26" fill="#d96b00" />
           </svg>
           <span>{t(lang, "brandTitle")}</span>
@@ -179,10 +161,10 @@ export function App() {
         <div className="topbar-right">
           <button className="account-pill" onClick={() => setModal("account")}>
             <span className="avatar-square">
-              {activeAccount ? activeAccount.display_name[0]?.toUpperCase() : "?"}
+              <PlayerAvatarSvg initial={activeAccount?.display_name ?? "?"} />
             </span>
             <span>{activeAccount ? activeAccount.display_name : t(lang, "noAccount")}</span>
-            <span aria-hidden="true">▾</span>
+            <span aria-hidden="true" style={{ opacity: 0.7 }}>▾</span>
           </button>
 
           <div className="win-controls">
@@ -220,8 +202,16 @@ export function App() {
         </h1>
         <div className="hero-divider" />
         <div className="server-bar">
+          <span className="server-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="4" width="18" height="6" rx="1.5" />
+              <rect x="3" y="14" width="18" height="6" rx="1.5" />
+              <circle cx="7" cy="7" r="1" fill="currentColor" />
+              <circle cx="7" cy="17" r="1" fill="currentColor" />
+            </svg>
+          </span>
           <span>{status?.host ?? "play.is7mc.net"}</span>
-          <span>|</span>
+          <span className="status-sep">|</span>
           <span className={`status-dot ${statusState}`} />
           <span className={`status-label ${statusState}`}>{statusLabel}</span>
           {statusState === "online" && status?.players_online != null && (
@@ -236,34 +226,46 @@ export function App() {
         </div>
       </main>
 
-      {/* Footer — strictly 3 action buttons + config summary chip */}
+      {/* Footer — strictly 3 primary action buttons + config summary chip */}
       <footer className="footer-bar">
         <button className="config-chip" onClick={() => setModal("version")}>
-          <span className="config-chip-main">
-            {activeProfile
-              ? `${activeProfile.engine === "native" ? "Native" : "Classic"} • ${activeProfile.target_version}`
-              : "..."}
-          </span>
-          <span className="config-chip-sub">
-            {activeProfile?.engine === "classic"
-              ? activeProfile.flavor === "optimized-fabric"
-                ? "Fabric"
-                : "Vanilla"
-              : "Horizon Rust"}
-          </span>
+          <div>
+            <span className="config-chip-main">
+              {activeProfile
+                ? `${activeProfile.engine === "native" ? "Native" : "Classic"} • ${activeProfile.target_version}`
+                : "..."}
+            </span>
+            <span className="config-chip-sub">
+              {activeProfile?.engine === "classic"
+                ? activeProfile.flavor === "optimized-fabric"
+                  ? "Fabric"
+                  : "Vanilla"
+                : "Horizon Rust"}
+            </span>
+          </div>
+          <span aria-hidden="true" style={{ opacity: 0.65 }}>▾</span>
         </button>
 
         <button className="btn-play" onClick={() => void handlePlay()} disabled={busyPlay || !activeProfile}>
-          <span aria-hidden="true">▶</span>
+          <span aria-hidden="true" style={{ fontSize: 18 }}>▶</span>
           <span>{t(lang, "playNow")}</span>
         </button>
 
         <button className="btn-secondary" onClick={() => setModal("version")}>
-          {t(lang, "version")}
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2" />
+            <polyline points="2 12 12 17 22 12" />
+            <polyline points="2 17 12 22 22 17" />
+          </svg>
+          <span>{t(lang, "version")}</span>
         </button>
 
         <button className="btn-secondary" onClick={() => setModal("settings")}>
-          {t(lang, "settings")}
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.3.13.63.2.96.2H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1z" />
+          </svg>
+          <span>{t(lang, "settings")}</span>
         </button>
       </footer>
 
@@ -305,6 +307,8 @@ export function App() {
           profile={activeProfile}
           dataDrive={snapshot.data_root_drive}
           runtimes={snapshot.detected_runtimes}
+          officialDetected={Boolean(snapshot.official_minecraft_detected)}
+          officialVersions={snapshot.official_installed_versions ?? []}
           onSaveProfile={handleSaveProfile}
           onChangeLanguage={async (nextLang) => {
             const s = await launcherApi.setLanguage(nextLang);

@@ -1,6 +1,6 @@
 ﻿=== test ===
 cargo : warning: unused workspace dependency `sha1`
-At line:11 char:1
+At line:14 char:1
 + cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-cl ...
 + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (warning: unused...pendency `sha1`:String) [], RemoteException
@@ -36,22 +36,143 @@ warning: unused field `rust-version` in `workspace.package`
    |
 help: consider removing the field `workspace.package.rust-version`
 warning: workspace (manifest) generated 4 warnings
+   Compiling cfg-if v1.0.5
+   Compiling windows-link v0.2.1
+   Compiling itoa v1.0.19
+   Compiling typenum v1.20.1
+   Compiling memchr v2.8.4
+   Compiling serde_core v1.0.230
+   Compiling zerofrom v0.1.8
+   Compiling stable_deref_trait v1.2.1
+   Compiling getrandom v0.4.4
+   Compiling num-traits v0.2.19
+   Compiling zmij v1.0.23
+   Compiling yoke v0.8.4
+   Compiling thiserror v2.0.21
+   Compiling zerovec v0.11.9
+   Compiling windows-sys v0.61.2
+   Compiling utf_types v1.0.0
+   Compiling writeable v0.6.4
+   Compiling generic-array v0.14.7
+   Compiling litemap v0.8.3
+   Compiling smallvec v1.16.7
+   Compiling utf8_iter v1.1.0
+   Compiling zerotrie v0.2.5
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling bytes v1.12.2
+   Compiling percent-encoding v2.3.2
+   Compiling icu_collections v2.4.0
+   Compiling icu_locale_core v2.4.0
+   Compiling pin-project-lite v0.2.19
+   Compiling icu_normalizer_data v2.4.0
+   Compiling icu_properties_data v2.4.0
+   Compiling futures-core v0.3.34
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling simd-adler32 v0.3.10
+   Compiling digest v0.10.7
+   Compiling crc32fast v1.5.6
+   Compiling md-5 v0.10.6
+   Compiling form_urlencoded v1.2.3
+   Compiling zeroize v1.9.2
+   Compiling adler2 v2.0.1
+   Compiling http v1.6.0
+   Compiling miniz_oxide v0.9.1
+   Compiling base64 v0.22.1
+   Compiling slab v0.4.12
+   Compiling futures-task v0.3.34
+   Compiling futures-util v0.3.34
+   Compiling cpufeatures v0.2.17
+   Compiling icu_provider v2.4.0
+   Compiling log v0.4.35
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling serde v1.0.230
+   Compiling uuid v1.29.3
+   Compiling serde_json v1.0.157
+   Compiling flate2 v1.1.11
+   Compiling chrono v0.4.46
+   Compiling socket2 v0.6.7
+   Compiling mio v1.2.6
+   Compiling http-body v1.1.0
+   Compiling tokio v1.54.2
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling launcher-contracts v0.1.0 (D:\LD Client\crates\launcher-contracts)
+   Compiling sync_wrapper v1.0.3
+   Compiling tower-service v0.3.3
+   Compiling try-lock v0.2.5
+   Compiling httparse v1.10.1
+   Compiling want v0.3.2
+   Compiling sha2 v0.10.9
+   Compiling getrandom v0.2.17
+   Compiling compression-core v0.4.34
+   Compiling atomic-waker v1.1.2
+   Compiling schannel v0.1.31
+   Compiling tracing-core v0.1.37
+   Compiling compression-codecs v0.4.49
+   Compiling rand_core v0.6.4
+   Compiling native-tls v0.2.18
+   Compiling libc v0.2.192
+   Compiling tracing v0.1.45
+   Compiling http-body-util v0.1.5
+   Compiling futures-channel v0.3.34
+   Compiling futures-sink v0.3.34
+   Compiling ipnet v2.12.3
+   Compiling base64 v0.23.1
+   Compiling tower-layer v0.3.3
+   Compiling signature v2.2.0
+   Compiling ryu v1.0.23
+   Compiling bitflags v2.13.2
+   Compiling hashbrown v0.17.2
+   Compiling bumpalo v3.20.4
+   Compiling equivalent v1.0.3
+   Compiling subtle v2.6.1
+   Compiling serde_urlencoded v0.7.1
+   Compiling ed25519 v2.2.3
+   Compiling rustls-pki-types v1.16.0
+   Compiling zopfli v0.8.4
+   Compiling curve25519-dalek v4.1.3
+   Compiling fastrand v2.5.0
+   Compiling once_cell v1.21.4
+   Compiling indexmap v2.15.0
+   Compiling tempfile v3.27.0
+   Compiling windows_x86_64_gnu v0.52.6
+   Compiling winapi-x86_64-pc-windows-gnu v0.4.0
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.12
+   Compiling winapi v0.3.9
+   Compiling windows-targets v0.52.6
+   Compiling ed25519-dalek v2.2.0
+   Compiling zip v2.6.1
+   Compiling manifest-core v0.1.0 (D:\LD Client\crates\manifest-core)
+   Compiling windows-sys v0.59.0
+   Compiling hyper v1.13.1
+   Compiling tower v0.5.3
+   Compiling async-compression v0.4.54
+   Compiling tokio-util v0.7.20
+   Compiling tokio-native-tls v0.3.1
+   Compiling hyper-util v0.1.22
+   Compiling regex-automata v0.4.19
+   Compiling fs2 v0.4.3
+   Compiling hex v0.4.3
+   Compiling tower-http v0.6.11
+   Compiling zerocopy v0.8.66
+   Compiling native-adapter v0.1.0 (D:\LD Client\crates\native-adapter)
    Compiling classic-adapter v0.1.0 (D:\LD Client\crates\classic-adapter)
    Compiling android-jni v0.1.0 (D:\LD Client\crates\android-jni)
+   Compiling hyper-tls v0.6.0
+   Compiling reqwest v0.12.28
+   Compiling regex v1.13.2
+   Compiling account-core v0.1.0 (D:\LD Client\crates\account-core)
+   Compiling diagnostics v0.1.0 (D:\LD Client\crates\diagnostics)
    Compiling content-store v0.1.0 (D:\LD Client\crates\content-store)
-warning: usage of the unsafe `no_mangle` attribute
-  --> crates\android-jni\src\lib.rs:10:3
-   |
-10 | #[no_mangle]
-   |   ^^^^^^^^^
-   |
-   = note: the linker's behavior with multiple libraries exporting duplicate symbol names is undefined and Rust cannot 
-provide guarantees when you manually override them
-   = note: requested on the command line with `-W unsafe-code`
-
    Compiling launcher-core v0.1.0 (D:\LD Client\crates\launcher-core)
-warning: `android-jni` (lib) generated 1 warning
-warning: `android-jni` (lib test) generated 1 warning (1 duplicate)
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.8
 warning: unused dependency `serde_json`
   --> crates\classic-adapter\Cargo.toml:13:1
    |
@@ -62,18 +183,18 @@ warning: unused dependency `serde_json`
 help: consider removing the dependency on `serde_json`
 help: to still use for development builds, move to `dev-dependencies`
 warning: `classic-adapter` (manifest) generated 1 warning
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.46s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 45s
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\account-core/b75c96a8da24686f\out\account_core-b75c96a8da24686f.exe)
+(D:\ldc-target\debug\build\account-core/b75c96a8da24686f\out\account_core-b75c96a8da24686f.exe)
 
 running 2 tests
 test tests::microsoft_without_client_id_fails_closed ... ok
 test tests::offline_profile_lifecycle_and_scope_separation ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\android-jni/d1119676d60d766a\out\android_jni-d1119676d60d766a.exe)
+(D:\ldc-target\debug\build\android-jni/d1119676d60d766a\out\android_jni-d1119676d60d766a.exe)
 
 running 1 test
 test tests::handshake_and_null_guard ... ok
@@ -81,7 +202,7 @@ test tests::handshake_and_null_guard ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\classic-adapter/47ae4b6354cb9951\out\classic_adapter-47ae4b6354cb9951.exe)
+(D:\ldc-target\debug\build\classic-adapter/47ae4b6354cb9951\out\classic_adapter-47ae4b6354cb9951.exe)
 
 running 4 tests
 test tests::parses_java_versions_correctly ... ok
@@ -89,69 +210,69 @@ test tests::rule_filtering_works_for_windows_x64 ... ok
 test tests::launch_spec_uses_argv_array_and_rejects_bad_preset ... ok
 test tests::detects_local_java_runtimes_if_installed ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\content-store/29b82b28f182be8f\out\content_store-29b82b28f182be8f.exe)
+(D:\ldc-target\debug\build\content-store/29b82b28f182be8f\out\content_store-29b82b28f182be8f.exe)
 
 running 5 tests
 test tests::schema_ahead_rejected_read_only ... ok
-test tests::safe_zip_blocks_traversal_and_extracts_clean_archive ... ok
 test tests::gc_preserves_pinned_and_saves ... ok
 test tests::journal_recovery_and_lock_conflict ... ok
 test tests::download_verified_clean_and_checksum_mismatch ... ok
+test tests::safe_zip_blocks_traversal_and_extracts_clean_archive ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\diagnostics/13143e60d720a20f\out\diagnostics-13143e60d720a20f.exe)
+(D:\ldc-target\debug\build\diagnostics/13143e60d720a20f\out\diagnostics-13143e60d720a20f.exe)
 
 running 2 tests
 test tests::redacts_tokens_paths_chat_and_ips ... ok
 test tests::export_requires_explicit_consent ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\launcher-contracts/29b1816ce5ba0048\out\launcher_contracts-29b1816ce5ba0048.exe)
+(D:\ldc-target\debug\build\launcher-contracts/29b1816ce5ba0048\out\launcher_contracts-29b1816ce5ba0048.exe)
 
 running 5 tests
 test tests::apply_patch_enforces_invariants ... ok
 test tests::offline_username_validation ... ok
-test tests::account_summary_has_no_token_fields ... ok
 test tests::safe_id_blocks_traversal ... ok
+test tests::account_summary_has_no_token_fields ... ok
 test tests::profile_rejects_unknown_fields ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\launcher-core/cb4b2eac420ca3e3\out\launcher_core-cb4b2eac420ca3e3.exe)
+(D:\ldc-target\debug\build\launcher-core/cb4b2eac420ca3e3\out\launcher_core-cb4b2eac420ca3e3.exe)
 
 running 2 tests
 test tests::full_orchestrator_flow_and_honest_gates ... ok
 test status_probe::tests::slp_parses_real_status_response_and_handles_offline ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.02s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\manifest-core/26b37f99ba6de073\out\manifest_core-26b37f99ba6de073.exe)
+(D:\ldc-target\debug\build\manifest-core/26b37f99ba6de073\out\manifest_core-26b37f99ba6de073.exe)
 
 running 3 tests
 test tests::official_catalog_order_and_1214_security_block ... ok
 test tests::url_allowlist_blocks_http_and_unknown_hosts ... ok
 test tests::verify_valid_and_reject_tampered_or_replay ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
 
      Running unittests src\lib.rs 
-(.build-cache\target\debug\build\native-adapter/bd001195fe015fdc\out\native_adapter-bd001195fe015fdc.exe)
+(D:\ldc-target\debug\build\native-adapter/bd001195fe015fdc\out\native_adapter-bd001195fe015fdc.exe)
 
 running 3 tests
 test tests::protocol_map_matches_m0_audit ... ok
 test tests::probe_reports_missing_honestly ... ok
 test tests::launch_spec_strips_control_socket_and_never_passes_control_flag ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
    Doc-tests account_core
 

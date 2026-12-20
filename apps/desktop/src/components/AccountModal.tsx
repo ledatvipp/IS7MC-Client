@@ -96,7 +96,13 @@ export function AccountModal({
               setErrorMsg(null);
             }}
           >
-            Microsoft
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <rect x="1" y="1" width="6.2" height="6.2" />
+              <rect x="8.8" y="1" width="6.2" height="6.2" />
+              <rect x="1" y="8.8" width="6.2" height="6.2" />
+              <rect x="8.8" y="8.8" width="6.2" height="6.2" />
+            </svg>
+            <span>Microsoft</span>
           </button>
           <button
             role="tab"
@@ -107,7 +113,11 @@ export function AccountModal({
               setErrorMsg(null);
             }}
           >
-            Offline
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="8" r="4.5" />
+              <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+            </svg>
+            <span>Offline</span>
           </button>
         </div>
 

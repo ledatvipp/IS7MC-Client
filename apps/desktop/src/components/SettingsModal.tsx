@@ -17,6 +17,8 @@ interface SettingsModalProps {
   profile: LauncherProfile;
   dataDrive: string;
   runtimes: DetectedRuntime[];
+  officialDetected: boolean;
+  officialVersions: string[];
   onSaveProfile: (patch: ProfilePatch) => Promise<void>;
   onChangeLanguage: (lang: Language) => Promise<void>;
   onOpenAccount: () => void;
@@ -33,6 +35,8 @@ export function SettingsModal({
   profile,
   dataDrive,
   runtimes,
+  officialDetected,
+  officialVersions,
   onSaveProfile,
   onChangeLanguage,
   onOpenAccount,
@@ -201,6 +205,13 @@ export function SettingsModal({
               {t(lang, "javaDetected")}:{" "}
               {runtimes.length > 0
                 ? runtimes.map((r) => `Java ${r.major_version} (${r.vendor})`).join(", ")
+                : t(lang, "noneDetected")}
+              <br />
+              .minecraft:{" "}
+              {officialDetected
+                ? officialVersions.length > 0
+                  ? officialVersions.join(", ")
+                  : "OK (0 versions)"
                 : t(lang, "noneDetected")}
             </div>
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 — 2026-12-20
+
+### Fixed & Improved
+- **Fixed `localhost refused to connect` (Image 1):** enabled default `custom-protocol = ["tauri/custom-protocol"]` in `apps/desktop/src-tauri/Cargo.toml` and updated CSP/backgroundColor in `tauri.conf.json` so `ld-client-desktop.exe` embeds `apps/desktop/dist/` directly instead of connecting to `http://localhost:1420`.
+- **Upgraded Desktop UI to match `UI_REFERENCE.png` (Image 2):** added bundled voxel sunset citadel hero artwork (`apps/desktop/src/assets/hero-bg.jpg`), refined gold-bordered charcoal theme, pixel-style avatar pill, SVG button icons, and kept Microsoft/Offline tabs strictly separated per `plan.md`.
+- **Backend Launch & `D:\` Data Routing:** `DataLayout::from_env_or_default()` now defaults to `D:\LD Client\.build-cache\app-data` on this machine even when launched directly without env scripts; wired real `tokio::process::Command` spawning/stopping in `LauncherOrchestrator` and added local `.minecraft` detection (`classic-adapter`).
+- Added `Start-IS7MC-Client.ps1` convenience launcher script.
+
 ## 0.1.0 — 2026-12-20
 
 ### M0 (Audit & Governance)

@@ -522,6 +522,10 @@ pub struct LauncherSnapshot {
     pub running_session_id: Option<Uuid>,
     pub manifest_sequence: u64,
     pub manifest_channel: String,
+    #[serde(default)]
+    pub official_minecraft_detected: bool,
+    #[serde(default)]
+    pub official_installed_versions: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

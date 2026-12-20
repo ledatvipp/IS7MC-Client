@@ -35,11 +35,26 @@ pnpm build
 
 ## 4. Build Desktop Tauri 2 Binary (`.exe`)
 
+Feature `custom-protocol` đã được bật mặc định trong `apps/desktop/src-tauri/Cargo.toml` nên bản release **tự nhúng trực tiếp `apps/desktop/dist/`** vào `.exe` (không phụ thuộc `localhost:1420`).
+
 ```powershell
+# 1) Build frontend trước để nhúng dist/
+cd "D:\LD Client\apps\desktop"
+pnpm build
+
+# 2) Build release desktop executable
+cd "D:\LD Client"
 cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop
 ```
 
 File đầu ra: `D:\ldc-target\release\ld-client-desktop.exe`.
+
+Để chạy nhanh (hoặc double-click trực tiếp file `.exe`):
+```powershell
+& "D:\LD Client\Start-IS7MC-Client.ps1"
+```
+
+*Thay đổi ảnh nền hero:* thay thế file `apps/desktop/src/assets/hero-bg.jpg` bằng ảnh sảnh IS7MC chính thức của chủ dự án rồi build lại frontend + desktop binary.
 
 ## 5. Cấu hình Microsoft OAuth (tùy chọn cho tài khoản bản quyền)
 

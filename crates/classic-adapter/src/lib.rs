@@ -386,6 +386,49 @@ pub fn build_classic_launch_spec(
     })
 }
 
+/// Detects an existing user-owned official `.minecraft` directory without modifying it.
+pub fn discover_official_minecraft_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let p = PathBuf::from(appdata).join(".minecraft");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(home) = std::env::var_os("HOME") {
+            let p = PathBuf::from(home).join(".minecraft");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// Lists exact official version IDs already installed inside a user-owned `.minecraft/versions/`.
+pub fn list_official_installed_versions(mc_dir: &Path) -> Vec<String> {
+    let mut versions = Vec::new();
+    let Ok(entries) = std::fs::read_dir(mc_dir.join("versions")) else {
+        return versions;
+    };
+    for e in entries.flatten() {
+        let p = e.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let name = e.file_name().to_string_lossy().to_string();
+        if p.join(format!("{name}.json")).exists() && p.join(format!("{name}.jar")).exists() {
+            versions.push(name);
+        }
+    }
+    versions.sort();
+    versions
+}
+
 /// Checks whether the required Java major version matches the exact Mojang metadata requirement.
 pub fn select_java_runtime(
     runtimes: &[DiscoveredJava],

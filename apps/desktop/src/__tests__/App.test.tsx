@@ -154,4 +154,17 @@ describe("IS7MC Desktop UI", () => {
     fireEvent.change(select, { target: { value: "1.21.4" } });
     expect(screen.getByText(/tạm khóa chế độ Online IS7MC/i)).toBeInTheDocument();
   });
+
+  it("switches between Basic and Advanced settings tabs and closes on Esc", async () => {
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cài đặt" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
+
+    expect(screen.getByRole("tab", { name: "Cơ bản" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Nâng cao" }));
+    expect(screen.getByText(/Java 21/i)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
 });

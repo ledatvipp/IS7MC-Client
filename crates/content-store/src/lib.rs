@@ -39,6 +39,21 @@ impl DataLayout {
     pub fn from_env_or_default() -> LauncherResult<Self> {
         let root = if let Ok(custom) = std::env::var("LD_CLIENT_DATA_DIR") {
             PathBuf::from(custom)
+        } else if cfg!(windows) && Path::new(r"D:\LD Client").exists() {
+            // Prefer D:\ project cache when running on this workspace without explicit env override.
+            PathBuf::from(r"D:\LD Client\.build-cache\app-data")
+        } else if let Some(exe) = std::env::current_exe().ok().and_then(|p| {
+            let s = p.to_string_lossy();
+            if s.len() >= 2
+                && s.as_bytes()[1] == b':'
+                && s.as_bytes()[0].eq_ignore_ascii_case(&b'D')
+            {
+                p.parent().map(|d| d.join("is7mc-data"))
+            } else {
+                None
+            }
+        }) {
+            exe
         } else if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             PathBuf::from(local).join("IS7MC-Client")
         } else {

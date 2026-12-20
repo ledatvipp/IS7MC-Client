@@ -8,7 +8,11 @@ use std::sync::Arc;
 
 use account_core::{default_secret_store, AccountBroker, SecretStore};
 use chrono::Utc;
-use classic_adapter::{discover_java_runtimes, select_java_runtime, DiscoveredJava};
+use classic_adapter::{
+    build_classic_launch_spec, discover_java_runtimes, discover_official_minecraft_dir,
+    list_official_installed_versions, resolve_libraries, select_java_runtime, DiscoveredJava,
+    MojangVersionMeta,
+};
 use content_store::{
     preview_cache_gc, read_and_check_schema, recover_incomplete_transactions, run_cache_gc,
     write_json_atomic, DataLayout, InstanceLock,
@@ -54,6 +58,9 @@ struct InnerState {
     running_session_id: Option<Uuid>,
     last_preview: Option<CachePreview>,
     last_status_probe: Option<std::time::Instant>,
+    running_child: Option<tokio::process::Child>,
+    official_mc_dir: Option<PathBuf>,
+    official_versions: Vec<String>,
 }
 
 pub struct LauncherOrchestrator {
@@ -118,6 +125,11 @@ impl LauncherOrchestrator {
         )?;
 
         let runtimes = discover_java_runtimes(Some(&layout.runtimes_dir()));
+        let official_mc_dir = discover_official_minecraft_dir();
+        let official_versions = official_mc_dir
+            .as_deref()
+            .map(list_official_installed_versions)
+            .unwrap_or_default();
         let (events_tx, _) = broadcast::channel(64);
 
         let initial_status = ServerStatusSnapshot {
@@ -147,6 +159,9 @@ impl LauncherOrchestrator {
                 running_session_id: None,
                 last_preview: None,
                 last_status_probe: None,
+                running_child: None,
+                official_mc_dir,
+                official_versions,
             }),
             events_tx,
             platform,
@@ -212,6 +227,8 @@ impl LauncherOrchestrator {
             running_session_id: st.running_session_id,
             manifest_sequence: st.manifest.sequence,
             manifest_channel: st.manifest.channel.clone(),
+            official_minecraft_detected: st.official_mc_dir.is_some(),
+            official_installed_versions: st.official_versions.clone(),
         }
     }
 
@@ -379,7 +396,9 @@ impl LauncherOrchestrator {
                     prerequisites.push(format!("prereq.java_{req_java}"));
                 }
                 let game_dir = self.layout.instance_game_dir(profile.game_dir_id);
-                if !game_dir.join("version.json").exists() {
+                let has_local = game_dir.join("version.json").exists()
+                    || st.official_versions.contains(&profile.target_version);
+                if !has_local {
                     needs_resources = true;
                     prerequisites.push("prereq.official_minecraft_files".to_string());
                 }
@@ -521,19 +540,156 @@ impl LauncherOrchestrator {
             return Err(err);
         }
 
-        // Validated path when engine binary & prepared assets exist locally.
+        // Real process spawn when engine binary / official game files & runtime are verified present.
+        let profile = st
+            .profiles
+            .iter()
+            .find(|p| p.profile_id == profile_id)
+            .cloned()
+            .ok_or_else(|| {
+                LauncherError::new(ErrorCode::Unknown, "error.profile_not_found", false)
+            })?;
+        let active_account = st.settings.active_account_id.ok_or_else(|| {
+            LauncherError::new(ErrorCode::AuthRequired, "error.account_required", true)
+        })?;
+        let session = self.accounts.session_for(active_account, scope).await?;
+        let game_dir = self.layout.ensure_instance_dirs(profile.game_dir_id)?;
+
+        let mut cmd = match profile.engine {
+            Engine::Native => {
+                let server_host = if scope == LaunchScope::OnlineIS7MC {
+                    Some(DEFAULT_SERVER_HOST)
+                } else {
+                    None
+                };
+                let spec = native_adapter::build_native_launch_spec(
+                    &self.layout.engines_dir(),
+                    &self.layout.root.join("horizon-resources"),
+                    game_dir,
+                    &profile.target_version,
+                    server_host,
+                    server_host.map(|_| DEFAULT_SERVER_PORT),
+                )?;
+                let mut c = tokio::process::Command::new(&spec.program);
+                c.args(&spec.args).current_dir(&spec.working_dir);
+                for (k, v) in &spec.env_set {
+                    c.env(k, v);
+                }
+                for k in &spec.env_remove {
+                    c.env_remove(k);
+                }
+                c
+            }
+            Engine::Classic => {
+                let mc_dir = st.official_mc_dir.clone().ok_or_else(|| {
+                    LauncherError::new(
+                        ErrorCode::RuntimeUnsupported,
+                        "error.resources_not_ready",
+                        true,
+                    )
+                })?;
+                let ver_dir = mc_dir.join("versions").join(&profile.target_version);
+                let meta_raw = std::fs::read_to_string(
+                    ver_dir.join(format!("{}.json", profile.target_version)),
+                )
+                .map_err(|_| {
+                    LauncherError::new(
+                        ErrorCode::RuntimeUnsupported,
+                        "error.resources_not_ready",
+                        true,
+                    )
+                })?;
+                let meta: MojangVersionMeta = serde_json::from_str(&meta_raw).map_err(|_| {
+                    LauncherError::new(
+                        ErrorCode::VersionUnsupported,
+                        "error.version_meta_bad",
+                        false,
+                    )
+                })?;
+                let java = select_java_runtime(&st.runtimes, meta.java_version.major_version)
+                    .ok_or_else(|| {
+                        LauncherError::new(
+                            ErrorCode::RuntimeUnsupported,
+                            "error.java_runtime_missing",
+                            true,
+                        )
+                    })?;
+                let mut cp_items = Vec::new();
+                let libs_dir = mc_dir.join("libraries");
+                let os_name = if cfg!(windows) {
+                    "windows"
+                } else if cfg!(target_os = "macos") {
+                    "osx"
+                } else {
+                    "linux"
+                };
+                for lib in resolve_libraries(&meta, os_name, std::env::consts::ARCH) {
+                    if let Some(ref rel) = lib
+                        .downloads
+                        .as_ref()
+                        .and_then(|d| d.artifact.as_ref())
+                        .and_then(|a| a.path.as_ref())
+                    {
+                        let p = libs_dir.join(rel);
+                        if p.exists() {
+                            cp_items.push(p.to_string_lossy().to_string());
+                        }
+                    }
+                }
+                cp_items.push(
+                    ver_dir
+                        .join(format!("{}.jar", profile.target_version))
+                        .to_string_lossy()
+                        .to_string(),
+                );
+                let sep = if cfg!(windows) { ";" } else { ":" };
+                let classpath = cp_items.join(sep);
+                let server_host = if scope == LaunchScope::OnlineIS7MC {
+                    Some(DEFAULT_SERVER_HOST)
+                } else {
+                    None
+                };
+                let token = session.access_token_for_game_launch().unwrap_or("0");
+                let spec = build_classic_launch_spec(
+                    java.executable.clone(),
+                    &meta,
+                    game_dir,
+                    mc_dir.join("assets"),
+                    &classpath,
+                    &session.player_name,
+                    session.protocol_uuid,
+                    token,
+                    profile.ram_mib.unwrap_or(4096),
+                    profile.jvm_preset.as_deref().unwrap_or("balanced"),
+                    profile.flavor,
+                    server_host,
+                    server_host.map(|_| DEFAULT_SERVER_PORT),
+                )?;
+                let mut c = tokio::process::Command::new(&spec.program);
+                c.args(&spec.args).current_dir(&spec.working_dir);
+                c
+            }
+        };
+
+        let child = cmd.spawn().map_err(|_| {
+            LauncherError::new(ErrorCode::LaunchFailed, "error.launch_failed", true)
+        })?;
+        let session_id = Uuid::new_v4();
+        st.running_session_id = Some(session_id);
+        st.running_child = Some(child);
+
         let ev = OperationEvent {
             schema: CONTRACT_SCHEMA_VERSION,
             operation_id: op_id,
             generation: gen,
             sequence: 1,
             kind: EventKind::StateChanged,
-            state: OperationState::Ready,
-            phase: "launch".to_string(),
+            state: OperationState::Playing,
+            phase: "playing".to_string(),
             bytes_received: 0,
             bytes_verified: 0,
             bytes_total: 0,
-            message_key: "state.ready".to_string(),
+            message_key: "state.playing".to_string(),
             terminal: false,
             error: None,
         };
@@ -582,7 +738,11 @@ impl LauncherOrchestrator {
             ));
         }
         let mut st = self.state.lock().await;
+        if let Some(mut child) = st.running_child.take() {
+            let _ = child.kill().await;
+        }
         st.running_session_id = None;
+        st.active_op = None;
         Ok(())
     }
 
