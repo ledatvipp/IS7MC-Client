@@ -1,0 +1,27 @@
+[package]
+name = "content-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+launcher-contracts = { path = "../launcher-contracts" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+sha2.workspace = true
+hex.workspace = true
+zip.workspace = true
+fs2.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

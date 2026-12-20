@@ -1,0 +1,39 @@
+﻿cargo : warning: unused workspace dependency `sha1`
+At line:7 char:1
++ cargo +1.100.0-x86_64-pc-windows-gnu clippy --workspace --exclude ld- ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: unused...pendency `sha1`:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  --> Cargo.toml:41:1
+   |
+41 | sha1 = "0.10"
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `sha1`
+warning: unused workspace dependency `tracing-subscriber`
+  --> Cargo.toml:51:1
+   |
+51 | tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+   | ^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `tracing-subscriber`
+warning: unused field `authors` in `workspace.package`
+  --> Cargo.toml:20:1
+   |
+20 | authors = ["IS7MC Network"]
+   | ^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.authors`
+warning: unused field `rust-version` in `workspace.package`
+  --> Cargo.toml:21:1
+   |
+21 | rust-version = "1.85"
+   | ^^^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.rust-version`
+warning: workspace (manifest) generated 4 warnings
+    Checking android-jni v0.1.0 (D:\LD Client\crates\android-jni)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.56s

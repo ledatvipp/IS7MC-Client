@@ -1,0 +1,53 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/launcher-contracts",
+    "crates/manifest-core",
+    "crates/account-core",
+    "crates/content-store",
+    "crates/classic-adapter",
+    "crates/native-adapter",
+    "crates/diagnostics",
+    "crates/launcher-core",
+    "crates/android-jni",
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+authors = ["IS7MC Network"]
+rust-version = "1.85"
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+missing_docs = "allow"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+uuid = { version = "1.11", features = ["v3", "v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1.42", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "net", "process", "signal"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "stream", "gzip"] }
+futures-util = "0.3"
+sha2 = "0.10"
+sha1 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+rand = "0.8"
+regex = "1.11"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+fs2 = "0.4"
+url = "2.5"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tempfile = "3.14"
+windows-sys = { version = "0.59", features = ["Win32_Security_Credentials", "Win32_Foundation", "Win32_System_SystemInformation"] }

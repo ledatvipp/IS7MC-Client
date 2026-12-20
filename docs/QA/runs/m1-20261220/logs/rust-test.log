@@ -1,0 +1,209 @@
+﻿=== test ===
+cargo : warning: unused workspace dependency `sha1`
+At line:11 char:1
++ cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-cl ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: unused...pendency `sha1`:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  --> Cargo.toml:41:1
+   |
+41 | sha1 = "0.10"
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `sha1`
+warning: unused workspace dependency `tracing-subscriber`
+  --> Cargo.toml:51:1
+   |
+51 | tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+   | ^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `tracing-subscriber`
+warning: unused field `authors` in `workspace.package`
+  --> Cargo.toml:20:1
+   |
+20 | authors = ["IS7MC Network"]
+   | ^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.authors`
+warning: unused field `rust-version` in `workspace.package`
+  --> Cargo.toml:21:1
+   |
+21 | rust-version = "1.85"
+   | ^^^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.rust-version`
+warning: workspace (manifest) generated 4 warnings
+   Compiling classic-adapter v0.1.0 (D:\LD Client\crates\classic-adapter)
+   Compiling android-jni v0.1.0 (D:\LD Client\crates\android-jni)
+   Compiling content-store v0.1.0 (D:\LD Client\crates\content-store)
+warning: usage of the unsafe `no_mangle` attribute
+  --> crates\android-jni\src\lib.rs:10:3
+   |
+10 | #[no_mangle]
+   |   ^^^^^^^^^
+   |
+   = note: the linker's behavior with multiple libraries exporting duplicate symbol names is undefined and Rust cannot 
+provide guarantees when you manually override them
+   = note: requested on the command line with `-W unsafe-code`
+
+   Compiling launcher-core v0.1.0 (D:\LD Client\crates\launcher-core)
+warning: `android-jni` (lib) generated 1 warning
+warning: `android-jni` (lib test) generated 1 warning (1 duplicate)
+warning: unused dependency `serde_json`
+  --> crates\classic-adapter\Cargo.toml:13:1
+   |
+13 | serde_json.workspace = true
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde_json`
+help: to still use for development builds, move to `dev-dependencies`
+warning: `classic-adapter` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.46s
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\account-core/b75c96a8da24686f\out\account_core-b75c96a8da24686f.exe)
+
+running 2 tests
+test tests::microsoft_without_client_id_fails_closed ... ok
+test tests::offline_profile_lifecycle_and_scope_separation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\android-jni/d1119676d60d766a\out\android_jni-d1119676d60d766a.exe)
+
+running 1 test
+test tests::handshake_and_null_guard ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\classic-adapter/47ae4b6354cb9951\out\classic_adapter-47ae4b6354cb9951.exe)
+
+running 4 tests
+test tests::parses_java_versions_correctly ... ok
+test tests::rule_filtering_works_for_windows_x64 ... ok
+test tests::launch_spec_uses_argv_array_and_rejects_bad_preset ... ok
+test tests::detects_local_java_runtimes_if_installed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\content-store/29b82b28f182be8f\out\content_store-29b82b28f182be8f.exe)
+
+running 5 tests
+test tests::schema_ahead_rejected_read_only ... ok
+test tests::safe_zip_blocks_traversal_and_extracts_clean_archive ... ok
+test tests::gc_preserves_pinned_and_saves ... ok
+test tests::journal_recovery_and_lock_conflict ... ok
+test tests::download_verified_clean_and_checksum_mismatch ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\diagnostics/13143e60d720a20f\out\diagnostics-13143e60d720a20f.exe)
+
+running 2 tests
+test tests::redacts_tokens_paths_chat_and_ips ... ok
+test tests::export_requires_explicit_consent ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\launcher-contracts/29b1816ce5ba0048\out\launcher_contracts-29b1816ce5ba0048.exe)
+
+running 5 tests
+test tests::apply_patch_enforces_invariants ... ok
+test tests::offline_username_validation ... ok
+test tests::account_summary_has_no_token_fields ... ok
+test tests::safe_id_blocks_traversal ... ok
+test tests::profile_rejects_unknown_fields ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\launcher-core/cb4b2eac420ca3e3\out\launcher_core-cb4b2eac420ca3e3.exe)
+
+running 2 tests
+test tests::full_orchestrator_flow_and_honest_gates ... ok
+test status_probe::tests::slp_parses_real_status_response_and_handles_offline ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.01s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\manifest-core/26b37f99ba6de073\out\manifest_core-26b37f99ba6de073.exe)
+
+running 3 tests
+test tests::official_catalog_order_and_1214_security_block ... ok
+test tests::url_allowlist_blocks_http_and_unknown_hosts ... ok
+test tests::verify_valid_and_reject_tampered_or_replay ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs 
+(.build-cache\target\debug\build\native-adapter/bd001195fe015fdc\out\native_adapter-bd001195fe015fdc.exe)
+
+running 3 tests
+test tests::protocol_map_matches_m0_audit ... ok
+test tests::probe_reports_missing_honestly ... ok
+test tests::launch_spec_strips_control_socket_and_never_passes_control_flag ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests account_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests android_jni
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests classic_adapter
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests content_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests diagnostics
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests launcher_contracts
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests launcher_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests manifest_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests native_adapter
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

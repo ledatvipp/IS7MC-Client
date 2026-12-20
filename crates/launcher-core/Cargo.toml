@@ -1,0 +1,27 @@
+[package]
+name = "launcher-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+launcher-contracts = { path = "../launcher-contracts" }
+manifest-core = { path = "../manifest-core" }
+account-core = { path = "../account-core" }
+content-store = { path = "../content-store" }
+classic-adapter = { path = "../classic-adapter" }
+native-adapter = { path = "../native-adapter" }
+diagnostics = { path = "../diagnostics" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,28 @@
+﻿COMMAND: cargo +1.100.0-x86_64-pc-windows-gnu build --locked --profile fast -p horizon-prepare
+cargo :     Blocking waiting for file lock on package cache
+At line:7 char:1
++ cargo +1.100.0-x86_64-pc-windows-gnu build --locked --profile fast -p ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Blocking wa...n package cache:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   Compiling crypto-common v0.1.7
+   Compiling quote v1.0.47
+   Compiling block-buffer v0.10.4
+   Compiling constant_time_eq v0.6.2
+   Compiling windows-sys v0.61.2
+   Compiling flate2 v1.1.11
+   Compiling digest v0.10.7
+   Compiling syn v2.0.119
+   Compiling regex-automata v0.4.19
+   Compiling sha2 v0.10.9
+   Compiling zopfli v0.8.4
+   Compiling getrandom v0.4.4
+   Compiling horizon-prepare v0.1.0 (D:\LD Client\engines\horizon\crates\horizon-prepare)
+   Compiling sha1 v0.10.7
+   Compiling regex v1.13.2
+   Compiling zeroize_derive v1.5.0
+   Compiling zeroize v1.9.2
+   Compiling zip v9.9.0
+    Finished `fast` profile [optimized] target(s) in 1m 22s
+EXIT_CODE: 0

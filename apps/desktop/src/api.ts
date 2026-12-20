@@ -1,0 +1,66 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  AccountSummary,
+  CacheCleanupResult,
+  CachePreview,
+  CatalogEntry,
+  DeviceCodeChallenge,
+  DiagnosticsExportResult,
+  Engine,
+  Language,
+  LauncherSettings,
+  LauncherSnapshot,
+  LaunchScope,
+  OperationEvent,
+  ProfilePatch,
+  ServerStatusSnapshot,
+  UpdateOffer,
+} from "./types";
+
+export interface SaveProfileResult {
+  profile: LauncherSnapshot["profiles"][number];
+  generation: number;
+}
+
+export const launcherApi = {
+  getSnapshot: () => invoke<LauncherSnapshot>("get_snapshot"),
+  listVersions: (engine?: Engine) =>
+    invoke<CatalogEntry[]>("list_versions", { engine: engine ?? null }),
+  saveProfile: (
+    profileId: string,
+    patch: ProfilePatch,
+    expectedGeneration: number,
+  ) =>
+    invoke<SaveProfileResult>("save_profile", {
+      profileId,
+      patch,
+      expectedGeneration,
+    }),
+  setLanguage: (language: Language) =>
+    invoke<LauncherSettings>("set_language", { language }),
+  createOfflineProfile: (name: string) =>
+    invoke<AccountSummary>("create_offline_profile", { name }),
+  selectAccount: (accountId: string) =>
+    invoke<LauncherSnapshot>("select_account", { accountId }),
+  removeAccount: (accountId: string, confirm: boolean) =>
+    invoke<void>("remove_account", { accountId, confirm }),
+  beginMicrosoftLogin: () =>
+    invoke<DeviceCodeChallenge>("begin_microsoft_login"),
+  beginPlay: (profileId: string, scope: LaunchScope) =>
+    invoke<OperationEvent>("begin_play", { profileId, scope }),
+  cancelOperation: (operationId: string) =>
+    invoke<OperationEvent>("cancel_operation", { operationId }),
+  repairInstance: (profileId: string) =>
+    invoke<OperationEvent>("repair_instance", { profileId }),
+  cachePreview: () => invoke<CachePreview>("cache_preview"),
+  cacheCleanup: (previewId: string, confirm: boolean) =>
+    invoke<CacheCleanupResult>("cache_cleanup", { previewId, confirm }),
+  exportDiagnostics: (consent: boolean) =>
+    invoke<DiagnosticsExportResult>("export_diagnostics", { consent }),
+  checkUpdate: () => invoke<UpdateOffer>("check_update"),
+  getServerStatus: (force: boolean) =>
+    invoke<ServerStatusSnapshot>("get_server_status", { force }),
+  onEvent: (cb: (event: OperationEvent) => void): Promise<UnlistenFn> =>
+    listen<OperationEvent>("launcher://event", (msg) => cb(msg.payload)),
+};

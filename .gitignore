@@ -8,6 +8,9 @@ node_modules/
 # Local-only upstream audit references (do not mix into primary git history)
 third_party/audit-refs/
 
+# Generated Tauri schema artifacts
+apps/desktop/src-tauri/gen/
+
 # Compiled binaries, installers, and signing material
 *.exe
 *.msi

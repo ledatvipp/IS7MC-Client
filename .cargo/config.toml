@@ -1,0 +1,4 @@
+# Use Rustup's built-in self-contained GNU linker (includes libgcc / libgcc_eh).
+# Do NOT override linker with llvm-mingw clang (uses compiler-rt instead of libgcc_eh).
+[build]
+jobs = 8
