@@ -1,0 +1,38 @@
+﻿COMMAND: cargo +1.100.0-x86_64-pc-windows-gnu build --locked --profile fast -p horizon-prepare
+TOOLCHAIN: rustc 1.100.0 (0ef1bc386 2026-11-09)
+TIMESTAMP: 2026-12-20T07:56:56Z
+cargo :    Compiling version_check v0.9.5
+At line:12 char:1
++ cargo +1.100.0-x86_64-pc-windows-gnu build --locked --profile fast -p ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling version_check v0.9.5:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   Compiling proc-macro2 v1.0.107
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling rustversion v1.0.23
+   Compiling crc32fast v1.5.6
+   Compiling getrandom v0.4.4
+   Compiling cpufeatures v0.2.17
+   Compiling windows-link v0.2.1
+   Compiling equivalent v1.0.3
+   Compiling hashbrown v0.17.2
+   Compiling log v0.4.35
+   Compiling simd-adler32 v0.3.10
+   Compiling regex-syntax v0.8.12
+   Compiling generic-array v0.14.7
+   Compiling bumpalo v3.20.4
+   Compiling zlib-rs v0.6.10
+   Compiling windows-sys v0.61.2
+   Compiling memchr v2.8.4
+   Compiling typed-path v0.13.0
+   Compiling indexmap v2.15.0
+error: error calling dlltool 'dlltool.exe': program not found
+
+error: could not compile `getrandom` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `windows-sys` (lib) due to 1 previous error
+EXIT_CODE: 101

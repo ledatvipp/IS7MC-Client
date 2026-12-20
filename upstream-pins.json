@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "audited_at": "2026-12-20T08:00:00Z",
+  "auditor_note": "Verified from live GitHub API and local git checkouts during M0 (T01). No PolyForm Shield, GPL-3.0, or AGPL-3.0 source code imported.",
+  "pinned": [
+    {
+      "id": "horizon-upstream",
+      "role": "native-engine",
+      "repo_url": "https://github.com/horizon-rust/horizon",
+      "branch": "main",
+      "commit_sha": "c2fa48c53ba54f2202b08cdba0fbcaf7ced29711",
+      "commit_date": "2026-12-20T07:36:33Z",
+      "license": "LGPL-3.0-only",
+      "license_evidence": "engines/horizon/LICENSE (GNU Lesser General Public License v3); THIRD_PARTY_NOTICES.md notes prior MIT removals of Iris/OpenJDK code are resolved on main",
+      "local_path": "engines/horizon",
+      "integration_mode": "git-submodule",
+      "resource_pin": "26.4.1",
+      "protocol_version": 779,
+      "data_version": 5141,
+      "supported_adapter_range": "1.20.2 (764) .. 26.4.1 (779)",
+      "rust_version_ci": "1.99.1",
+      "obligations": [
+        "Preserve LGPL-3.0 LICENSE, LICENSES/, and THIRD_PARTY_NOTICES.md",
+        "Provide corresponding source / relinking compliance for any modified LGPL-3.0 engine binaries distributed publicly",
+        "Build fork release without horizon-extras unless owner opts in; keep control socket (horizon-ctl / --control) disabled in production",
+        "Retain notices for vendored third_party/wgpu-hal (MIT/Apache-2.0), third_party/naga (MIT/Apache-2.0), cap-std (MIT/Apache-2.0/LLVM), horizon-mixins (MIT), Catnip/Ponder (MIT)"
+      ],
+      "build_status_m0": "BLOCKED_MISSING_LINKER_MSVC_AND_DLLTOOL"
+    },
+    {
+      "id": "mojolauncher-upstream",
+      "role": "classic-android-runtime-candidate",
+      "repo_url": "https://github.com/MojoLauncher/MojoLauncher",
+      "branch": "v3_openjdk",
+      "commit_sha": "39baabb80d1c57ef0a45caec62a09c1292e0da16",
+      "commit_date": "2026-12-15T21:05:37Z",
+      "license": "LGPL-3.0-only",
+      "license_evidence": "engines/classic-android/LICENSE (GNU Lesser General Public License v3)",
+      "local_path": "engines/classic-android",
+      "integration_mode": "git-submodule",
+      "android_config": {
+        "compileSdk": 36,
+        "minSdk": 21,
+        "targetSdk": 36,
+        "ndkVersion": "29.0.14206865",
+        "applicationId": "git.artdeell.mjlaunch"
+      },
+      "submodules_declared": [
+        "https://github.com/MojoLauncher/glfw",
+        "https://github.com/MojoLauncher/mojoexec",
+        "https://github.com/MojoLauncher/MojoSDL",
+        "https://github.com/MojoLauncher/NoBlocklist"
+      ],
+      "obligations": [
+        "Preserve LGPL-3.0 license and component licenses under app_mojo/src/main/assets/licenses/ (bytehook, gl4es, mesa, mojoexec, pffft)",
+        "Do not bundle proprietary Mojang client jars or assets",
+        "Do not merge runtime license into proprietary launcher shell; satisfy source/relinking rules for public APK"
+      ],
+      "build_status_m0": "BLOCKED_NO_ANDROID_SDK_DEVICE"
+    }
+  ],
+  "audit_references": [
+    {
+      "id": "rayan-xoo-horizon",
+      "role": "android-native-port-reference",
+      "repo_url": "https://github.com/Rayan-XOO/horizon",
+      "branch": "android-port",
+      "commit_sha": "e60c121b26f8896b6f87fb02e0b5716ce8b05881",
+      "commit_date": "2026-12-19T18:48:49Z",
+      "license": "LGPL-3.0-only",
+      "local_path": "third_party/audit-refs/rayan-xoo-horizon",
+      "tracked_in_git": false,
+      "decision": "AUDIT_REFERENCE_ONLY_CANDIDATE",
+      "notes": "NativeActivity architecture (crates/horizon-android, wgpu Vulkan/GLES3 fallback, cpal AAudio, API 26 arm64-v8a). Upstream ANDROID.md explicitly states: compiles, links and packages; not yet run on a device. Resource pin in doc mentions 26.3."
+    },
+    {
+      "id": "starling-mit-snapshot",
+      "role": "android-native-ux-input-reference",
+      "repo_url": "https://github.com/starling-client/starling",
+      "branch": "detached-historical-snapshot",
+      "commit_sha": "97dd36553a67cbd7af3038603464f7725b9efaa0",
+      "commit_date": "historical-pre-relicense",
+      "license": "MIT",
+      "local_path": "third_party/audit-refs/starling-mit-97dd3655",
+      "tracked_in_git": false,
+      "decision": "AUDIT_REFERENCE_ONLY_ISOLATED",
+      "notes": "Verified LICENSE at this exact commit is MIT (Copyright (c) 2026 Ludovic Marie and the Horizon contributors). Strictly isolated from HEAD which moved to PolyForm Shield 1.0.0. Any file reused later requires file-level provenance and copyright notice."
+    }
+  ],
+  "rejected": [
+    {
+      "id": "sunrise-org",
+      "repo_url": "https://github.com/sunrise-org/sunrise",
+      "branch": "main",
+      "commit_sha": "206002f75491e35945f17d62335632c81f4a8c73",
+      "commit_date": "2026-12-18T13:14:27Z",
+      "license": "PolyForm-Shield-1.0.0 + Sunrise Additional Terms 1.0",
+      "reason": "Noncompete license terms incompatible with unrestricted reuse/import in IS7MC Client. Not cloned."
+    },
+    {
+      "id": "starling-head",
+      "repo_url": "https://github.com/starling-client/starling",
+      "branch": "starling",
+      "commit_sha": "1541394ca139a7309c1532af067bee869622fb90",
+      "commit_date": "2026-12-18T02:21:45Z",
+      "license": "PolyForm-Shield-1.0.0 + Starling Additional Terms 1.0",
+      "reason": "Relicensed post-97dd3655 to PolyForm Shield 1.0.0. HEAD is strictly rejected for source import; only historical MIT commit 97dd3655 is audited."
+    },
+    {
+      "id": "pomme-client",
+      "repo_url": "https://github.com/PommeMC/Client",
+      "branch": "master",
+      "commit_sha": "ad29e65dcc772c26818d6f6d486ab60872cc2157",
+      "commit_date": "2026-12-14T19:32:12Z",
+      "license": "GPL-3.0",
+      "reason": "Strong copyleft; architecture reference only, no source import into LGPL/launcher stack."
+    },
+    {
+      "id": "torch-client",
+      "repo_url": "https://github.com/torch-client/torch-client",
+      "branch": "main",
+      "commit_sha": "2f28edddf2eb6004503f74cc3bdfa4295744140c",
+      "commit_date": "2026-12-15T19:48:54Z",
+      "license": "AGPL-3.0",
+      "reason": "Strong network copyleft; architecture reference only, no source import."
+    }
+  ],
+  "ecosystem_references": [
+    {
+      "id": "viaversion",
+      "repo_url": "https://github.com/ViaVersion/ViaVersion",
+      "latest_release": "5.13.2",
+      "latest_release_date": "2026-12-16T17:51:44Z",
+      "security_advisory_release": "5.12.3",
+      "security_advisory_date": "2026-11-24T18:51:01Z",
+      "advisory_summary": "ViaVersion 5.12.3 added ignore-1_20_5-1_21_4-click-items (default true) against protocol exploits in 1.20.5-1.21.4 and explicitly recommends blocking clients in that range regardless. Keep 1.21.4 online IS7MC status SECURITY_BLOCKED pending SEC-08 staging review and owner sign-off."
+    }
+  ]
+}

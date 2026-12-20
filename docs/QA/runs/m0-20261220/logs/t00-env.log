@@ -1,0 +1,59 @@
+﻿=== IS7MC Client M0 / T00 Environment Inspection ===
+Timestamp (UTC): 2026-12-20T07:54:09Z
+Workspace: D:\LD Client
+
+--- OS ---
+Caption: Microsoft Windows 11 Home Single Language
+Version: 10.0.26300
+OSArchitecture: 64-bit
+
+--- Hardware ---
+CPU: 13th Gen Intel(R) Core(TM) i7-1355U (10 cores / 12 logical)
+GPU: Intel(R) Iris(R) Xe Graphics | DriverVersion=32.0.101.7076 | AdapterRAM=2147479552
+TotalPhysicalMemory: 15.65 GiB (16806248448 bytes)
+
+--- Disk Free Space ---
+C: Free=13.92 GiB | Used=266.75 GiB
+D: Free=35.71 GiB | Used=159.6 GiB
+
+--- Toolchain Versions ---
+git: git version 2.53.0.windows.1
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+rustup toolchains:
+  stable-x86_64-pc-windows-msvc (active, default)
+  1.100.0-x86_64-pc-windows-gnu
+  1.100.0-x86_64-pc-windows-msvc
+rustup targets installed (active):
+  x86_64-pc-windows-msvc
+node: v25.2.1
+npm: 11.6.2
+pnpm: 10.30.3
+python: Python 3.12.10
+java (PATH): java version "25.0.2" 2026-01-20 LTS | Java(TM) SE Runtime Environment (build 25.0.2+10-LTS-69) | Java HotSpot(TM) 64-Bit Server VM (build 25.0.2+10-LTS-69, mixed mode, sharing)
+JAVA_HOME: C:\Program Files\Java\jdk-21
+EdgeWebView2: 159.0.4402.72, 159.0.4402.55
+
+--- Java Installs ---
+  jdk-21
+  jdk-25.0.2
+  jre-1.8
+  latest
+
+--- Missing Required Tools ---
+MISSING in PATH: cl
+MISSING in PATH: link
+MISSING in PATH: cmake
+MISSING in PATH: ninja
+MISSING in PATH: clang
+MISSING in PATH: gcc
+MISSING in PATH: adb
+MISSING in PATH: sdkmanager
+MISSING in PATH: ndk-build
+ANDROID_HOME: 
+ANDROID_SDK_ROOT: 
+ANDROID_NDK_HOME: 
+MSVC Build Tools / Windows Kits 10 Include: False
+VS 18 link.exe found: 0
+Android SDK default path exists: False
+Note: No personal tokens, secrets, or user-specific credentials recorded.

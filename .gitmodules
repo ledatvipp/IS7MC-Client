@@ -1,0 +1,8 @@
+[submodule "engines/classic-android"]
+	path = engines/classic-android
+	url = https://github.com/MojoLauncher/MojoLauncher.git
+	branch = v3_openjdk
+[submodule "engines/horizon"]
+	path = engines/horizon
+	url = https://github.com/horizon-rust/horizon.git
+	branch = main

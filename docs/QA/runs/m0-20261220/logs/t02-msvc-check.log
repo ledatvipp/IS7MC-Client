@@ -1,0 +1,83 @@
+﻿COMMAND: cargo check --locked -p horizon-prepare
+TOOLCHAIN: rustc 1.100.0 (0ef1bc386 2026-11-09)
+TIMESTAMP: 2026-12-20T07:56:24Z
+cargo :     Updating crates.io index
+At line:15 char:1
++ cargo check --locked -p horizon-prepare 2>&1 | Out-File -FilePath $ms ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Updating crates.io index:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Downloading crates ...
+  Downloaded block-buffer v0.10.4
+  Downloaded cfg-if v1.0.5
+  Downloaded cpufeatures v0.2.17
+  Downloaded zeroize_derive v1.5.0
+  Downloaded crypto-common v0.1.7
+  Downloaded sha1 v0.10.7
+  Downloaded windows-link v0.2.1
+  Downloaded equivalent v1.0.3
+  Downloaded version_check v0.9.5
+  Downloaded generic-array v0.14.7
+  Downloaded constant_time_eq v0.6.2
+  Downloaded rustversion v1.0.23
+  Downloaded digest v0.10.7
+  Downloaded zeroize v1.9.2
+  Downloaded simd-adler32 v0.3.10
+  Downloaded sha2 v0.10.9
+  Downloaded crc32fast v1.5.6
+  Downloaded log v0.4.35
+  Downloaded unicode-ident v1.0.27
+  Downloaded getrandom v0.4.4
+  Downloaded proc-macro2 v1.0.107
+  Downloaded zopfli v0.8.4
+  Downloaded quote v1.0.47
+  Downloaded bumpalo v3.20.4
+  Downloaded flate2 v1.1.11
+  Downloaded memchr v2.8.4
+  Downloaded typenum v1.20.1
+  Downloaded indexmap v2.15.0
+  Downloaded typed-path v0.13.0
+  Downloaded regex v1.13.2
+  Downloaded hashbrown v0.17.2
+  Downloaded aho-corasick v1.1.5
+  Downloaded zlib-rs v0.6.10
+  Downloaded zip v9.9.0
+  Downloaded syn v2.0.119
+  Downloaded regex-syntax v0.8.12
+  Downloaded regex-automata v0.4.19
+  Downloaded windows-sys v0.61.2
+   Compiling version_check v0.9.5
+   Compiling proc-macro2 v1.0.107
+   Compiling typenum v1.20.1
+   Compiling unicode-ident v1.0.27
+    Checking cfg-if v1.0.5
+   Compiling rustversion v1.0.23
+   Compiling quote v1.0.47
+   Compiling crc32fast v1.5.6
+   Compiling cpufeatures v0.2.17
+   Compiling getrandom v0.4.4
+    Checking regex-syntax v0.8.12
+    Checking zlib-rs v0.6.10
+    Checking simd-adler32 v0.3.10
+    Checking windows-link v0.2.1
+    Checking bumpalo v3.20.4
+error: linker `link.exe` not found
+  |
+  = note: program not found
+
+note: the msvc targets depend on the msvc linker but `link.exe` was not found
+
+note: please ensure that Visual Studio 2017 or later, or Build Tools for Visual Studio were installed with the Visual 
+C++ option
+
+note: VS Code is a different product, and is not sufficient
+
+    Checking hashbrown v0.17.2
+error: could not compile `quote` (build script) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rustversion` (build script) due to 1 previous error
+error: could not compile `getrandom` (build script) due to 1 previous error
+error: could not compile `crc32fast` (build script) due to 1 previous error
+error: could not compile `proc-macro2` (build script) due to 1 previous error
+EXIT_CODE: 101
