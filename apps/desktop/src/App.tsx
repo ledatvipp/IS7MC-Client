@@ -315,15 +315,30 @@ export function App() {
             <div className="hero-actions hero-rise" style={{ animationDelay: "0.3s" }}>
               <button
                 type="button"
-                className="btn-ios-play"
-                onClick={() => void handlePlay()}
+                className={`btn-ios-play ${snapshot?.running_session_id ? "playing" : ""}`}
+                onClick={() =>
+                  snapshot?.running_session_id
+                    ? void launcherApi.stopGame(snapshot.running_session_id, true).then(loadAll)
+                    : void handlePlay()
+                }
                 disabled={busyPlay || !activeProfile}
               >
                 <span className="btn-shimmer" aria-hidden="true" />
-                <svg className="btn-ios-play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M7.5 4.8a1.5 1.5 0 0 1 2.26-1.29l10.2 6.2a1.5 1.5 0 0 1 0 2.58l-10.2 6.2A1.5 1.5 0 0 1 7.5 17.2V4.8Z" />
-                </svg>
-                <span className="btn-ios-play-label">{t(lang, "playNow")}</span>
+                {snapshot?.running_session_id ? (
+                  <>
+                    <svg className="btn-ios-play-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <rect x="6" y="6" width="12" height="12" rx="2" />
+                    </svg>
+                    <span className="btn-ios-play-label">{t(lang, "stopGame")}</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="btn-ios-play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M7.5 4.8a1.5 1.5 0 0 1 2.26-1.29l10.2 6.2a1.5 1.5 0 0 1 0 2.58l-10.2 6.2A1.5 1.5 0 0 1 7.5 17.2V4.8Z" />
+                    </svg>
+                    <span className="btn-ios-play-label">{t(lang, "playNow")}</span>
+                  </>
+                )}
               </button>
 
               <button
@@ -356,6 +371,43 @@ export function App() {
                 </svg>
               </button>
             </div>
+
+            {/* Live Progress Bar (shown only while downloading/preparing/launching) */}
+            {snapshot?.active_operation &&
+              !snapshot.active_operation.terminal &&
+              snapshot.active_operation.state !== "playing" && (
+                <div className="op-progress-wrap">
+                  <div className="op-progress-top">
+                    <span className="op-progress-label">
+                      {t(lang, snapshot.active_operation.message_key)}
+                    </span>
+                    <button
+                      type="button"
+                      className="op-cancel-btn"
+                      onClick={() =>
+                        void launcherApi.cancelOperation(snapshot.active_operation!.operation_id)
+                      }
+                    >
+                      {t(lang, "cancel")}
+                    </button>
+                  </div>
+                  <div className="op-progress-track">
+                    <div
+                      className="op-progress-fill"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (snapshot.active_operation.bytes_received /
+                              Math.max(1, snapshot.active_operation.bytes_total)) *
+                              100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
           </section>
 
           {/* Right Column: Elevated Matte Obsidian Showcase Deck */}
@@ -460,6 +512,7 @@ export function App() {
           lang={lang}
           accounts={snapshot.accounts}
           activeAccountId={snapshot.settings.active_account_id}
+          msClientId={snapshot.settings.ms_client_id}
           onCreateOffline={async (name) => {
             await launcherApi.createOfflineProfile(name);
             await loadAll();
@@ -472,6 +525,13 @@ export function App() {
             await loadAll();
           }}
           onStartMicrosoft={() => launcherApi.beginMicrosoftLogin()}
+          onPollMicrosoft={(opId) => launcherApi.pollMicrosoftLogin(opId)}
+          onSaveMsClientId={async (cid) => {
+            const s = await launcherApi.setMsClientId(cid);
+            setSnapshot((prev) => (prev ? { ...prev, settings: s } : prev));
+          }}
+          onOpenExternal={(url) => launcherApi.openExternalUrl(url)}
+          onMicrosoftComplete={loadAll}
           onClose={() => setModal("none")}
         />
       )}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — 2026-12-20
+
+### Full Microsoft OAuth 2.0, Mojang/Fabric/Java Auto-Installer & Horizon Launch API 0.1.1
+- **Microsoft OAuth 2.0 (`crates/account-core`):** implemented full Device Code → Xbox Live → XSTS (exact `XErr` mapping `2148916233`/`2148916235`/`2148916236`/`2148916237`/`2148916238`) → Minecraft `launcher/login` (with `login_with_xbox` fallback) → Entitlements → Profile → auto-refresh (`< 1h`), plus 2000-byte UTF-8-safe chunked Windows Credential Manager storage and runtime `IS7MC_MS_CLIENT_ID` configuration inside `AccountModal` (Microsoft tab only, no hardcoded third-party Client ID).
+- **Classic Java & Fabric auto-installer (`crates/classic-adapter`):** added `java_runtime.rs` (auto-detects existing JDK 21/25 or downloads official Mojang Java 17/21/25 with SHA-1 verification) and `installer.rs` (Mojang `version_manifest_v2.json`, client/server JARs, OS-filtered libraries, safe flat `.dll` native extraction with Zip-Slip & 32 MiB cap, assetIndex/objects, Fabric Loader + Maven dedup, default `options.txt` only when absent).
+- **Horizon Launch API 0.1.1 & Native engine build (`crates/native-adapter`, `engines/horizon`):** aligned `native-adapter` verbatim to Launch API `0.1.1` (`horizon-prepare.json`, `--root`, `--resources`, `--game-dir`, `--home`, `--width 1280 --height 720`, `--session-stdin`, `--quickPlayMultiplayer`, `--developer-single-player`; strips `HORIZON_CONTROL`/`HORIZON_MCP_SOCKET`). Compiled unedited `horizon-client.exe` (`281,308,621` bytes, SHA-256 `5904862B67ACFAB23BD0AD19B7B99C60DBDF6DEE55D6DC17372F4D0CAFCCE86F`) and verified `--launch-api` exit `0` for both `horizon-client.exe` and `horizon-prepare.exe`.
+- **Async launch pipeline & UI (`crates/launcher-core`, `apps/desktop`):** upgraded `begin_play` to an async cancellable prepare/download/launch pipeline with live progress bar, `Hủy` cancel, `Dừng` stop button while playing, exit watcher, and `horizon-prepare` `stderr::null()` deadlock fix. Added Tauri commands `set_ms_client_id`, `poll_microsoft_login`, `stop_game`, and strict-HTTPS-allowlisted `open_external_url`.
+- **Verification:** `fmt=0`, `clippy -D warnings = 0`, `39/39` Rust tests PASS, `typecheck=0`, `vitest 5/5` PASS, `vite build=0`, release binary `31,624,598` bytes (SHA-256 `D7F94BBED301748D258203E29B7F6C6436A86E54F2E3ACCCAC11FFC15F338F13`), live `PrintWindow` capture (`1136×689`, startup `3.0s`, idle WS **33.9 MiB**) at `docs/QA/runs/m1-20261220/desktop-home-v5-verified.png`.
+
 ## 0.3.1 — 2026-12-20
 
 ### Matte Obsidian Polish, Live News/Changelog Overlay & AI Hardware Tuner v2

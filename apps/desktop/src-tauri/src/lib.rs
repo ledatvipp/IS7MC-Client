@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use launcher_contracts::{
     AccountSummary, AiTuneRecommendation, CacheCleanupResult, CachePreview, CatalogEntry,
-    DeviceCodeChallenge, DiagnosticsExportResult, Engine, Language, LaunchScope, LauncherError,
-    LauncherSettings, LauncherSnapshot, NewsFeed, OperationEvent, ProfilePatch, SaveProfileResult,
-    ServerStatusSnapshot, UpdateOffer,
+    DeviceCodeChallenge, DiagnosticsExportResult, Engine, ErrorCode, Language, LaunchScope,
+    LauncherError, LauncherSettings, LauncherSnapshot, MicrosoftPollResult, NewsFeed,
+    OperationEvent, ProfilePatch, SaveProfileResult, ServerStatusSnapshot, UpdateOffer,
 };
 use launcher_core::LauncherOrchestrator;
 use tauri::{Emitter, Manager, State};
@@ -155,6 +155,59 @@ async fn get_news_feed(state: State<'_, AppState>) -> Result<NewsFeed, LauncherE
     Ok(state.core.get_news_feed().await)
 }
 
+#[tauri::command]
+async fn set_ms_client_id(
+    state: State<'_, AppState>,
+    client_id: Option<String>,
+) -> Result<LauncherSettings, LauncherError> {
+    state.core.set_ms_client_id(client_id).await
+}
+
+#[tauri::command]
+async fn poll_microsoft_login(
+    state: State<'_, AppState>,
+    operation_id: Uuid,
+) -> Result<MicrosoftPollResult, LauncherError> {
+    state.core.poll_microsoft_login(operation_id).await
+}
+
+#[tauri::command]
+async fn stop_game(
+    state: State<'_, AppState>,
+    session_id: Uuid,
+    confirm: bool,
+) -> Result<(), LauncherError> {
+    state.core.stop_game(session_id, confirm).await
+}
+
+#[tauri::command]
+async fn open_external_url(url: String) -> Result<(), LauncherError> {
+    let allowed = url.starts_with("https://www.microsoft.com/link")
+        || url.starts_with("https://microsoft.com/link")
+        || url.starts_with("https://login.microsoftonline.com/")
+        || url.starts_with("https://is7mc.net/")
+        || url.starts_with("https://discord.com/")
+        || url.starts_with("https://aka.ms/mce-reviewappid")
+        || url.starts_with("https://portal.azure.com/");
+    if !allowed {
+        return Err(LauncherError::new(
+            ErrorCode::Unknown,
+            "error.url_not_allowed",
+            true,
+        ));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let core =
@@ -194,6 +247,10 @@ pub fn run() {
             get_server_status,
             recommend_ai_settings,
             get_news_feed,
+            set_ms_client_id,
+            poll_microsoft_login,
+            stop_game,
+            open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running IS7MC Client");

@@ -13,6 +13,7 @@ import type {
   LauncherSettings,
   LauncherSnapshot,
   LaunchScope,
+  MicrosoftPollResult,
   NewsFeed,
   OperationEvent,
   ProfilePatch,
@@ -49,6 +50,14 @@ export const launcherApi = {
     invoke<void>("remove_account", { accountId, confirm }),
   beginMicrosoftLogin: () =>
     invoke<DeviceCodeChallenge>("begin_microsoft_login"),
+  setMsClientId: (clientId: string | null) =>
+    invoke<LauncherSettings>("set_ms_client_id", { clientId }),
+  pollMicrosoftLogin: (operationId: string) =>
+    invoke<MicrosoftPollResult>("poll_microsoft_login", { operationId }),
+  stopGame: (sessionId: string, confirm: boolean) =>
+    invoke<void>("stop_game", { sessionId, confirm }),
+  openExternalUrl: (url: string) =>
+    invoke<void>("open_external_url", { url }),
   beginPlay: (profileId: string, scope: LaunchScope) =>
     invoke<OperationEvent>("begin_play", { profileId, scope }),
   cancelOperation: (operationId: string) =>

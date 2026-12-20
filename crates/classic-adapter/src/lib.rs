@@ -2,6 +2,10 @@
 //! Resolves Mojang version metadata rules, detects installed Java 21 / Java 25 runtimes,
 //! builds safe shell-free argv `LaunchSpec`s, and manages pinned Fabric allowlist profiles.
 
+pub mod installer;
+pub mod java_runtime;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -34,6 +38,8 @@ pub struct MojangArtifact {
 #[derive(Clone, Debug, Deserialize)]
 pub struct MojangDownloads {
     pub artifact: Option<MojangArtifact>,
+    #[serde(default)]
+    pub classifiers: Option<BTreeMap<String, MojangArtifact>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -59,6 +65,13 @@ pub struct MojangAssetIndex {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+pub struct MojangVersionDownloads {
+    pub client: Option<MojangArtifact>,
+    #[serde(default)]
+    pub server: Option<MojangArtifact>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
 pub struct MojangVersionMeta {
     pub id: String,
     #[serde(rename = "mainClass")]
@@ -67,6 +80,8 @@ pub struct MojangVersionMeta {
     pub asset_index: MojangAssetIndex,
     #[serde(rename = "javaVersion")]
     pub java_version: MojangJavaVersion,
+    #[serde(default)]
+    pub downloads: Option<MojangVersionDownloads>,
     pub libraries: Vec<MojangLibrary>,
 }
 
@@ -201,7 +216,7 @@ pub struct DiscoveredJava {
     pub executable: PathBuf,
 }
 
-fn probe_java_executable(exe: &Path, managed: bool) -> Option<DiscoveredJava> {
+pub fn probe_java_executable(exe: &Path, managed: bool) -> Option<DiscoveredJava> {
     if !exe.exists() {
         return None;
     }
@@ -334,6 +349,8 @@ pub fn build_classic_launch_spec(
     meta: &MojangVersionMeta,
     game_dir: PathBuf,
     assets_dir: PathBuf,
+    natives_dir: Option<&Path>,
+    main_class_override: Option<&str>,
     classpath: &str,
     player_name: &str,
     player_uuid: Uuid,
@@ -352,10 +369,19 @@ pub fn build_classic_launch_spec(
         ));
     }
     let mut args = jvm_preset_args(jvm_preset, ram_mib)?;
+    if let Some(nat) = natives_dir {
+        args.push(format!("-Djava.library.path={}", nat.to_string_lossy()));
+    }
+    args.push("-Dminecraft.launcher.brand=IS7MC-Client".into());
+    args.push(format!(
+        "-Dminecraft.launcher.version={}",
+        env!("CARGO_PKG_VERSION")
+    ));
+    let effective_main = main_class_override.unwrap_or(&meta.main_class);
     args.extend([
         "-cp".into(),
         classpath.to_string(),
-        meta.main_class.clone(),
+        effective_main.to_string(),
         "--username".into(),
         player_name.to_string(),
         "--version".into(),
@@ -497,6 +523,8 @@ mod tests {
             &meta,
             PathBuf::from("D:/game"),
             PathBuf::from("D:/assets"),
+            Some(Path::new("D:/natives")),
+            None,
             "a.jar;b.jar",
             "PlayerOne",
             Uuid::new_v4(),

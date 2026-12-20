@@ -525,6 +525,27 @@ pub struct DeviceCodeChallenge {
     pub interval_secs: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MicrosoftPollState {
+    Pending,
+    SlowDown,
+    Complete,
+    Expired,
+    Declined,
+    Error,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MicrosoftPollResult {
+    pub state: MicrosoftPollState,
+    pub phase: String,
+    #[serde(default)]
+    pub account: Option<AccountSummary>,
+    #[serde(default)]
+    pub error: Option<LauncherError>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CachePreview {
     pub preview_id: Uuid,
@@ -591,6 +612,8 @@ pub struct LauncherSettings {
     pub active_profile_id: Uuid,
     pub active_account_id: Option<Uuid>,
     pub update_channel: String,
+    #[serde(default)]
+    pub ms_client_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

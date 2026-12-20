@@ -6,18 +6,20 @@
 
 ## Đã hoàn thành thực tế trên ổ `D:\` (không cài toolchain lên `C:\`)
 1. **Portable WinLibs GCC `16.2.0` (`msvcrt`)** tại `D:\mingw64` + định tuyến toàn bộ cache/store/build sang `D:\LD Client\.build-cache\` và `D:\ldc-target\` (`scripts/env-d-drive.ps1`).
-2. **Rust Workspace (9 crates, 34/34 tests PASS, `fmt=0`, `clippy -D warnings = 0`):**
-   - `launcher-contracts`, `manifest-core`, `account-core`, `content-store`, `classic-adapter`, `native-adapter`, `diagnostics`, `launcher-core` (`hardware_tuner.rs` v2 đọc CPU/GPU/RAM/Hz thật + điểm số + 3 preset + `news_feed.rs` đọc live `https://is7mc.net/api/discord/messages` kèm fallback changelog), `android-jni`.
+2. **Rust Workspace (9 crates, 39/39 tests PASS, `fmt=0`, `clippy -D warnings = 0`):**
+   - `launcher-contracts`, `manifest-core`, `account-core` (Microsoft OAuth 2.0 Device Code → XBL → XSTS → MC `launcher/login`/`login_with_xbox` → Entitlements → Profile → auto-refresh <1h + chunked Windows Credential Manager 2000-byte storage), `content-store`, `classic-adapter` (`java_runtime.rs` + `installer.rs`: Mojang Java 17/21/25, `version_manifest_v2`, libraries, safe native `.dll` extract, assets, Fabric Loader + Maven dedup, default `options.txt`), `native-adapter` (Horizon Launch API `0.1.1`, `horizon-prepare.json`, `--session-stdin`, strip `HORIZON_CONTROL`/`HORIZON_MCP_SOCKET`), `diagnostics`, `launcher-core` (async cancellable launch pipeline + stderr deadlock fix + `hardware_tuner.rs` v2 + `news_feed.rs`), `android-jni`.
 3. **Desktop App Tauri 2 + React 19 + TypeScript strict (`apps/desktop/`):**
-   - Bản **v0.3.1** matte architectural obsidian (loại bỏ hoàn toàn cảm giác nhựa bóng): font **`Be Vietnam Pro` 900** cho `IS7MC CLIENT`, eyebrow **`IS7MC NETWORK // LAUNCHER`**, animation `blur(14px) → 0` đúng chuẩn web cho `NƠI ĐỂ ...`, nút **`CHƠI NGAY`** chữ lớn **`24px / 900`**, bỏ dòng micro-meta và bỏ ô `03 // TRẠNG THÁI` còn thanh 2 cột gọn gàng, thêm nút **`v0.1.0 | TIN TỨC`** mở trang **`TIN TỨC MỚI NHẤT.`** giống hệt Website-IS7MC, **AI Điều chỉnh v2** 3 preset + xem trước thay đổi.
-   - Đã tự chụp & kiểm duyệt cửa sổ thật (`1136×689`, idle WorkingSet **31.3 MiB**) tại [desktop-home-v4-verified.png](runs/m1-20261220/desktop-home-v4-verified.png).
-   - Binary release **`D:\ldc-target\release\ld-client-desktop.exe`** (`30,483,685` bytes, SHA-256 `4DF74D0F6E792F409302F2465DA93E9BAC85992AD5776274EB653BE33DE9C243`).
-4. **Retest `T02` Horizon:**
-   - Binary **`D:\LD Client\.build-cache\horizon-target\fast\horizon-prepare.exe`** (`4,854,807` bytes, SHA-256 `FCEEDD151EAD2E5A1CDC2CE29A2C63A485620E2B072DF4D43E94CA12C57D42A5`) build sạch từ upstream nguyên bản và chạy `--help` thành công.
+   - Bản **v0.4.0** thêm luồng Device Code Microsoft OAuth hoàn chỉnh kèm ô nhập `IS7MC_MS_CLIENT_ID` runtime (chỉ ở tab Microsoft), thanh tiến trình tải/chuẩn bị thời gian thực + nút `Hủy`, chuyển nút `CHƠI NGAY` thành `Dừng` khi game đang chạy.
+   - Đã tự chụp & kiểm duyệt cửa sổ thật (`1136×689`, khởi động `3.0s`, idle WorkingSet **33.9 MiB**) tại [desktop-home-v5-verified.png](runs/m1-20261220/desktop-home-v5-verified.png).
+   - Binary release **`D:\ldc-target\release\ld-client-desktop.exe`** (`31,624,598` bytes, SHA-256 `D7F94BBED301748D258203E29B7F6C6436A86E54F2E3ACCCAC11FFC15F338F13`).
+4. **Retest `T02` Horizon (`engines/horizon` nguyên bản trên Windows GNU):**
+   - **`horizon-client.exe`** (`281,308,621` bytes, SHA-256 `5904862B67ACFAB23BD0AD19B7B99C60DBDF6DEE55D6DC17372F4D0CAFCCE86F`) — `--launch-api` exit `0` (Launch API `0.1.1`, `minecraft: "26.4.1"`).
+   - **`horizon-prepare.exe`** (`4,854,807` bytes, SHA-256 `FCEEDD151EAD2E5A1CDC2CE29A2C63A485620E2B072DF4D43E94CA12C57D42A5`) — `--root "D:\LD Client\engines\horizon" --launch-api` exit `0` (Launch API `0.1.1`, `java_major: 25`, `schema: 7`, `output_version: 5`).
+   - Cả hai đã stage vào `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\` (gitignored).
 5. **Android Shell Scaffold (`apps/android/`):** Kotlin + Jetpack Compose 3 nút + ModalBottomSheet + JNI bridge (`CoreBridge.kt`).
 
 ## Hạng mục còn `BLOCKED` (chưa được phép gắn `Stable`)
-- **Build & chạy `horizon-client.exe` + join staging `1.21.11` (`T02`/`T03`):** cần thêm bộ game Minecraft `26.4.1` hợp pháp và URL staging IS7MC được ủy quyền.
+- **In-game join staging `1.21.11` & prepare tài nguyên `26.4.1` lần đầu (`T03`):** cần URL staging IS7MC được ủy quyền và chạy thật game với tài khoản hợp pháp (code pipeline đã hoàn chỉnh).
 - **Android APK & real device QA (`T04`/`T05`/`T36`/`T40`):** cần Android SDK/NDK (`27.2.12479018` / `29.0.14206865`) và điện thoại ARM64 vật lý.
-- **Microsoft OAuth live (`AUTH-02`):** cần `IS7MC_MS_CLIENT_ID` (Azure Public Client App của chủ dự án).
+- **Microsoft OAuth live (`AUTH-02`):** flow code đã hoàn chỉnh, chỉ chờ `IS7MC_MS_CLIENT_ID` (Azure Public Client App của chủ dự án + duyệt Mojang tại `aka.ms/mce-reviewappid`), có thể nhập trực tiếp trong popup Tài khoản.
 - **Security sign-off `1.21.4` (`SEC-08`) & offline-mode admission (`SEC-09`):** giữ `1.21.4` online = `SECURITY_BLOCKED` cho tới khi kiểm thử trên staging.

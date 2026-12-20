@@ -1,4 +1,5 @@
-//! Typed account model separating Microsoft OAuth (OS secure store) and explicit local Offline profiles.
+//! Typed account model separating Microsoft OAuth (OS secure store with 2000-byte chunking
+//! matching Horizon's Windows Credential Manager limit) and explicit local Offline profiles.
 //! Never persists tokens/secrets in JSON files or exposes them in `AccountSummary`.
 
 use std::collections::HashMap;
@@ -8,11 +9,26 @@ use std::sync::Arc;
 use chrono::{DateTime, Duration, Utc};
 use launcher_contracts::{
     validate_offline_username, AccountKind, AccountState, AccountSummary, DeviceCodeChallenge,
-    ErrorCode, LaunchScope, LauncherError, LauncherResult,
+    ErrorCode, LaunchScope, LauncherError, LauncherResult, MicrosoftPollResult, MicrosoftPollState,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tokio::sync::Mutex;
 use uuid::Uuid;
+
+const MS_TOKEN_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+const MS_DEVICECODE_URL: &str =
+    "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
+const XBL_AUTH_URL: &str = "https://user.auth.xboxlive.com/user/authenticate";
+const XSTS_AUTH_URL: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
+const MC_LAUNCHER_LOGIN_URL: &str = "https://api.minecraftservices.com/launcher/login";
+const MC_XBOX_LOGIN_URL: &str = "https://api.minecraftservices.com/authentication/login_with_xbox";
+const MC_ENTITLEMENTS_URL: &str = "https://api.minecraftservices.com/entitlements/mcstore";
+const MC_PROFILE_URL: &str = "https://api.minecraftservices.com/minecraft/profile";
+const MS_SCOPE: &str = "XboxLive.signin offline_access";
+/// Windows Credential Manager enforces a 2560-byte per-entry ceiling; split at 2000 bytes.
+#[cfg(any(windows, test))]
+const CRED_CHUNK_BYTES: usize = 2000;
 
 /// Opaque session handle kept inside core memory only. NEVER serialized to UI or logs.
 pub struct SessionHandle {
@@ -20,6 +36,7 @@ pub struct SessionHandle {
     pub kind: AccountKind,
     pub player_name: String,
     pub protocol_uuid: Uuid,
+    pub xuid: Option<String>,
     access_token: Option<String>,
     pub expires_at: Option<DateTime<Utc>>,
 }
@@ -32,6 +49,24 @@ impl SessionHandle {
     /// Core-internal only; never expose to UI or logs.
     pub fn access_token_for_game_launch(&self) -> Option<&str> {
         self.access_token.as_deref()
+    }
+
+    /// Builds the exact Launch API 0.1.1 JSON payload piped to `horizon-client --session-stdin`.
+    pub fn to_horizon_session_json(&self) -> Option<String> {
+        if self.kind != AccountKind::Microsoft {
+            return None;
+        }
+        let token = self.access_token.as_deref()?;
+        let mut obj = json!({
+            "name": self.player_name,
+            "uuid": self.protocol_uuid.simple().to_string(),
+            "access_token": token,
+            "user_type": "msa",
+        });
+        if let Some(ref xuid) = self.xuid {
+            obj["xuid"] = json!(xuid);
+        }
+        serde_json::to_string(&obj).ok()
     }
 }
 
@@ -84,6 +119,35 @@ impl SecretStore for InMemorySecretStore {
     }
 }
 
+/// Splits UTF-8 secret payloads safely into <= `max_bytes` byte slices (never mid-char).
+#[cfg(any(windows, test))]
+fn split_secret_chunks(secret: &str, max_bytes: usize) -> Vec<String> {
+    let bytes = secret.as_bytes();
+    if bytes.is_empty() {
+        return vec![String::new()];
+    }
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    while start < bytes.len() {
+        let mut end = (start + max_bytes).min(bytes.len());
+        while end > start && !secret.is_char_boundary(end) {
+            end -= 1;
+        }
+        chunks.push(secret[start..end].to_string());
+        start = end;
+    }
+    chunks
+}
+
+#[cfg(any(windows, test))]
+fn chunk_key(base: &str, idx: usize) -> String {
+    if idx == 0 {
+        base.to_string()
+    } else {
+        format!("{base}.{idx}")
+    }
+}
+
 #[cfg(windows)]
 pub struct WindowsCredentialStore;
 
@@ -93,12 +157,9 @@ impl WindowsCredentialStore {
         let full = format!("IS7MC_Client:{key}");
         full.encode_utf16().chain(std::iter::once(0)).collect()
     }
-}
 
-#[cfg(windows)]
-impl SecretStore for WindowsCredentialStore {
     #[allow(unsafe_code)]
-    fn set(&self, key: &str, secret: &str) -> LauncherResult<()> {
+    fn write_raw(key: &str, secret: &str) -> LauncherResult<()> {
         use windows_sys::Win32::Security::Credentials::{
             CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
         };
@@ -130,7 +191,7 @@ impl SecretStore for WindowsCredentialStore {
     }
 
     #[allow(unsafe_code)]
-    fn get(&self, key: &str) -> LauncherResult<Option<String>> {
+    fn read_raw(key: &str) -> LauncherResult<Option<String>> {
         use windows_sys::Win32::Security::Credentials::{CredFree, CredReadW, CRED_TYPE_GENERIC};
         let target = Self::target_name(key);
         let mut cred_ptr = std::ptr::null_mut();
@@ -151,11 +212,58 @@ impl SecretStore for WindowsCredentialStore {
     }
 
     #[allow(unsafe_code)]
-    fn delete(&self, key: &str) -> LauncherResult<()> {
+    fn delete_raw(key: &str) -> bool {
         use windows_sys::Win32::Security::Credentials::{CredDeleteW, CRED_TYPE_GENERIC};
         let target = Self::target_name(key);
-        // Ignore not-found error on idempotent delete.
-        let _ = unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
+        unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) != 0 }
+    }
+}
+
+#[cfg(windows)]
+impl SecretStore for WindowsCredentialStore {
+    fn set(&self, key: &str, secret: &str) -> LauncherResult<()> {
+        let chunks = split_secret_chunks(secret, CRED_CHUNK_BYTES);
+        for (idx, chunk) in chunks.iter().enumerate() {
+            Self::write_raw(&chunk_key(key, idx), chunk)?;
+        }
+        // Clean up any stale trailing chunks from a previously longer token.
+        let mut extra = chunks.len();
+        while extra < 32 {
+            if !Self::delete_raw(&chunk_key(key, extra)) {
+                break;
+            }
+            extra += 1;
+        }
+        Ok(())
+    }
+
+    fn get(&self, key: &str) -> LauncherResult<Option<String>> {
+        let Some(first) = Self::read_raw(key)? else {
+            return Ok(None);
+        };
+        let mut out = first;
+        let mut idx = 1;
+        while idx < 32 {
+            match Self::read_raw(&chunk_key(key, idx))? {
+                Some(part) => {
+                    out.push_str(&part);
+                    idx += 1;
+                }
+                None => break,
+            }
+        }
+        Ok(Some(out))
+    }
+
+    fn delete(&self, key: &str) -> LauncherResult<()> {
+        let _ = Self::delete_raw(key);
+        let mut idx = 1;
+        while idx < 32 {
+            if !Self::delete_raw(&chunk_key(key, idx)) {
+                break;
+            }
+            idx += 1;
+        }
         Ok(())
     }
 }
@@ -178,10 +286,48 @@ pub fn derive_offline_protocol_uuid(player_name: &str) -> Uuid {
     Uuid::new_v3(&Uuid::NAMESPACE_DNS, input.as_bytes())
 }
 
+fn map_xsts_error(code: u64) -> LauncherError {
+    let key = match code {
+        2148916233 => "error.xsts_no_xbox",
+        2148916235 => "error.xsts_region",
+        2148916236 | 2148916237 => "error.xsts_adult_verify",
+        2148916238 => "error.xsts_child_account",
+        _ => "error.xsts_refused",
+    };
+    LauncherError::new(ErrorCode::AuthDenied, key, true).with_ctx("xerr", code.to_string())
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct StoredAccountsFile {
     schema: u32,
     accounts: Vec<AccountSummary>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct StoredToken {
+    access_token: String,
+    #[serde(default)]
+    refresh_token: Option<String>,
+    expires_at: DateTime<Utc>,
+    mc_uuid: Uuid,
+    #[serde(default)]
+    xuid: Option<String>,
+}
+
+struct PendingDeviceCode {
+    device_code: String,
+    client_id: String,
+    expires_at: DateTime<Utc>,
+    interval_secs: u64,
+}
+
+impl std::fmt::Debug for PendingDeviceCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingDeviceCode")
+            .field("expires_at", &self.expires_at)
+            .field("interval_secs", &self.interval_secs)
+            .finish_non_exhaustive()
+    }
 }
 
 pub struct AccountBroker {
@@ -189,7 +335,8 @@ pub struct AccountBroker {
     secrets: Arc<dyn SecretStore>,
     refresh_lock: Mutex<()>,
     accounts: Mutex<Vec<AccountSummary>>,
-    ms_client_id: Option<String>,
+    ms_client_id: Mutex<Option<String>>,
+    pending_codes: Mutex<HashMap<Uuid, PendingDeviceCode>>,
 }
 
 impl AccountBroker {
@@ -214,13 +361,44 @@ impl AccountBroker {
             vec![]
         };
 
+        let resolved_id = ms_client_id
+            .or_else(|| option_env!("IS7MC_MS_CLIENT_ID").map(str::to_owned))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
         Ok(Self {
             store_path,
             secrets,
             refresh_lock: Mutex::new(()),
             accounts: Mutex::new(loaded),
-            ms_client_id: ms_client_id.filter(|s| !s.trim().is_empty()),
+            ms_client_id: Mutex::new(resolved_id),
+            pending_codes: Mutex::new(HashMap::new()),
         })
+    }
+
+    pub async fn set_ms_client_id(&self, client_id: Option<String>) {
+        let cleaned = client_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        *self.ms_client_id.lock().await = cleaned;
+    }
+
+    pub async fn has_ms_client_id(&self) -> bool {
+        self.ms_client_id.lock().await.is_some()
+    }
+
+    async fn current_client_id(&self) -> Option<String> {
+        self.ms_client_id.lock().await.clone()
+    }
+
+    fn http_client() -> LauncherResult<reqwest::Client> {
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .user_agent(concat!("IS7MC-Client/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|_| {
+                LauncherError::new(ErrorCode::NetworkTimeout, "error.http_client_failed", true)
+            })
     }
 
     async fn persist(&self, accounts: &[AccountSummary]) -> LauncherResult<()> {
@@ -284,7 +462,6 @@ impl AccountBroker {
                 true,
             ));
         }
-        // Wipe any associated secure store credential.
         self.secrets.delete(&format!("account:{account_id}"))?;
         self.persist(&list).await?;
         Ok(())
@@ -296,24 +473,15 @@ impl AccountBroker {
         &self,
         operation_id: Uuid,
     ) -> LauncherResult<DeviceCodeChallenge> {
-        let client_id = self.ms_client_id.as_deref().ok_or_else(|| {
+        let client_id = self.current_client_id().await.ok_or_else(|| {
             LauncherError::new(ErrorCode::AuthRequired, "error.ms_client_id_missing", true)
                 .with_hint("configure_ms_client_id")
         })?;
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|_| {
-                LauncherError::new(ErrorCode::NetworkTimeout, "error.http_client_failed", true)
-            })?;
-
+        let client = Self::http_client()?;
         let resp = client
-            .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode")
-            .form(&[
-                ("client_id", client_id),
-                ("scope", "XboxLive.signin offline_access"),
-            ])
+            .post(MS_DEVICECODE_URL)
+            .form(&[("client_id", client_id.as_str()), ("scope", MS_SCOPE)])
             .send()
             .await
             .map_err(|_| {
@@ -334,6 +502,7 @@ impl AccountBroker {
 
         #[derive(Deserialize)]
         struct DeviceCodeResp {
+            device_code: String,
             verification_uri: String,
             user_code: String,
             expires_in: u64,
@@ -344,13 +513,525 @@ impl AccountBroker {
             LauncherError::new(ErrorCode::AuthDenied, "error.ms_oauth_bad_response", true)
         })?;
 
+        let interval = body.interval.clamp(2, 60);
+        let expires_in = body.expires_in.min(1800);
+
+        self.pending_codes.lock().await.insert(
+            operation_id,
+            PendingDeviceCode {
+                device_code: body.device_code,
+                client_id,
+                expires_at: Utc::now() + Duration::seconds(expires_in as i64),
+                interval_secs: interval,
+            },
+        );
+
         Ok(DeviceCodeChallenge {
             operation_id,
             verification_uri: body.verification_uri,
             user_code: body.user_code,
-            expires_in_secs: body.expires_in,
-            interval_secs: body.interval,
+            expires_in_secs: expires_in,
+            interval_secs: interval,
         })
+    }
+
+    async fn exchange_xbox_and_minecraft(
+        client: &reqwest::Client,
+        ms_access: &str,
+    ) -> LauncherResult<(String, DateTime<Utc>, Option<String>)> {
+        // 1. Xbox Live Authenticate
+        let xbl_resp = client
+            .post(XBL_AUTH_URL)
+            .json(&json!({
+                "Properties": {
+                    "AuthMethod": "RPS",
+                    "SiteName": "user.auth.xboxlive.com",
+                    "RpsTicket": format!("d={ms_access}"),
+                },
+                "RelyingParty": "http://auth.xboxlive.com",
+                "TokenType": "JWT",
+            }))
+            .send()
+            .await
+            .map_err(|_| {
+                LauncherError::new(ErrorCode::ServerUnreachable, "error.xbl_unreachable", true)
+            })?;
+        let xbl_status = xbl_resp.status();
+        let xbl_json: Value = xbl_resp.json().await.unwrap_or(Value::Null);
+        let xbl_token = xbl_json
+            .get("Token")
+            .and_then(Value::as_str)
+            .filter(|_| xbl_status.is_success())
+            .ok_or_else(|| LauncherError::new(ErrorCode::AuthDenied, "error.xbl_refused", true))?;
+
+        // 2. XSTS Authorize
+        let xsts_resp = client
+            .post(XSTS_AUTH_URL)
+            .json(&json!({
+                "Properties": {
+                    "SandboxId": "RETAIL",
+                    "UserTokens": [xbl_token],
+                },
+                "RelyingParty": "rp://api.minecraftservices.com/",
+                "TokenType": "JWT",
+            }))
+            .send()
+            .await
+            .map_err(|_| {
+                LauncherError::new(ErrorCode::ServerUnreachable, "error.xsts_unreachable", true)
+            })?;
+        let xsts_status = xsts_resp.status();
+        let xsts_json: Value = xsts_resp.json().await.unwrap_or(Value::Null);
+        if let Some(code) = xsts_json.get("XErr").and_then(Value::as_u64) {
+            return Err(map_xsts_error(code));
+        }
+        let xsts_token = xsts_json
+            .get("Token")
+            .and_then(Value::as_str)
+            .filter(|_| xsts_status.is_success())
+            .ok_or_else(|| LauncherError::new(ErrorCode::AuthDenied, "error.xsts_refused", true))?;
+        let claims = xsts_json.pointer("/DisplayClaims/xui/0");
+        let uhs = claims
+            .and_then(|c| c.get("uhs"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| LauncherError::new(ErrorCode::AuthDenied, "error.xsts_refused", true))?;
+        let xuid = claims
+            .and_then(|c| c.get("xid"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+
+        let xtoken = format!("XBL3.0 x={uhs};{xsts_token}");
+
+        // 3. Minecraft Services Token (`launcher/login` first per Horizon upstream, fallback to `login_with_xbox`).
+        if let Ok(resp) = client
+            .post(MC_LAUNCHER_LOGIN_URL)
+            .json(&json!({ "xtoken": xtoken, "platform": "PC_LAUNCHER" }))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(v) = resp.json::<Value>().await {
+                    if let Some(tok) = v.get("access_token").and_then(Value::as_str) {
+                        let exp_secs = v.get("expires_in").and_then(Value::as_u64).unwrap_or(86400);
+                        let expires_at =
+                            Utc::now() + Duration::seconds(exp_secs.min(604_800) as i64);
+                        return Ok((tok.to_string(), expires_at, xuid));
+                    }
+                }
+            }
+        }
+
+        let mc_resp = client
+            .post(MC_XBOX_LOGIN_URL)
+            .json(&json!({ "identityToken": xtoken }))
+            .send()
+            .await
+            .map_err(|_| {
+                LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.mc_auth_unreachable",
+                    true,
+                )
+            })?;
+        let mc_status = mc_resp.status();
+        if mc_status.as_u16() == 403 {
+            return Err(LauncherError::new(
+                ErrorCode::AuthDenied,
+                "error.ms_app_not_approved",
+                true,
+            ));
+        }
+        let mc_json: Value = mc_resp.json().await.unwrap_or(Value::Null);
+        let mc_token = mc_json
+            .get("access_token")
+            .and_then(Value::as_str)
+            .filter(|_| mc_status.is_success())
+            .ok_or_else(|| {
+                LauncherError::new(ErrorCode::AuthDenied, "error.mc_auth_refused", true)
+            })?;
+        let exp_secs = mc_json
+            .get("expires_in")
+            .and_then(Value::as_u64)
+            .unwrap_or(86400);
+        let expires_at = Utc::now() + Duration::seconds(exp_secs.min(604_800) as i64);
+        Ok((mc_token.to_string(), expires_at, xuid))
+    }
+
+    async fn check_entitlements_and_profile(
+        client: &reqwest::Client,
+        mc_token: &str,
+    ) -> LauncherResult<(Uuid, String)> {
+        let ent_resp = client
+            .get(MC_ENTITLEMENTS_URL)
+            .bearer_auth(mc_token)
+            .send()
+            .await
+            .map_err(|_| {
+                LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.mc_auth_unreachable",
+                    true,
+                )
+            })?;
+        if !ent_resp.status().is_success() {
+            return Err(LauncherError::new(
+                ErrorCode::EntitlementRequired,
+                "error.mc_entitlement_check_failed",
+                true,
+            ));
+        }
+        let ent_json: Value = ent_resp.json().await.unwrap_or(Value::Null);
+        let owns = ent_json
+            .get("items")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                items.iter().any(|item| {
+                    matches!(
+                        item.get("name").and_then(Value::as_str),
+                        Some("game_minecraft" | "product_minecraft")
+                    )
+                })
+            });
+        if !owns {
+            return Err(LauncherError::new(
+                ErrorCode::EntitlementRequired,
+                "error.mc_not_owned",
+                false,
+            ));
+        }
+
+        let prof_resp = client
+            .get(MC_PROFILE_URL)
+            .bearer_auth(mc_token)
+            .send()
+            .await
+            .map_err(|_| {
+                LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.mc_auth_unreachable",
+                    true,
+                )
+            })?;
+        if prof_resp.status().as_u16() == 404 {
+            return Err(LauncherError::new(
+                ErrorCode::EntitlementRequired,
+                "error.mc_no_profile",
+                true,
+            ));
+        }
+        if !prof_resp.status().is_success() {
+            return Err(LauncherError::new(
+                ErrorCode::AuthDenied,
+                "error.mc_profile_failed",
+                true,
+            ));
+        }
+        let prof_json: Value = prof_resp.json().await.unwrap_or(Value::Null);
+        let raw_id = prof_json.get("id").and_then(Value::as_str).ok_or_else(|| {
+            LauncherError::new(ErrorCode::AuthDenied, "error.mc_profile_failed", true)
+        })?;
+        let name = prof_json
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                LauncherError::new(ErrorCode::AuthDenied, "error.mc_profile_failed", true)
+            })?;
+        let mc_uuid = Uuid::parse_str(raw_id).map_err(|_| {
+            LauncherError::new(ErrorCode::AuthDenied, "error.mc_profile_failed", true)
+        })?;
+        Ok((mc_uuid, name.to_string()))
+    }
+
+    /// Polls a previously started Microsoft Device Code challenge and completes the full
+    /// Xbox Live -> XSTS -> Minecraft -> Entitlements -> Profile exchange.
+    pub async fn poll_microsoft_device_code(
+        &self,
+        operation_id: Uuid,
+    ) -> LauncherResult<MicrosoftPollResult> {
+        let (device_code, client_id, expires_at) = {
+            let guard = self.pending_codes.lock().await;
+            let Some(pending) = guard.get(&operation_id) else {
+                return Ok(MicrosoftPollResult {
+                    state: MicrosoftPollState::Expired,
+                    phase: "expired".to_string(),
+                    account: None,
+                    error: Some(LauncherError::new(
+                        ErrorCode::AuthExpired,
+                        "error.ms_code_expired",
+                        true,
+                    )),
+                });
+            };
+            (
+                pending.device_code.clone(),
+                pending.client_id.clone(),
+                pending.expires_at,
+            )
+        };
+
+        if Utc::now() >= expires_at {
+            self.pending_codes.lock().await.remove(&operation_id);
+            return Ok(MicrosoftPollResult {
+                state: MicrosoftPollState::Expired,
+                phase: "expired".to_string(),
+                account: None,
+                error: Some(LauncherError::new(
+                    ErrorCode::AuthExpired,
+                    "error.ms_code_expired",
+                    true,
+                )),
+            });
+        }
+
+        let client = Self::http_client()?;
+        let resp = match client
+            .post(MS_TOKEN_URL)
+            .form(&[
+                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+                ("client_id", client_id.as_str()),
+                ("device_code", device_code.as_str()),
+            ])
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(_) => {
+                return Ok(MicrosoftPollResult {
+                    state: MicrosoftPollState::Pending,
+                    phase: "waiting_network".to_string(),
+                    account: None,
+                    error: None,
+                });
+            }
+        };
+
+        let status = resp.status().as_u16();
+        let body: Value = resp.json().await.unwrap_or(Value::Null);
+
+        if let Some(err_code) = body.get("error").and_then(Value::as_str) {
+            return match err_code {
+                "authorization_pending" => Ok(MicrosoftPollResult {
+                    state: MicrosoftPollState::Pending,
+                    phase: "waiting_browser".to_string(),
+                    account: None,
+                    error: None,
+                }),
+                "slow_down" => Ok(MicrosoftPollResult {
+                    state: MicrosoftPollState::SlowDown,
+                    phase: "waiting_browser".to_string(),
+                    account: None,
+                    error: None,
+                }),
+                "authorization_declined" => {
+                    self.pending_codes.lock().await.remove(&operation_id);
+                    Ok(MicrosoftPollResult {
+                        state: MicrosoftPollState::Declined,
+                        phase: "declined".to_string(),
+                        account: None,
+                        error: Some(LauncherError::new(
+                            ErrorCode::AuthDenied,
+                            "error.ms_declined",
+                            true,
+                        )),
+                    })
+                }
+                "expired_token" => {
+                    self.pending_codes.lock().await.remove(&operation_id);
+                    Ok(MicrosoftPollResult {
+                        state: MicrosoftPollState::Expired,
+                        phase: "expired".to_string(),
+                        account: None,
+                        error: Some(LauncherError::new(
+                            ErrorCode::AuthExpired,
+                            "error.ms_code_expired",
+                            true,
+                        )),
+                    })
+                }
+                _ if status == 429 || status >= 500 => Ok(MicrosoftPollResult {
+                    state: MicrosoftPollState::SlowDown,
+                    phase: "waiting_browser".to_string(),
+                    account: None,
+                    error: None,
+                }),
+                _ => {
+                    self.pending_codes.lock().await.remove(&operation_id);
+                    Ok(MicrosoftPollResult {
+                        state: MicrosoftPollState::Error,
+                        phase: "oauth".to_string(),
+                        account: None,
+                        error: Some(LauncherError::new(
+                            ErrorCode::AuthDenied,
+                            "error.ms_oauth_bad_response",
+                            true,
+                        )),
+                    })
+                }
+            };
+        }
+
+        let (Some(ms_access), ms_refresh) = (
+            body.get("access_token").and_then(Value::as_str),
+            body.get("refresh_token")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        ) else {
+            if status == 429 || status >= 500 {
+                return Ok(MicrosoftPollResult {
+                    state: MicrosoftPollState::SlowDown,
+                    phase: "waiting_browser".to_string(),
+                    account: None,
+                    error: None,
+                });
+            }
+            return Ok(MicrosoftPollResult {
+                state: MicrosoftPollState::Error,
+                phase: "oauth".to_string(),
+                account: None,
+                error: Some(LauncherError::new(
+                    ErrorCode::AuthDenied,
+                    "error.ms_oauth_bad_response",
+                    true,
+                )),
+            });
+        };
+
+        // Remove pending code now that MS issued tokens.
+        self.pending_codes.lock().await.remove(&operation_id);
+
+        let (mc_token, expires_at, xuid) =
+            match Self::exchange_xbox_and_minecraft(&client, ms_access).await {
+                Ok(res) => res,
+                Err(e) => {
+                    return Ok(MicrosoftPollResult {
+                        state: MicrosoftPollState::Error,
+                        phase: "xbox_minecraft".to_string(),
+                        account: None,
+                        error: Some(e),
+                    });
+                }
+            };
+
+        let (mc_uuid, player_name) =
+            match Self::check_entitlements_and_profile(&client, &mc_token).await {
+                Ok(res) => res,
+                Err(e) => {
+                    return Ok(MicrosoftPollResult {
+                        state: MicrosoftPollState::Error,
+                        phase: "entitlements".to_string(),
+                        account: None,
+                        error: Some(e),
+                    });
+                }
+            };
+
+        // Upsert account summary (stable account_id per Microsoft UUID).
+        let account_id = mc_uuid;
+        let secret_payload = serde_json::to_string(&StoredToken {
+            access_token: mc_token,
+            refresh_token: ms_refresh,
+            expires_at,
+            mc_uuid,
+            xuid,
+        })
+        .map_err(|_| {
+            LauncherError::new(ErrorCode::Unknown, "error.token_serialize_failed", false)
+        })?;
+
+        self.secrets
+            .set(&format!("account:{account_id}"), &secret_payload)?;
+
+        let summary = AccountSummary {
+            account_id,
+            kind: AccountKind::Microsoft,
+            display_name: player_name,
+            state: AccountState::Ready,
+            permitted_scopes: vec![
+                LaunchScope::Local,
+                LaunchScope::OnlineIS7MC,
+                LaunchScope::OnlineOther,
+            ],
+            duplicate_name_warning: false,
+            avatar_ref: None,
+        };
+
+        let mut list = self.accounts.lock().await;
+        if let Some(existing) = list.iter_mut().find(|a| a.account_id == account_id) {
+            *existing = summary.clone();
+        } else {
+            list.push(summary.clone());
+        }
+        self.persist(&list).await?;
+
+        Ok(MicrosoftPollResult {
+            state: MicrosoftPollState::Complete,
+            phase: "complete".to_string(),
+            account: Some(summary),
+            error: None,
+        })
+    }
+
+    async fn try_refresh_stored_token(
+        &self,
+        account_id: Uuid,
+        old: &StoredToken,
+    ) -> LauncherResult<StoredToken> {
+        let refresh = old.refresh_token.as_deref().ok_or_else(|| {
+            LauncherError::new(ErrorCode::AuthExpired, "error.ms_token_expired", true)
+                .with_hint("sign_in_microsoft")
+        })?;
+        let client_id = self.current_client_id().await.ok_or_else(|| {
+            LauncherError::new(ErrorCode::AuthRequired, "error.ms_client_id_missing", true)
+        })?;
+        let client = Self::http_client()?;
+        let resp = client
+            .post(MS_TOKEN_URL)
+            .form(&[
+                ("grant_type", "refresh_token"),
+                ("client_id", client_id.as_str()),
+                ("refresh_token", refresh),
+                ("scope", MS_SCOPE),
+            ])
+            .send()
+            .await
+            .map_err(|_| {
+                LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.ms_oauth_unreachable",
+                    true,
+                )
+            })?;
+        let status = resp.status();
+        let body: Value = resp.json().await.unwrap_or(Value::Null);
+        let ms_access = body
+            .get("access_token")
+            .and_then(Value::as_str)
+            .filter(|_| status.is_success())
+            .ok_or_else(|| {
+                LauncherError::new(ErrorCode::AuthExpired, "error.ms_token_expired", true)
+                    .with_hint("sign_in_microsoft")
+            })?;
+        let new_refresh = body
+            .get("refresh_token")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| old.refresh_token.clone());
+
+        let (mc_token, expires_at, xuid) =
+            Self::exchange_xbox_and_minecraft(&client, ms_access).await?;
+        let updated = StoredToken {
+            access_token: mc_token,
+            refresh_token: new_refresh,
+            expires_at,
+            mc_uuid: old.mc_uuid,
+            xuid,
+        };
+        let encoded = serde_json::to_string(&updated).map_err(|_| {
+            LauncherError::new(ErrorCode::Unknown, "error.token_serialize_failed", false)
+        })?;
+        self.secrets
+            .set(&format!("account:{account_id}"), &encoded)?;
+        Ok(updated)
     }
 
     /// Resolves an opaque session handle for launch, serializing refreshes across concurrent callers.
@@ -386,12 +1067,12 @@ impl AccountBroker {
                 kind: AccountKind::Offline,
                 player_name: summary.display_name.clone(),
                 protocol_uuid: derive_offline_protocol_uuid(&summary.display_name),
+                xuid: None,
                 access_token: None,
                 expires_at: None,
             });
         }
 
-        // Microsoft account requires valid stored token; never silently downgrade to offline.
         let secret = self
             .secrets
             .get(&format!("account:{account_id}"))?
@@ -400,21 +1081,22 @@ impl AccountBroker {
                     .with_hint("sign_in_microsoft")
             })?;
 
-        #[derive(Deserialize)]
-        struct StoredToken {
-            access_token: String,
-            expires_at: DateTime<Utc>,
-            mc_uuid: Uuid,
-        }
-
-        let parsed: StoredToken = serde_json::from_str(&secret).map_err(|_| {
+        let mut parsed: StoredToken = serde_json::from_str(&secret).map_err(|_| {
             LauncherError::new(ErrorCode::AuthExpired, "error.ms_token_corrupt", true)
         })?;
-        if parsed.expires_at <= Utc::now() + Duration::seconds(30) {
-            return Err(
-                LauncherError::new(ErrorCode::AuthExpired, "error.ms_token_expired", true)
-                    .with_hint("sign_in_microsoft"),
-            );
+
+        // Renew automatically when less than 1 hour remains (per Horizon `RENEW_BEFORE`).
+        if parsed.expires_at <= Utc::now() + Duration::hours(1) {
+            if let Ok(renewed) = self.try_refresh_stored_token(account_id, &parsed).await {
+                parsed = renewed;
+            } else if parsed.expires_at <= Utc::now() + Duration::seconds(30) {
+                return Err(LauncherError::new(
+                    ErrorCode::AuthExpired,
+                    "error.ms_token_expired",
+                    true,
+                )
+                .with_hint("sign_in_microsoft"));
+            }
         }
 
         Ok(SessionHandle {
@@ -422,6 +1104,7 @@ impl AccountBroker {
             kind: AccountKind::Microsoft,
             player_name: summary.display_name,
             protocol_uuid: parsed.mc_uuid,
+            xuid: parsed.xuid,
             access_token: Some(parsed.access_token),
             expires_at: Some(parsed.expires_at),
         })
@@ -439,7 +1122,6 @@ mod tests {
         let secrets = Arc::new(InMemorySecretStore::default());
         let broker = AccountBroker::new(Some(path.clone()), secrets, None).unwrap();
 
-        // Invalid names rejected
         assert!(broker.create_offline_profile("a").await.is_err());
         assert!(broker.create_offline_profile("bad name!").await.is_err());
 
@@ -451,26 +1133,23 @@ mod tests {
         assert!(p2.duplicate_name_warning);
         assert_ne!(p1.account_id, p2.account_id);
 
-        // Local scope allowed
         let sess = broker
             .session_for(p1.account_id, LaunchScope::Local)
             .await
             .unwrap();
         assert!(!sess.has_online_token());
+        assert!(sess.to_horizon_session_json().is_none());
 
-        // Online IS7MC denied by default for offline identity
         let err = broker
             .session_for(p1.account_id, LaunchScope::OnlineIS7MC)
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::OfflineScopeDenied);
 
-        // File must never contain tokens
         let raw = std::fs::read_to_string(&path).unwrap();
         assert!(!raw.contains("access_token"));
         assert!(!raw.contains("refresh_token"));
 
-        // Removal wipes only the selected entry
         broker.remove_account(p1.account_id).await.unwrap();
         let remaining = broker.list_profiles().await;
         assert_eq!(remaining.len(), 1);
@@ -478,13 +1157,52 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn microsoft_without_client_id_fails_closed() {
+    async fn microsoft_without_client_id_fails_closed_and_supports_runtime_config() {
         let secrets = Arc::new(InMemorySecretStore::default());
         let broker = AccountBroker::new(None, secrets, None).unwrap();
+        assert!(!broker.has_ms_client_id().await);
         let err = broker
             .begin_microsoft_device_code(Uuid::new_v4())
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::AuthRequired);
+
+        broker
+            .set_ms_client_id(Some("00000000-0000-0000-0000-000000000001".to_string()))
+            .await;
+        assert!(broker.has_ms_client_id().await);
+    }
+
+    #[test]
+    fn secret_chunking_round_trips_large_tokens_and_handles_utf8() {
+        let long = "tok_".to_string() + &"a1b2c3d4é".repeat(400);
+        let chunks = split_secret_chunks(&long, CRED_CHUNK_BYTES);
+        assert!(chunks.len() >= 2);
+        assert!(chunks.iter().all(|c| c.len() <= CRED_CHUNK_BYTES));
+        assert_eq!(chunks.concat(), long);
+        assert_eq!(chunk_key("acct", 0), "acct");
+        assert_eq!(chunk_key("acct", 2), "acct.2");
+    }
+
+    #[test]
+    fn xsts_errors_and_pending_debug_redaction() {
+        assert_eq!(map_xsts_error(2148916233).message_key, "error.xsts_no_xbox");
+        assert_eq!(map_xsts_error(2148916235).message_key, "error.xsts_region");
+        assert_eq!(
+            map_xsts_error(2148916236).message_key,
+            "error.xsts_adult_verify"
+        );
+        assert_eq!(
+            map_xsts_error(2148916238).message_key,
+            "error.xsts_child_account"
+        );
+        let pending = PendingDeviceCode {
+            device_code: "SECRET_DEVICE_CODE".to_string(),
+            client_id: "cid".to_string(),
+            expires_at: Utc::now(),
+            interval_secs: 5,
+        };
+        let dbg = format!("{pending:?}");
+        assert!(!dbg.contains("SECRET_DEVICE_CODE"));
     }
 }

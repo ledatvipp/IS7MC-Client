@@ -12,8 +12,9 @@ use account_core::{default_secret_store, AccountBroker, SecretStore};
 use chrono::Utc;
 use classic_adapter::{
     build_classic_launch_spec, discover_java_runtimes, discover_official_minecraft_dir,
-    list_official_installed_versions, resolve_libraries, select_java_runtime, DiscoveredJava,
-    MojangVersionMeta,
+    installer::{ensure_default_options_txt, install_mojang_version},
+    java_runtime::ensure_java_runtime,
+    list_official_installed_versions, select_java_runtime, DiscoveredJava,
 };
 use content_store::{
     preview_cache_gc, read_and_check_schema, recover_incomplete_transactions, run_cache_gc,
@@ -25,11 +26,14 @@ use launcher_contracts::{
     CachePreview, CatalogEntry, ClassicFlavor, DeviceCodeChallenge, DiagnosticsExportResult,
     Engine, EngineCapability, ErrorCode, EventKind, HardwareProfile, Language, LaunchScope,
     LauncherError, LauncherProfile, LauncherResult, LauncherSettings, LauncherSnapshot,
-    ManifestPayload, NewsFeed, OperationEvent, OperationState, PlatformInfo, PlayPlan,
-    ProfilePatch, SaveProfileResult, ServerOnlineState, ServerStatusSnapshot, SupportStatus,
-    UpdateOffer, CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
+    ManifestPayload, MicrosoftPollResult, MicrosoftPollState, NewsFeed, OperationEvent,
+    OperationState, PlatformInfo, PlayPlan, ProfilePatch, SaveProfileResult, ServerOnlineState,
+    ServerStatusSnapshot, SupportStatus, UpdateOffer, CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST,
+    DEFAULT_SERVER_PORT,
 };
-use manifest_core::{bundled_fallback_manifest, is_artifact_revoked, resolve_catalog_entry};
+use manifest_core::{
+    bundled_fallback_manifest, is_artifact_revoked, resolve_catalog_entry, HORIZON_RESOURCE_BUILD,
+};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, Mutex};
 use tokio_util::sync::CancellationToken;
@@ -111,6 +115,7 @@ impl LauncherOrchestrator {
                 active_profile_id: default_profile.profile_id,
                 active_account_id: None,
                 update_channel: "internal".to_string(),
+                ms_client_id: None,
             };
             let p = PersistedState {
                 schema: CONTRACT_SCHEMA_VERSION,
@@ -121,10 +126,11 @@ impl LauncherOrchestrator {
             (default_settings, vec![default_profile])
         };
 
+        let effective_ms_id = ms_client_id.or_else(|| settings.ms_client_id.clone());
         let accounts = AccountBroker::new(
             Some(layout.root.join("accounts.json")),
             secrets,
-            ms_client_id,
+            effective_ms_id,
         )?;
 
         let runtimes = discover_java_runtimes(Some(&layout.runtimes_dir()));
@@ -336,6 +342,40 @@ impl LauncherOrchestrator {
         self.accounts.begin_microsoft_device_code(op_id).await
     }
 
+    pub async fn set_ms_client_id(
+        &self,
+        client_id: Option<String>,
+    ) -> LauncherResult<LauncherSettings> {
+        let cleaned = client_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        self.accounts.set_ms_client_id(cleaned.clone()).await;
+        let mut st = self.state.lock().await;
+        st.settings.ms_client_id = cleaned;
+        st.generation += 1;
+        self.persist_state(&st)?;
+        Ok(st.settings.clone())
+    }
+
+    pub async fn poll_microsoft_login(
+        &self,
+        operation_id: Uuid,
+    ) -> LauncherResult<MicrosoftPollResult> {
+        let res = self
+            .accounts
+            .poll_microsoft_device_code(operation_id)
+            .await?;
+        if res.state == MicrosoftPollState::Complete {
+            if let Some(ref acc) = res.account {
+                let mut st = self.state.lock().await;
+                st.settings.active_account_id = Some(acc.account_id);
+                st.generation += 1;
+                self.persist_state(&st)?;
+            }
+        }
+        Ok(res)
+    }
+
     pub async fn plan_play(
         &self,
         profile_id: Uuid,
@@ -442,212 +482,340 @@ impl LauncherOrchestrator {
         })
     }
 
-    /// Starts a play attempt with strict prerequisite checks — NEVER fakes launching or in-game success.
+    /// Starts a real asynchronous prepare/download/launch pipeline with strict prerequisite checks.
+    /// Never fakes launching or in-game success.
     pub async fn begin_play(
-        &self,
+        self: &Arc<Self>,
         profile_id: Uuid,
         scope: LaunchScope,
     ) -> LauncherResult<OperationEvent> {
         let plan = self.plan_play(profile_id, scope).await?;
 
-        let mut st = self.state.lock().await;
-        if st.running_session_id.is_some()
-            || st.active_op.as_ref().is_some_and(|o| !o.event.terminal)
-        {
-            return Err(LauncherError::new(
-                ErrorCode::InstallConflict,
-                "error.operation_in_progress",
-                true,
-            ));
-        }
-
-        let op_id = Uuid::new_v4();
-        let gen = st.generation;
-
-        if let Some(reason) = plan.blocked_reason {
-            let err = LauncherError::new(reason, format!("error.{reason:?}").to_lowercase(), true)
-                .with_hint(if reason == ErrorCode::OfflineScopeDenied {
-                    "sign_in_microsoft"
-                } else {
-                    "change_version"
-                });
-            let ev = OperationEvent {
-                schema: CONTRACT_SCHEMA_VERSION,
-                operation_id: op_id,
-                generation: gen,
-                sequence: 1,
-                kind: EventKind::Terminal,
-                state: OperationState::Failed,
-                phase: "resolve".to_string(),
-                bytes_received: 0,
-                bytes_verified: 0,
-                bytes_total: 0,
-                message_key: err.message_key.clone(),
-                terminal: true,
-                error: Some(err.clone()),
-            };
-            let _ = self.events_tx.send(ev);
-            return Err(err);
-        }
-
-        if plan.needs_account {
-            let err = LauncherError::new(ErrorCode::AuthRequired, "error.account_required", true)
-                .with_hint("open_account");
-            let ev = OperationEvent {
-                schema: CONTRACT_SCHEMA_VERSION,
-                operation_id: op_id,
-                generation: gen,
-                sequence: 1,
-                kind: EventKind::Terminal,
-                state: OperationState::NeedsAccount,
-                phase: "account".to_string(),
-                bytes_received: 0,
-                bytes_verified: 0,
-                bytes_total: 0,
-                message_key: err.message_key.clone(),
-                terminal: true,
-                error: Some(err.clone()),
-            };
-            let _ = self.events_tx.send(ev);
-            return Err(err);
-        }
-
-        if plan.needs_resources {
-            let hint = if plan.engine == Engine::Native {
-                "switch_classic"
-            } else {
-                "prepare_resources"
-            };
-            let err = LauncherError::new(
-                ErrorCode::RuntimeUnsupported,
-                "error.resources_not_ready",
-                true,
-            )
-            .with_hint(hint)
-            .with_ctx("prerequisites", plan.prerequisites.join(","));
-            let ev = OperationEvent {
-                schema: CONTRACT_SCHEMA_VERSION,
-                operation_id: op_id,
-                generation: gen,
-                sequence: 1,
-                kind: EventKind::Terminal,
-                state: OperationState::NeedsResources,
-                phase: "prepare".to_string(),
-                bytes_received: 0,
-                bytes_verified: 0,
-                bytes_total: 0,
-                message_key: err.message_key.clone(),
-                terminal: true,
-                error: Some(err.clone()),
-            };
-            let _ = self.events_tx.send(ev);
-            return Err(err);
-        }
-
-        // Real process spawn when engine binary / official game files & runtime are verified present.
-        let profile = st
-            .profiles
-            .iter()
-            .find(|p| p.profile_id == profile_id)
-            .cloned()
-            .ok_or_else(|| {
-                LauncherError::new(ErrorCode::Unknown, "error.profile_not_found", false)
-            })?;
-        let active_account = st.settings.active_account_id.ok_or_else(|| {
-            LauncherError::new(ErrorCode::AuthRequired, "error.account_required", true)
-        })?;
-        let session = self.accounts.session_for(active_account, scope).await?;
-        let game_dir = self.layout.ensure_instance_dirs(profile.game_dir_id)?;
-
-        let mut cmd = match profile.engine {
-            Engine::Native => {
-                let server_host = if scope == LaunchScope::OnlineIS7MC {
-                    Some(DEFAULT_SERVER_HOST)
-                } else {
-                    None
-                };
-                let spec = native_adapter::build_native_launch_spec(
-                    &self.layout.engines_dir(),
-                    &self.layout.root.join("horizon-resources"),
-                    game_dir,
-                    &profile.target_version,
-                    server_host,
-                    server_host.map(|_| DEFAULT_SERVER_PORT),
-                )?;
-                let mut c = tokio::process::Command::new(&spec.program);
-                c.args(&spec.args).current_dir(&spec.working_dir);
-                for (k, v) in &spec.env_set {
-                    c.env(k, v);
-                }
-                for k in &spec.env_remove {
-                    c.env_remove(k);
-                }
-                c
+        let (op_id, gen, profile, active_account_id, existing_runtimes, cancel) = {
+            let mut st = self.state.lock().await;
+            if st.running_session_id.is_some()
+                || st.active_op.as_ref().is_some_and(|o| !o.event.terminal)
+            {
+                return Err(LauncherError::new(
+                    ErrorCode::InstallConflict,
+                    "error.operation_in_progress",
+                    true,
+                ));
             }
-            Engine::Classic => {
-                let mc_dir = st.official_mc_dir.clone().ok_or_else(|| {
-                    LauncherError::new(
-                        ErrorCode::RuntimeUnsupported,
-                        "error.resources_not_ready",
-                        true,
-                    )
-                })?;
-                let ver_dir = mc_dir.join("versions").join(&profile.target_version);
-                let meta_raw = std::fs::read_to_string(
-                    ver_dir.join(format!("{}.json", profile.target_version)),
-                )
-                .map_err(|_| {
-                    LauncherError::new(
-                        ErrorCode::RuntimeUnsupported,
-                        "error.resources_not_ready",
-                        true,
-                    )
-                })?;
-                let meta: MojangVersionMeta = serde_json::from_str(&meta_raw).map_err(|_| {
-                    LauncherError::new(
-                        ErrorCode::VersionUnsupported,
-                        "error.version_meta_bad",
-                        false,
-                    )
-                })?;
-                let java = select_java_runtime(&st.runtimes, meta.java_version.major_version)
-                    .ok_or_else(|| {
-                        LauncherError::new(
-                            ErrorCode::RuntimeUnsupported,
-                            "error.java_runtime_missing",
-                            true,
-                        )
-                    })?;
-                let mut cp_items = Vec::new();
-                let libs_dir = mc_dir.join("libraries");
-                let os_name = if cfg!(windows) {
-                    "windows"
-                } else if cfg!(target_os = "macos") {
-                    "osx"
-                } else {
-                    "linux"
+
+            let op_id = Uuid::new_v4();
+            let gen = st.generation;
+
+            if let Some(reason) = plan.blocked_reason {
+                let err =
+                    LauncherError::new(reason, format!("error.{reason:?}").to_lowercase(), true)
+                        .with_hint(if reason == ErrorCode::OfflineScopeDenied {
+                            "sign_in_microsoft"
+                        } else {
+                            "change_version"
+                        });
+                let ev = OperationEvent {
+                    schema: CONTRACT_SCHEMA_VERSION,
+                    operation_id: op_id,
+                    generation: gen,
+                    sequence: 1,
+                    kind: EventKind::Terminal,
+                    state: OperationState::Failed,
+                    phase: "resolve".to_string(),
+                    bytes_received: 0,
+                    bytes_verified: 0,
+                    bytes_total: 0,
+                    message_key: err.message_key.clone(),
+                    terminal: true,
+                    error: Some(err.clone()),
                 };
-                for lib in resolve_libraries(&meta, os_name, std::env::consts::ARCH) {
-                    if let Some(ref rel) = lib
-                        .downloads
-                        .as_ref()
-                        .and_then(|d| d.artifact.as_ref())
-                        .and_then(|a| a.path.as_ref())
-                    {
-                        let p = libs_dir.join(rel);
-                        if p.exists() {
-                            cp_items.push(p.to_string_lossy().to_string());
-                        }
+                let _ = self.events_tx.send(ev);
+                return Err(err);
+            }
+
+            if plan.needs_account {
+                let err =
+                    LauncherError::new(ErrorCode::AuthRequired, "error.account_required", true)
+                        .with_hint("open_account");
+                let ev = OperationEvent {
+                    schema: CONTRACT_SCHEMA_VERSION,
+                    operation_id: op_id,
+                    generation: gen,
+                    sequence: 1,
+                    kind: EventKind::Terminal,
+                    state: OperationState::NeedsAccount,
+                    phase: "account".to_string(),
+                    bytes_received: 0,
+                    bytes_verified: 0,
+                    bytes_total: 0,
+                    message_key: err.message_key.clone(),
+                    terminal: true,
+                    error: Some(err.clone()),
+                };
+                let _ = self.events_tx.send(ev);
+                return Err(err);
+            }
+
+            // If Native binary itself is missing, report honestly right away.
+            if plan.engine == Engine::Native
+                && native_adapter::find_horizon_client(&self.layout.engines_dir()).is_none()
+            {
+                let err = LauncherError::new(
+                    ErrorCode::RuntimeUnsupported,
+                    "error.native_binary_missing",
+                    true,
+                )
+                .with_hint("switch_classic");
+                let ev = OperationEvent {
+                    schema: CONTRACT_SCHEMA_VERSION,
+                    operation_id: op_id,
+                    generation: gen,
+                    sequence: 1,
+                    kind: EventKind::Terminal,
+                    state: OperationState::Failed,
+                    phase: "prepare".to_string(),
+                    bytes_received: 0,
+                    bytes_verified: 0,
+                    bytes_total: 0,
+                    message_key: err.message_key.clone(),
+                    terminal: true,
+                    error: Some(err.clone()),
+                };
+                let _ = self.events_tx.send(ev);
+                return Err(err);
+            }
+
+            let profile = st
+                .profiles
+                .iter()
+                .find(|p| p.profile_id == profile_id)
+                .cloned()
+                .ok_or_else(|| {
+                    LauncherError::new(ErrorCode::Unknown, "error.profile_not_found", false)
+                })?;
+            let active_account_id = st.settings.active_account_id.ok_or_else(|| {
+                LauncherError::new(ErrorCode::AuthRequired, "error.account_required", true)
+            })?;
+            let cancel = CancellationToken::new();
+            let initial_ev = OperationEvent {
+                schema: CONTRACT_SCHEMA_VERSION,
+                operation_id: op_id,
+                generation: gen,
+                sequence: 1,
+                kind: EventKind::StateChanged,
+                state: OperationState::Preparing,
+                phase: "preparing".to_string(),
+                bytes_received: 0,
+                bytes_verified: 0,
+                bytes_total: 100,
+                message_key: "state.preparing".to_string(),
+                terminal: false,
+                error: None,
+            };
+            st.active_op = Some(ActiveOperation {
+                event: initial_ev.clone(),
+                cancel: cancel.clone(),
+            });
+            let _ = self.events_tx.send(initial_ev.clone());
+            (
+                op_id,
+                gen,
+                profile,
+                active_account_id,
+                st.runtimes.clone(),
+                cancel,
+            )
+        };
+
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let result = this
+                .run_play_pipeline(
+                    op_id,
+                    gen,
+                    profile,
+                    active_account_id,
+                    scope,
+                    existing_runtimes,
+                    cancel.clone(),
+                )
+                .await;
+            if let Err(err) = result {
+                let mut st = this.state.lock().await;
+                let term_state = if err.code == ErrorCode::Cancelled {
+                    OperationState::Cancelled
+                } else {
+                    OperationState::Failed
+                };
+                let ev = OperationEvent {
+                    schema: CONTRACT_SCHEMA_VERSION,
+                    operation_id: op_id,
+                    generation: gen,
+                    sequence: 99,
+                    kind: EventKind::Terminal,
+                    state: term_state,
+                    phase: "error".to_string(),
+                    bytes_received: 0,
+                    bytes_verified: 0,
+                    bytes_total: 0,
+                    message_key: err.message_key.clone(),
+                    terminal: true,
+                    error: Some(err),
+                };
+                st.active_op = None;
+                let _ = this.events_tx.send(ev);
+            }
+        });
+
+        let ev = OperationEvent {
+            schema: CONTRACT_SCHEMA_VERSION,
+            operation_id: op_id,
+            generation: gen,
+            sequence: 1,
+            kind: EventKind::StateChanged,
+            state: OperationState::Preparing,
+            phase: "preparing".to_string(),
+            bytes_received: 0,
+            bytes_verified: 0,
+            bytes_total: 100,
+            message_key: "state.preparing".to_string(),
+            terminal: false,
+            error: None,
+        };
+        Ok(ev)
+    }
+
+    async fn emit_progress(
+        &self,
+        op_id: Uuid,
+        gen: u64,
+        state: OperationState,
+        phase: &str,
+        done: u64,
+        total: u64,
+    ) {
+        let mut st = self.state.lock().await;
+        let seq = st
+            .active_op
+            .as_ref()
+            .map(|o| o.event.sequence + 1)
+            .unwrap_or(2);
+        let ev = OperationEvent {
+            schema: CONTRACT_SCHEMA_VERSION,
+            operation_id: op_id,
+            generation: gen,
+            sequence: seq,
+            kind: EventKind::Progress,
+            state,
+            phase: phase.to_string(),
+            bytes_received: done,
+            bytes_verified: done,
+            bytes_total: total.max(1),
+            message_key: format!("phase.{phase}"),
+            terminal: false,
+            error: None,
+        };
+        if let Some(ref mut op) = st.active_op {
+            op.event = ev.clone();
+        }
+        let _ = self.events_tx.send(ev);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn run_play_pipeline(
+        self: &Arc<Self>,
+        op_id: Uuid,
+        gen: u64,
+        profile: LauncherProfile,
+        account_id: Uuid,
+        scope: LaunchScope,
+        existing_runtimes: Vec<DiscoveredJava>,
+        cancel: CancellationToken,
+    ) -> LauncherResult<()> {
+        let session = self.accounts.session_for(account_id, scope).await?;
+        let game_dir = self.layout.ensure_instance_dirs(profile.game_dir_id)?;
+        let mc_root = self.layout.root.join("minecraft");
+        let runtimes_dir = self.layout.runtimes_dir();
+
+        let (child, session_id) = match profile.engine {
+            Engine::Classic => {
+                // 1. Install / verify Mojang version + libraries + natives + assets + optional Fabric.
+                let this_prog = Arc::clone(self);
+                let installed = install_mojang_version(
+                    &mc_root,
+                    &profile.target_version,
+                    profile.flavor,
+                    false,
+                    &cancel,
+                    move |phase, cur, total| {
+                        let t = Arc::clone(&this_prog);
+                        let p = phase.to_string();
+                        tokio::spawn(async move {
+                            t.emit_progress(
+                                op_id,
+                                gen,
+                                OperationState::Downloading,
+                                &p,
+                                cur,
+                                total,
+                            )
+                            .await;
+                        });
+                    },
+                )
+                .await?;
+
+                // 2. Ensure exact required Java runtime (uses installed JDK 21/25 first).
+                let req_java = installed.meta.java_version.major_version;
+                let this_java = Arc::clone(self);
+                let java = ensure_java_runtime(
+                    req_java,
+                    &runtimes_dir,
+                    &existing_runtimes,
+                    &cancel,
+                    move |cur, total, _msg| {
+                        let t = Arc::clone(&this_java);
+                        tokio::spawn(async move {
+                            t.emit_progress(
+                                op_id,
+                                gen,
+                                OperationState::Downloading,
+                                "downloading_java",
+                                cur,
+                                total,
+                            )
+                            .await;
+                        });
+                    },
+                )
+                .await?;
+
+                // Refresh detected runtimes list in state.
+                {
+                    let mut st = self.state.lock().await;
+                    if !st.runtimes.iter().any(|r| r.executable == java.executable) {
+                        st.runtimes.push(java.clone());
                     }
                 }
-                cp_items.push(
-                    ver_dir
-                        .join(format!("{}.jar", profile.target_version))
-                        .to_string_lossy()
-                        .to_string(),
+
+                // 3. Seed default options.txt only when absent.
+                ensure_default_options_txt(
+                    &game_dir,
+                    profile.render_distance,
+                    profile.max_fps,
+                    profile.graphics_preset,
                 );
+
+                self.emit_progress(op_id, gen, OperationState::Launching, "launching", 1, 1)
+                    .await;
+
                 let sep = if cfg!(windows) { ";" } else { ":" };
-                let classpath = cp_items.join(sep);
+                let classpath = installed
+                    .classpath
+                    .iter()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .collect::<Vec<_>>()
+                    .join(sep);
                 let server_host = if scope == LaunchScope::OnlineIS7MC {
                     Some(DEFAULT_SERVER_HOST)
                 } else {
@@ -656,9 +824,11 @@ impl LauncherOrchestrator {
                 let token = session.access_token_for_game_launch().unwrap_or("0");
                 let spec = build_classic_launch_spec(
                     java.executable.clone(),
-                    &meta,
+                    &installed.meta,
                     game_dir,
-                    mc_dir.join("assets"),
+                    installed.assets_dir,
+                    Some(&installed.natives_dir),
+                    Some(&installed.main_class),
                     &classpath,
                     &session.player_name,
                     session.protocol_uuid,
@@ -669,40 +839,328 @@ impl LauncherOrchestrator {
                     server_host,
                     server_host.map(|_| DEFAULT_SERVER_PORT),
                 )?;
-                let mut c = tokio::process::Command::new(&spec.program);
-                c.args(&spec.args).current_dir(&spec.working_dir);
-                c
+
+                let mut cmd = tokio::process::Command::new(&spec.program);
+                cmd.args(&spec.args)
+                    .current_dir(&spec.working_dir)
+                    .kill_on_drop(false);
+                let child = cmd.spawn().map_err(|_| {
+                    LauncherError::new(ErrorCode::LaunchFailed, "error.launch_failed", true)
+                })?;
+                (child, Uuid::new_v4())
+            }
+            Engine::Native => {
+                let resources_dir = self.layout.root.join("horizon-resources");
+                let res_out_dir = resources_dir.join(HORIZON_RESOURCE_BUILD);
+
+                if !native_adapter::is_prepared_resources_ready(&resources_dir) {
+                    let prep_exe = native_adapter::find_horizon_prepare(&self.layout.engines_dir())
+                        .ok_or_else(|| {
+                            LauncherError::new(
+                                ErrorCode::RuntimeUnsupported,
+                                "error.native_preparer_missing",
+                                true,
+                            )
+                            .with_hint("switch_classic")
+                        })?;
+                    let horizon_root =
+                        native_adapter::find_horizon_checkout_root().ok_or_else(|| {
+                            LauncherError::new(
+                                ErrorCode::RuntimeUnsupported,
+                                "error.native_root_missing",
+                                true,
+                            )
+                            .with_hint("switch_classic")
+                        })?;
+
+                    // 1. Ensure Java 25 for Horizon 26.4.1 exporters.
+                    let this_j25 = Arc::clone(self);
+                    let jdk25 = ensure_java_runtime(
+                        25,
+                        &runtimes_dir,
+                        &existing_runtimes,
+                        &cancel,
+                        move |cur, total, _| {
+                            let t = Arc::clone(&this_j25);
+                            tokio::spawn(async move {
+                                t.emit_progress(
+                                    op_id,
+                                    gen,
+                                    OperationState::Downloading,
+                                    "downloading_java",
+                                    cur,
+                                    total,
+                                )
+                                .await;
+                            });
+                        },
+                    )
+                    .await?;
+                    let java_home = jdk25
+                        .executable
+                        .parent()
+                        .and_then(std::path::Path::parent)
+                        .unwrap_or_else(|| std::path::Path::new("."))
+                        .to_path_buf();
+
+                    // 2. Download Mojang 26.4.1 (client + server jar) into D:\...\minecraft\.
+                    let this_dl = Arc::clone(self);
+                    let installed = install_mojang_version(
+                        &mc_root,
+                        HORIZON_RESOURCE_BUILD,
+                        ClassicFlavor::Vanilla,
+                        true,
+                        &cancel,
+                        move |phase, cur, total| {
+                            let t = Arc::clone(&this_dl);
+                            let p = phase.to_string();
+                            tokio::spawn(async move {
+                                t.emit_progress(
+                                    op_id,
+                                    gen,
+                                    OperationState::Downloading,
+                                    &p,
+                                    cur,
+                                    total,
+                                )
+                                .await;
+                            });
+                        },
+                    )
+                    .await?;
+
+                    let server_jar = installed.server_jar_path.ok_or_else(|| {
+                        LauncherError::new(
+                            ErrorCode::RuntimeUnsupported,
+                            "error.native_server_jar_missing",
+                            true,
+                        )
+                    })?;
+
+                    // 3. Run `horizon-prepare --prepare ... --complete --progress json`.
+                    self.emit_progress(
+                        op_id,
+                        gen,
+                        OperationState::Preparing,
+                        "preparing_horizon",
+                        0,
+                        100,
+                    )
+                    .await;
+                    let prep_args = native_adapter::build_horizon_prepare_args(
+                        &horizon_root,
+                        &installed.version_json_path,
+                        &installed.client_jar_path,
+                        &server_jar,
+                        &installed.libraries_dir,
+                        &installed.assets_dir,
+                        &java_home,
+                        &res_out_dir,
+                    );
+                    let mut prep_cmd = tokio::process::Command::new(&prep_exe);
+                    prep_cmd
+                        .args(&prep_args)
+                        .stdout(std::process::Stdio::piped())
+                        .stderr(std::process::Stdio::null());
+                    #[cfg(windows)]
+                    {
+                        prep_cmd.creation_flags(0x0800_0000);
+                    }
+                    let mut prep_child = prep_cmd.spawn().map_err(|_| {
+                        LauncherError::new(ErrorCode::LaunchFailed, "error.launch_failed", true)
+                    })?;
+                    if let Some(stdout) = prep_child.stdout.take() {
+                        use tokio::io::{AsyncBufReadExt, BufReader};
+                        let mut lines = BufReader::new(stdout).lines();
+                        while let Ok(Some(line)) = lines.next_line().await {
+                            if cancel.is_cancelled() {
+                                let _ = prep_child.kill().await;
+                                return Err(LauncherError::new(
+                                    ErrorCode::Cancelled,
+                                    "state.cancelled",
+                                    true,
+                                ));
+                            }
+                            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
+                                if let Some(frac) = v.get("fraction").and_then(|f| f.as_f64()) {
+                                    let pct = (frac.clamp(0.0, 1.0) * 100.0).round() as u64;
+                                    self.emit_progress(
+                                        op_id,
+                                        gen,
+                                        OperationState::Preparing,
+                                        "preparing_horizon",
+                                        pct,
+                                        100,
+                                    )
+                                    .await;
+                                }
+                            }
+                        }
+                    }
+                    let prep_status = prep_child.wait().await.map_err(|_| {
+                        LauncherError::new(
+                            ErrorCode::LaunchFailed,
+                            "error.native_prepare_failed",
+                            true,
+                        )
+                    })?;
+                    if !prep_status.success() {
+                        return Err(LauncherError::new(
+                            ErrorCode::RuntimeUnsupported,
+                            "error.native_prepare_failed",
+                            true,
+                        )
+                        .with_hint("switch_classic"));
+                    }
+                }
+
+                self.emit_progress(op_id, gen, OperationState::Launching, "launching", 1, 1)
+                    .await;
+
+                let server_host = if scope == LaunchScope::OnlineIS7MC {
+                    Some(DEFAULT_SERVER_HOST)
+                } else {
+                    None
+                };
+                let session_json = session.to_horizon_session_json();
+                let spec = native_adapter::build_native_launch_spec(
+                    &self.layout.engines_dir(),
+                    &resources_dir,
+                    game_dir,
+                    &profile.target_version,
+                    server_host,
+                    server_host.map(|_| DEFAULT_SERVER_PORT),
+                    session_json,
+                )?;
+
+                let mut cmd = tokio::process::Command::new(&spec.program);
+                cmd.args(&spec.args)
+                    .current_dir(&spec.working_dir)
+                    .stdin(if spec.stdin_session_json.is_some() {
+                        std::process::Stdio::piped()
+                    } else {
+                        std::process::Stdio::null()
+                    })
+                    .kill_on_drop(false);
+                for (k, v) in &spec.env_set {
+                    cmd.env(k, v);
+                }
+                for k in &spec.env_remove {
+                    cmd.env_remove(k);
+                }
+                let mut child = cmd.spawn().map_err(|_| {
+                    LauncherError::new(ErrorCode::LaunchFailed, "error.launch_failed", true)
+                })?;
+
+                // Pipe Horizon Launch API 0.1.1 session JSON over stdin and close immediately.
+                if let Some(json) = spec.stdin_session_json {
+                    if let Some(mut stdin) = child.stdin.take() {
+                        use tokio::io::AsyncWriteExt;
+                        let _ = stdin.write_all(json.as_bytes()).await;
+                        let _ = stdin.shutdown().await;
+                    }
+                }
+                (child, Uuid::new_v4())
             }
         };
 
-        let child = cmd.spawn().map_err(|_| {
-            LauncherError::new(ErrorCode::LaunchFailed, "error.launch_failed", true)
-        })?;
-        let session_id = Uuid::new_v4();
-        st.running_session_id = Some(session_id);
-        st.running_child = Some(child);
+        // Mark Playing and spawn exit watcher.
+        let pid = child.id();
+        {
+            let mut st = self.state.lock().await;
+            st.running_session_id = Some(session_id);
+            st.running_child = Some(child);
+            let playing_ev = OperationEvent {
+                schema: CONTRACT_SCHEMA_VERSION,
+                operation_id: op_id,
+                generation: gen,
+                sequence: 50,
+                kind: EventKind::StateChanged,
+                state: OperationState::Playing,
+                phase: "playing".to_string(),
+                bytes_received: 1,
+                bytes_verified: 1,
+                bytes_total: 1,
+                message_key: "state.playing".to_string(),
+                terminal: false,
+                error: None,
+            };
+            st.active_op = Some(ActiveOperation {
+                event: playing_ev.clone(),
+                cancel,
+            });
+            let _ = self.events_tx.send(playing_ev);
+        }
 
-        let ev = OperationEvent {
-            schema: CONTRACT_SCHEMA_VERSION,
-            operation_id: op_id,
-            generation: gen,
-            sequence: 1,
-            kind: EventKind::StateChanged,
-            state: OperationState::Playing,
-            phase: "playing".to_string(),
-            bytes_received: 0,
-            bytes_verified: 0,
-            bytes_total: 0,
-            message_key: "state.playing".to_string(),
-            terminal: false,
-            error: None,
-        };
-        st.active_op = Some(ActiveOperation {
-            event: ev.clone(),
-            cancel: CancellationToken::new(),
+        // Background exit watcher (polls gently without locking state during gameplay).
+        let watcher = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                let exited = {
+                    let mut st = watcher.state.lock().await;
+                    if st.running_session_id != Some(session_id) {
+                        return;
+                    }
+                    match st.running_child.as_mut() {
+                        Some(c) => match c.try_wait() {
+                            Ok(Some(status)) => {
+                                st.running_child = None;
+                                st.running_session_id = None;
+                                st.active_op = None;
+                                Some(status.success())
+                            }
+                            Ok(None) => None,
+                            Err(_) => {
+                                st.running_child = None;
+                                st.running_session_id = None;
+                                st.active_op = None;
+                                Some(false)
+                            }
+                        },
+                        None => return,
+                    }
+                };
+                if let Some(ok) = exited {
+                    let _ = pid;
+                    let ev = OperationEvent {
+                        schema: CONTRACT_SCHEMA_VERSION,
+                        operation_id: op_id,
+                        generation: gen,
+                        sequence: 100,
+                        kind: EventKind::Terminal,
+                        state: if ok {
+                            OperationState::Completed
+                        } else {
+                            OperationState::Failed
+                        },
+                        phase: "exited".to_string(),
+                        bytes_received: 0,
+                        bytes_verified: 0,
+                        bytes_total: 0,
+                        message_key: if ok {
+                            "state.completed".to_string()
+                        } else {
+                            "error.engine_crash".to_string()
+                        },
+                        terminal: true,
+                        error: if ok {
+                            None
+                        } else {
+                            Some(LauncherError::new(
+                                ErrorCode::EngineCrash,
+                                "error.engine_crash",
+                                true,
+                            ))
+                        },
+                    };
+                    let _ = watcher.events_tx.send(ev);
+                    return;
+                }
+            }
         });
-        let _ = self.events_tx.send(ev.clone());
-        Ok(ev)
+
+        Ok(())
     }
 
     pub async fn cancel_operation(&self, operation_id: Uuid) -> LauncherResult<OperationEvent> {

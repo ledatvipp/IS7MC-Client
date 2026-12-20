@@ -85,6 +85,42 @@ const VI = {
   "error.securityblocked": "Phiên bản này đang bị khóa vì lý do bảo mật.",
   "error.ms_client_id_missing":
     "Chưa cấu hình Microsoft OAuth Client ID (IS7MC_MS_CLIENT_ID).",
+  "error.xsts_no_xbox":
+    "Tài khoản Microsoft này chưa có hồ sơ Xbox. Hãy đăng nhập xbox.com một lần rồi thử lại.",
+  "error.xsts_region":
+    "Xbox Live chưa hỗ trợ khu vực của tài khoản này.",
+  "error.xsts_adult_verify":
+    "Tài khoản cần xác minh độ tuổi trên xbox.com trước khi chơi.",
+  "error.xsts_child_account":
+    "Đây là tài khoản trẻ em, cần thêm vào nhóm gia đình Microsoft.",
+  "error.xsts_refused": "Xbox Live từ chối đăng nhập.",
+  "error.xbl_refused": "Không thể xác thực Xbox Live.",
+  "error.ms_app_not_approved":
+    "Ứng dụng Azure chưa được Mojang duyệt Minecraft API (aka.ms/mce-reviewappid).",
+  "error.mc_not_owned":
+    "Tài khoản Microsoft này chưa sở hữu Minecraft: Java Edition.",
+  "error.mc_no_profile":
+    "Tài khoản đã mua game nhưng chưa tạo tên nhân vật trên minecraft.net.",
+  "error.ms_declined": "Bạn đã từ chối đăng nhập trên trình duyệt.",
+  "error.ms_code_expired": "Mã đăng nhập đã hết hạn, vui lòng thử lại.",
+  "error.native_binary_missing":
+    "Chưa có file chạy horizon-client.exe trên máy. Hãy build hoặc chuyển sang Classic.",
+  "error.native_prepare_failed":
+    "Chuẩn bị tài nguyên Horizon 26.4.1 thất bại. Kiểm tra JDK 25 và kết nối mạng.",
+  "error.engine_crash": "Trò chơi đã thoát đột ngột (mã lỗi khác 0).",
+  "phase.preparing": "Đang chuẩn bị khởi chạy...",
+  "phase.downloading_manifest": "Đang tải danh sách phiên bản Mojang...",
+  "phase.downloading_client": "Đang tải Minecraft client JAR...",
+  "phase.downloading_server": "Đang tải Minecraft server JAR (26.4.1)...",
+  "phase.resolving_fabric": "Đang tải thông tin Fabric Loader...",
+  "phase.downloading_libraries": "Đang tải thư viện game...",
+  "phase.downloading_assets": "Đang tải tài nguyên & âm thanh...",
+  "phase.downloading_java": "Đang cài đặt Java runtime chính thức...",
+  "phase.preparing_horizon": "Đang chuẩn bị tài nguyên Horizon Rust...",
+  "phase.launching": "Đang mở trò chơi...",
+  "state.playing": "Đang chơi",
+  playRunning: "ĐANG CHƠI",
+  stopGame: "Dừng",
   "error.offline_name_length": "Tên Offline phải từ 3 đến 16 ký tự.",
   "error.offline_name_chars": "Tên Offline chỉ được chứa chữ cái, số và dấu gạch dưới (_).",
   "error.offlinescopedenied":
@@ -177,6 +213,37 @@ const EN: Record<keyof typeof VI, string> = {
   "error.securityblocked": "This version is blocked for security reasons.",
   "error.ms_client_id_missing":
     "Microsoft OAuth Client ID is not configured (IS7MC_MS_CLIENT_ID).",
+  "error.xsts_no_xbox":
+    "This Microsoft account has no Xbox profile yet. Sign in once at xbox.com.",
+  "error.xsts_region": "Xbox Live is not available in this region.",
+  "error.xsts_adult_verify": "This account needs adult verification on xbox.com.",
+  "error.xsts_child_account": "Child account must be added to a Microsoft family.",
+  "error.xsts_refused": "Xbox Live refused the sign-in.",
+  "error.xbl_refused": "Could not authenticate with Xbox Live.",
+  "error.ms_app_not_approved":
+    "Azure App ID is not yet approved by Mojang (aka.ms/mce-reviewappid).",
+  "error.mc_not_owned": "This Microsoft account does not own Minecraft: Java Edition.",
+  "error.mc_no_profile": "Create a Minecraft player profile at minecraft.net first.",
+  "error.ms_declined": "Sign-in was declined in the browser.",
+  "error.ms_code_expired": "Device code expired; please try again.",
+  "error.native_binary_missing":
+    "horizon-client.exe is not installed yet. Build it or switch to Classic.",
+  "error.native_prepare_failed":
+    "Preparing Horizon 26.4.1 resources failed. Check JDK 25 and network.",
+  "error.engine_crash": "Game exited unexpectedly with a non-zero exit code.",
+  "phase.preparing": "Preparing launch...",
+  "phase.downloading_manifest": "Fetching Mojang version manifest...",
+  "phase.downloading_client": "Downloading Minecraft client JAR...",
+  "phase.downloading_server": "Downloading Minecraft server JAR (26.4.1)...",
+  "phase.resolving_fabric": "Resolving Fabric Loader...",
+  "phase.downloading_libraries": "Downloading libraries...",
+  "phase.downloading_assets": "Downloading assets & sounds...",
+  "phase.downloading_java": "Installing official Java runtime...",
+  "phase.preparing_horizon": "Preparing Horizon Rust resources...",
+  "phase.launching": "Launching game...",
+  "state.playing": "Playing",
+  playRunning: "PLAYING",
+  stopGame: "Stop",
   "error.offline_name_length": "Offline name must be 3 to 16 characters.",
   "error.offline_name_chars": "Offline name may only contain ASCII letters, digits, and _.",
   "error.offlinescopedenied":

@@ -12,3 +12,14 @@ launcher-contracts = { path = "../launcher-contracts" }
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+sha1.workspace = true
+hex.workspace = true
+zip.workspace = true
+futures-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

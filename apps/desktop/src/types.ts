@@ -144,6 +144,7 @@ export interface LauncherSettings {
   active_profile_id: string;
   active_account_id: string | null;
   update_channel: string;
+  ms_client_id?: string | null;
 }
 
 export interface LauncherSnapshot {
@@ -203,6 +204,21 @@ export interface DeviceCodeChallenge {
   user_code: string;
   expires_in_secs: number;
   interval_secs: number;
+}
+
+export type MicrosoftPollState =
+  | "pending"
+  | "slow-down"
+  | "complete"
+  | "expired"
+  | "declined"
+  | "error";
+
+export interface MicrosoftPollResult {
+  state: MicrosoftPollState;
+  phase: string;
+  account?: AccountSummary | null;
+  error?: LauncherError | null;
 }
 
 export type GpuTier =
