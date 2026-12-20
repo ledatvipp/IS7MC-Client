@@ -24,7 +24,10 @@ const VI = {
   securityBlocked1214:
     "Bản 1.21.4 đang tạm khóa chế độ Online IS7MC theo khuyến cáo bảo mật ViaVersion (chờ SEC-08).",
   flavorVanilla: "Vanilla (Chuẩn chẩn đoán)",
-  flavorFabric: "Fabric tối ưu (Sodium, Lithium, FerriteCore, ImmediatelyFast)",
+  flavorFabric:
+    "Fabric tối ưu (Fabric API, Sodium, Lithium, FerriteCore, ImmediatelyFast, Dynamic FPS, Entity Culling)",
+  flavorFabricAutoNote:
+    "Tự động cài từ Modrinth (kiểm SHA-1): Fabric API, Sodium, Lithium, FerriteCore, ImmediatelyFast, Dynamic FPS, Entity Culling.",
   msTitle: "Đăng nhập Microsoft chính thức",
   msDesc:
     "Sử dụng luồng OAuth Device Code chính thức. Không bao giờ nhập mật khẩu trong launcher.",
@@ -115,6 +118,7 @@ const VI = {
   "phase.resolving_fabric": "Đang tải thông tin Fabric Loader...",
   "phase.downloading_libraries": "Đang tải thư viện game...",
   "phase.downloading_assets": "Đang tải tài nguyên & âm thanh...",
+  "phase.downloading_mods": "Đang tải bộ mod Fabric tối ưu (Sodium, Dynamic FPS...)...",
   "phase.downloading_java": "Đang cài đặt Java runtime chính thức...",
   "phase.preparing_horizon": "Đang chuẩn bị tài nguyên Horizon Rust...",
   "phase.launching": "Đang mở trò chơi...",
@@ -152,7 +156,10 @@ const EN: Record<keyof typeof VI, string> = {
   securityBlocked1214:
     "1.21.4 is blocked for online IS7MC per ViaVersion security advisory (pending SEC-08).",
   flavorVanilla: "Vanilla (Diagnostic baseline)",
-  flavorFabric: "Optimized Fabric (Sodium, Lithium, FerriteCore, ImmediatelyFast)",
+  flavorFabric:
+    "Optimized Fabric (Fabric API, Sodium, Lithium, FerriteCore, ImmediatelyFast, Dynamic FPS, Entity Culling)",
+  flavorFabricAutoNote:
+    "Auto-installed from Modrinth (SHA-1 verified): Fabric API, Sodium, Lithium, FerriteCore, ImmediatelyFast, Dynamic FPS, Entity Culling.",
   msTitle: "Official Microsoft Sign-In",
   msDesc:
     "Uses official OAuth Device Code flow. Never enter a password inside the launcher.",
@@ -238,6 +245,7 @@ const EN: Record<keyof typeof VI, string> = {
   "phase.resolving_fabric": "Resolving Fabric Loader...",
   "phase.downloading_libraries": "Downloading libraries...",
   "phase.downloading_assets": "Downloading assets & sounds...",
+  "phase.downloading_mods": "Downloading optimized Fabric mods (Sodium, Dynamic FPS...)...",
   "phase.downloading_java": "Installing official Java runtime...",
   "phase.preparing_horizon": "Preparing Horizon Rust resources...",
   "phase.launching": "Launching game...",

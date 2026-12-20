@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 — 2026-12-20
+
+### Auto-Install Curated Fabric Optimization Mods (Modrinth, SHA-1 Verified)
+- **Fabric optimization mod sync (`crates/classic-adapter/src/fabric_mods.rs`):** when `Classic · Fabric tối ưu` (`ClassicFlavor::OptimizedFabric`) is selected, the launcher automatically resolves, downloads from `https://cdn.modrinth.com/` (strict origin + safe `.jar` filename checks + SHA-1 verification into `<mc_root>/mod-cache/<sha1>/`), and syncs 7 server-safe, anti-cheat-clean mods: `Fabric API`, `Sodium`, `Lithium`, `FerriteCore`, `ImmediatelyFast`, `Dynamic FPS`, and `Entity Culling`.
+- **Safe dependency & user-mod handling:** skips `requires_fabric_api` mods automatically when `fabric-api` is unavailable for a brand-new MC release; keeps verified offline fallback via `<game_dir>/mods/.is7mc-managed-mods.json`; only prunes stale launcher-managed JARs and **never** deletes user-placed mods.
+- **Launch pipeline & UI (`crates/launcher-core`, `apps/desktop`):** wired into `Engine::Classic` (only for `OptimizedFabric`, untouched for `Vanilla`) with live `phase.downloading_mods` progress; added concise inline auto-install note inside `VersionModal` (home screen stays strictly 3 buttons).
+- **Verification:** `fmt=0`, `clippy -D warnings = 0`, `42/42` Rust unit tests PASS, live Modrinth download test (`1.21.11`, **7/7 JARs SHA-1 verified**) PASS in `3.80s`, `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`, release binary `31,875,585` bytes (SHA-256 `EF47940B6359806B3CC9B4D6FF9EF14EF80D45AC40E388050C7EA206AF662A42`).
+
 ## 0.4.0 — 2026-12-20
 
 ### Full Microsoft OAuth 2.0, Mojang/Fabric/Java Auto-Installer & Horizon Launch API 0.1.1

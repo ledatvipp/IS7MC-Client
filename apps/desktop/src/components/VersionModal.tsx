@@ -177,6 +177,9 @@ export function VersionModal({
                   Fabric tối ưu
                 </button>
               </div>
+              {flavor === "optimized-fabric" && (
+                <div className="inline-note">{t(lang, "flavorFabricAutoNote")}</div>
+              )}
             </div>
           )}
         </div>

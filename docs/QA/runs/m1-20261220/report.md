@@ -10,7 +10,7 @@
 
 | Artifact | Path | Size (bytes) | SHA-256 |
 |---|---|---:|---|
-| Desktop Launcher (`ld-client-desktop.exe`, v0.4.0 MS OAuth + Mojang/Fabric installer + Horizon Launch API 0.1.1) | `D:\ldc-target\release\ld-client-desktop.exe` | `31,624,598` | `D7F94BBED301748D258203E29B7F6C6436A86E54F2E3ACCCAC11FFC15F338F13` |
+| Desktop Launcher (`ld-client-desktop.exe`, v0.4.1 Fabric optimization mods sync) | `D:\ldc-target\release\ld-client-desktop.exe` | `31,875,585` | `EF47940B6359806B3CC9B4D6FF9EF14EF80D45AC40E388050C7EA206AF662A42` |
 | Upstream Horizon Client (`horizon-client.exe`, unedited `fast` profile) | `D:\LD Client\.build-cache\horizon-target\fast\horizon-client.exe` | `281,308,621` | `5904862B67ACFAB23BD0AD19B7B99C60DBDF6DEE55D6DC17372F4D0CAFCCE86F` |
 | Upstream Horizon Preparer (`horizon-prepare.exe`, unedited `fast` profile) | `D:\LD Client\.build-cache\horizon-target\fast\horizon-prepare.exe` | `4,854,807` | `FCEEDD151EAD2E5A1CDC2CE29A2C63A485620E2B072DF4D43E94CA12C57D42A5` |
 
@@ -22,7 +22,8 @@
 |---|---:|---|---|
 | `cargo +1.100.0-x86_64-pc-windows-gnu fmt --all -- --check` | `0` | **PASS** | — |
 | `cargo +1.100.0-x86_64-pc-windows-gnu clippy --workspace --exclude ld-client-desktop --all-targets -- -D warnings` | `0` | **PASS (0 warnings/errors)** | — |
-| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **39 passed, 0 failed** (account-core 4, android-jni 1, classic-adapter 7, content-store 5, diagnostics 2, launcher-contracts 6, launcher-core 8, manifest-core 3, native-adapter 3) | — |
+| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **42 passed, 0 failed** (1 ignored live network test; classic-adapter 10+1) | — |
+| `cargo +1.100.0-x86_64-pc-windows-gnu test -p classic-adapter -- --ignored --nocapture` | `0` | **PASS** (live Modrinth sync `1.21.11`: **7/7 JARs** SHA-1 verified & `.is7mc-managed-mods.json` written in `3.80s`) | — |
 | `pnpm typecheck` (`apps/desktop`) | `0` | **PASS** | — |
 | `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **5/5 passed** (eyebrow/2-col bar/no micro-meta/icon-only settings, NewsOverlay, MS vs Offline separation, `1.21.4` block, `AI Điều chỉnh` v2 3-preset flow) | — |
 | `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (bundled `be-vietnam-pro` 900 + offline fonts + 6 IS7MC assets) | — |

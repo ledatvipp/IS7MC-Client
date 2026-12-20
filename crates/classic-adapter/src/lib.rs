@@ -2,6 +2,7 @@
 //! Resolves Mojang version metadata rules, detects installed Java 21 / Java 25 runtimes,
 //! builds safe shell-free argv `LaunchSpec`s, and manages pinned Fabric allowlist profiles.
 
+pub mod fabric_mods;
 pub mod installer;
 pub mod java_runtime;
 

@@ -12,6 +12,7 @@ use account_core::{default_secret_store, AccountBroker, SecretStore};
 use chrono::Utc;
 use classic_adapter::{
     build_classic_launch_spec, discover_java_runtimes, discover_official_minecraft_dir,
+    fabric_mods::sync_optimized_fabric_mods,
     installer::{ensure_default_options_txt, install_mojang_version},
     java_runtime::ensure_java_runtime,
     list_official_installed_versions, select_java_runtime, DiscoveredJava,
@@ -764,6 +765,32 @@ impl LauncherOrchestrator {
                     },
                 )
                 .await?;
+
+                // 1b. When Fabric tối ưu is selected, sync curated Modrinth optimization mods (SHA-1 verified).
+                if profile.flavor == ClassicFlavor::OptimizedFabric {
+                    let this_mods = Arc::clone(self);
+                    sync_optimized_fabric_mods(
+                        &mc_root,
+                        &game_dir,
+                        &profile.target_version,
+                        &cancel,
+                        move |cur, total| {
+                            let t = Arc::clone(&this_mods);
+                            tokio::spawn(async move {
+                                t.emit_progress(
+                                    op_id,
+                                    gen,
+                                    OperationState::Downloading,
+                                    "downloading_mods",
+                                    cur,
+                                    total,
+                                )
+                                .await;
+                            });
+                        },
+                    )
+                    .await?;
+                }
 
                 // 2. Ensure exact required Java runtime (uses installed JDK 21/25 first).
                 let req_java = installed.meta.java_version.major_version;
