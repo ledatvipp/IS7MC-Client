@@ -55,95 +55,126 @@ export function VersionModal({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t(lang, "version")}>
-      <div className="modal-card">
+      <div className="modal-card wide">
         <div className="modal-header">
-          <h2 className="modal-title">{t(lang, "version")}</h2>
+          <div>
+            <h2 className="modal-title">{t(lang, "version")}</h2>
+            <p className="modal-subtitle">
+              {engine === "native" ? t(lang, "nativeDesc") : t(lang, "classicDesc")}
+            </p>
+          </div>
           <button className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
-            ✕
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
         </div>
 
-        <div className="segmented" role="tablist">
-          <button
-            role="tab"
-            aria-selected={engine === "native"}
-            className={`seg-btn ${engine === "native" ? "active" : ""}`}
-            onClick={() => setEngine("native")}
-          >
-            Native
-          </button>
-          <button
-            role="tab"
-            aria-selected={engine === "classic"}
-            className={`seg-btn ${engine === "classic" ? "active" : ""}`}
-            onClick={() => setEngine("classic")}
-          >
-            Classic
-          </button>
-        </div>
-
-        <div className="notice-box">
-          {engine === "native" ? t(lang, "nativeDesc") : t(lang, "classicDesc")}
-        </div>
-
-        <div className="field-group">
-          <label className="field-label" htmlFor="version-select">
-            {t(lang, "version")}
-          </label>
-          <select
-            id="version-select"
-            className="select-ctrl"
-            value={selectedEntry?.version ?? version}
-            onChange={(e) => setVersion(e.target.value)}
-          >
-            {filtered.map((item) => (
-              <option key={`${item.engine}-${item.version}`} value={item.version}>
-                {item.version} [{item.status}]
-                {item.java_major ? ` • Java ${item.java_major}` : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {selectedEntry && (
-          <div className="field-row">
-            <span className={`badge ${selectedEntry.status}`}>
-              {selectedEntry.status.toUpperCase()}
-            </span>
-            <span className="status-meta">
-              {selectedEntry.target_protocol ? `protocol ${selectedEntry.target_protocol}` : ""}
-            </span>
-          </div>
-        )}
-
-        {engine === "native" && (
-          <div className="notice-box">{t(lang, "enginePinNote")}</div>
-        )}
-
-        {selectedEntry?.status === "blocked" && (
-          <div className="notice-box warn">{t(lang, "securityBlocked1214")}</div>
-        )}
-
-        {engine === "classic" && (
-          <div className="field-group">
-            <label className="field-label" htmlFor="flavor-select">
-              Profile
-            </label>
-            <select
-              id="flavor-select"
-              className="select-ctrl"
-              value={flavor}
-              onChange={(e) => setFlavor(e.target.value as ClassicFlavor)}
+        <div className="modal-body">
+          <div className="segmented" role="tablist" aria-label="Engine">
+            <button
+              role="tab"
+              aria-selected={engine === "native"}
+              className={`seg-btn ${engine === "native" ? "active" : ""}`}
+              onClick={() => setEngine("native")}
             >
-              <option value="vanilla">{t(lang, "flavorVanilla")}</option>
-              <option value="optimized-fabric">{t(lang, "flavorFabric")}</option>
-            </select>
+              Native · Horizon Rust
+            </button>
+            <button
+              role="tab"
+              aria-selected={engine === "classic"}
+              className={`seg-btn ${engine === "classic" ? "active" : ""}`}
+              onClick={() => setEngine("classic")}
+            >
+              Classic · Minecraft Java
+            </button>
           </div>
-        )}
 
-        <button className="btn-primary-full" onClick={handleApply} disabled={saving}>
-          {t(lang, "apply")}
-        </button>
+          {engine === "native" && (
+            <div className="inline-note">{t(lang, "enginePinNote")}</div>
+          )}
+
+          {/* Custom Horizon-style version listbox (replaces native OS select) */}
+          <div className="version-list" role="listbox" aria-label={t(lang, "version")}>
+            {filtered.map((item) => {
+              const isSelected = (selectedEntry?.version ?? version) === item.version;
+              const isRecommended = item.version === "1.21.11";
+              return (
+                <button
+                  key={`${item.engine}-${item.version}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`version-item ${isSelected ? "selected" : ""}`}
+                  onClick={() => setVersion(item.version)}
+                >
+                  <div className="version-item-main">
+                    <span className="version-id">{item.version}</span>
+                    <span className="version-meta">
+                      {item.java_major ? `Java ${item.java_major}` : `Pin ${item.resource_build ?? "26.4.1"}`}
+                      {item.target_protocol ? ` · proto ${item.target_protocol}` : ""}
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {isRecommended && (
+                      <span className="status-badge recommended">
+                        {lang === "vi" ? "Khuyên dùng" : "Recommended"}
+                      </span>
+                    )}
+                    <span className={`status-badge ${item.status}`}>
+                      {item.status === "blocked"
+                        ? lang === "vi"
+                          ? "Khóa bảo mật"
+                          : "Blocked"
+                        : item.status === "pending-test"
+                          ? lang === "vi"
+                            ? "Chờ QA"
+                            : "Pending QA"
+                          : item.status}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedEntry?.status === "blocked" && (
+            <div className="inline-note warn">{t(lang, "securityBlocked1214")}</div>
+          )}
+
+          {engine === "classic" && (
+            <div className="field-group">
+              <span className="field-label">Profile</span>
+              <div className="segmented" role="tablist">
+                <button
+                  role="tab"
+                  aria-selected={flavor === "vanilla"}
+                  className={`seg-btn ${flavor === "vanilla" ? "active" : ""}`}
+                  onClick={() => setFlavor("vanilla")}
+                >
+                  Vanilla
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={flavor === "optimized-fabric"}
+                  className={`seg-btn ${flavor === "optimized-fabric" ? "active" : ""}`}
+                  onClick={() => setFlavor("optimized-fabric")}
+                >
+                  Fabric tối ưu
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <button className="btn-ghost" onClick={onClose}>
+            {t(lang, "cancel")}
+          </button>
+          <button className="btn-primary" onClick={handleApply} disabled={saving}>
+            {t(lang, "apply")}
+          </button>
+        </div>
       </div>
     </div>
   );

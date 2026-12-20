@@ -11,8 +11,8 @@
 3. **Desktop App Tauri 2 + React 19 + TypeScript strict (`apps/desktop/`):**
    - Đã sửa lỗi `localhost refused to connect` (bật `custom-protocol` mặc định nhúng `dist/` + ảnh hero `hero-bg.jpg` vào `.exe`).
    - `typecheck=0`, `vitest 4/4 passed`, `vite build=0`.
-   - Binary release **`D:\ldc-target\release\ld-client-desktop.exe`** (`27,420,591` bytes, SHA-256 `15C379722145815B337135DC8CF790A71972236A83BE4827A38D06FC8456219C`).
-   - Smoke launch thực tế: cửa sổ `IS7MC Client` chạy ổn định cả khi double-click trực tiếp (không cần env script) và tự tạo dữ liệu tại `D:\LD Client\.build-cache\app-data\`.
+   - Đã thiết kế lại toàn bộ UI theo thẩm mỹ **Horizon Launcher & Modrinth App** (triệt tiêu viền neon, chữ italic gradient và `<select>` thô); đã tự chụp & kiểm duyệt cửa sổ thật `1120x680` tại [desktop-home-verified.png](runs/m1-20261220/desktop-home-verified.png) (hiển thị thật SLP ping `play.is7mc.net`).
+   - Binary release **`D:\ldc-target\release\ld-client-desktop.exe`** (`27,422,309` bytes, SHA-256 `64BD913DB08F5D4D18392ABFB10E8303D1F8A489B9349090C73C6A3A73C0029B`).
 4. **Retest `T02` Horizon:**
    - Binary **`D:\LD Client\.build-cache\horizon-target\fast\horizon-prepare.exe`** (`4,854,807` bytes, SHA-256 `FCEEDD151EAD2E5A1CDC2CE29A2C63A485620E2B072DF4D43E94CA12C57D42A5`) build sạch từ upstream nguyên bản và chạy `--help` thành công.
 5. **Android Shell Scaffold (`apps/android/`):** Kotlin + Jetpack Compose 3 nút + ModalBottomSheet + JNI bridge (`CoreBridge.kt`).

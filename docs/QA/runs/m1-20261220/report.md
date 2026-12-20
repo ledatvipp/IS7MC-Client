@@ -9,7 +9,7 @@
 
 | Artifact | Path | Size (bytes) | SHA-256 |
 |---|---|---:|---|
-| Desktop Launcher (`ld-client-desktop.exe`, `custom-protocol` bundled) | `D:\ldc-target\release\ld-client-desktop.exe` | `27,420,591` | `15C379722145815B337135DC8CF790A71972236A83BE4827A38D06FC8456219C` |
+| Desktop Launcher (`ld-client-desktop.exe`, Horizon/Modrinth redesign) | `D:\ldc-target\release\ld-client-desktop.exe` | `27,422,309` | `64BD913DB08F5D4D18392ABFB10E8303D1F8A489B9349090C73C6A3A73C0029B` |
 | Upstream Horizon Preparer (`horizon-prepare.exe`, unedited) | `D:\LD Client\.build-cache\horizon-target\fast\horizon-prepare.exe` | `4,854,807` | `FCEEDD151EAD2E5A1CDC2CE29A2C63A485620E2B072DF4D43E94CA12C57D42A5` |
 
 ## Verification Summary
@@ -20,9 +20,9 @@
 | `cargo +1.100.0-x86_64-pc-windows-gnu fmt --all -- --check` | `0` | **PASS** | [rust-clippy.log](logs/rust-clippy.log) |
 | `cargo +1.100.0-x86_64-pc-windows-gnu clippy --workspace --exclude ld-client-desktop --all-targets -- -D warnings` | `0` | **PASS (0 warnings/errors)** | [rust-clippy.log](logs/rust-clippy.log) |
 | `pnpm typecheck` (`apps/desktop`) | `0` | **PASS** | [frontend-check.log](logs/frontend-check.log) |
-| `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **4/4 passed** | [frontend-check.log](logs/frontend-check.log) |
-| `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (`dist/` + `hero-bg` built) | [frontend-check.log](logs/frontend-check.log) |
-| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`custom-protocol`, `hero-bg` embedded, smoke launch `IS7MC Client` alive 4s) | [desktop-release-build-v2.log](logs/desktop-release-build-v2.log) |
+| `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **4/4 passed** | [frontend-redesign-check.log](logs/frontend-redesign-check.log) |
+| `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (`dist/` + `hero-bg` built) | [frontend-redesign-check.log](logs/frontend-redesign-check.log) |
+| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (1:1 visual check via `PrintWindow` at 1120x680) | [desktop-redesign-build.log](logs/desktop-redesign-build.log), [desktop-home-verified.png](desktop-home-verified.png) |
 | `engines/horizon`: `cargo +1.100.0-x86_64-pc-windows-gnu build --locked --profile fast -p horizon-prepare` | `0` | **PASS** (`--help` verified) | [t02-retest-gnu.log](logs/t02-retest-gnu.log) |
 
 ## Test Matrix Coverage (`docs/TEST_MATRIX.md`)

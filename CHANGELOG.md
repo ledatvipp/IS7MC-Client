@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-20
+
+### Redesigned Desktop UI (Horizon Launcher & Modrinth App craft)
+- Removed AI-slop styling (outer neon amber border, italic glowing gradient heading, bouncy hover translate, raw native OS `<select>` elements).
+- Adopted clean obsidian/hairline hierarchy (`#0B0C0F` / `#111318`, `rgba(255,255,255,0.08)` borders), upright editorial heading `IS7MC Client`, disciplined `#F5A524` accent strictly for the primary Play button and active markers, copyable `play.is7mc.net` pill, and Horizon-style `Engine`/`Môi trường` rows.
+- Replaced native `<select>` dropdowns with a custom accessible version listbox (`VersionModal`) and Horizon-style numbered settings rows (`01`–`06`) with pill selectors (`SettingsModal`).
+- Verified visually via real `PrintWindow` capture (`1120x680`) in `docs/QA/runs/m1-20261220/desktop-home-verified.png` with live SLP status (`play.is7mc.net`).
+
 ## 0.1.1 — 2026-12-20
 
 ### Fixed & Improved

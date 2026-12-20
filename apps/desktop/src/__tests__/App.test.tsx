@@ -52,7 +52,9 @@ const { mockSnapshot, mockVersions } = vi.hoisted(() => {
       stale: true,
     },
     capabilities: [],
-    detected_runtimes: [{ id: "java-21", major_version: 21, vendor: "Oracle HotSpot", managed: false }],
+    detected_runtimes: [
+      { id: "java-21", major_version: 21, vendor: "Oracle HotSpot", managed: false },
+    ],
     manifest_sequence: 1,
     manifest_channel: "internal",
   };
@@ -121,12 +123,13 @@ vi.mock("../api", () => ({
 }));
 
 describe("IS7MC Desktop UI", () => {
-  it("renders strictly three primary home buttons", async () => {
+  it("renders strictly three primary dock actions and copyable address", async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText("CHƠI NGAY")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cài đặt" })).toBeInTheDocument();
     expect(screen.getByText("play.is7mc.net")).toBeInTheDocument();
+    expect(screen.getByText("IS7MC Client")).toBeInTheDocument();
   });
 
   it("hides Offline name field on Microsoft tab and shows it only on Offline tab", async () => {
@@ -140,29 +143,29 @@ describe("IS7MC Desktop UI", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Offline" }));
     expect(screen.getByPlaceholderText(/Tên người chơi/)).toBeInTheDocument();
 
-    // Esc closes modal
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("shows security block warning when 1.21.4 is selected", async () => {
+  it("uses custom version listbox and shows security block warning for 1.21.4", async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Phiên bản" }));
 
-    const select = screen.getByRole("combobox", { name: "Phiên bản" });
-    fireEvent.change(select, { target: { value: "1.21.4" } });
+    const option1214 = screen.getByRole("option", { name: /1\.21\.4/ });
+    fireEvent.click(option1214);
     expect(screen.getByText(/tạm khóa chế độ Online IS7MC/i)).toBeInTheDocument();
   });
 
-  it("switches between Basic and Advanced settings tabs and closes on Esc", async () => {
+  it("switches between Basic and Advanced numbered settings tabs and closes on Esc", async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Cài đặt" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
 
     expect(screen.getByRole("tab", { name: "Cơ bản" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("01")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Nâng cao" }));
-    expect(screen.getByText(/Java 21/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Java 21/i).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

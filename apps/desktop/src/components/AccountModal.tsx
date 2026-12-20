@@ -19,11 +19,6 @@ interface AccountModalProps {
   onClose: () => void;
 }
 
-/**
- * Corrected per plan section II / AGENTS.md:
- * Offline username input field is ONLY rendered when the Offline tab is selected.
- * Microsoft tab only triggers official OAuth Device Code flow (never password fields).
- */
 export function AccountModal({
   lang,
   accounts,
@@ -78,125 +73,140 @@ export function AccountModal({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t(lang, "account")}>
-      <div className="modal-card">
+      <div className="modal-card compact">
         <div className="modal-header">
-          <h2 className="modal-title">{t(lang, "account")}</h2>
+          <div>
+            <h2 className="modal-title">{t(lang, "account")}</h2>
+            <p className="modal-subtitle">
+              {lang === "vi"
+                ? "Tách biệt xác thực Microsoft OAuth và hồ sơ Offline cục bộ."
+                : "Separated Microsoft OAuth and local Offline profiles."}
+            </p>
+          </div>
           <button className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
-            ✕
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
         </div>
 
-        <div className="segmented" role="tablist">
-          <button
-            role="tab"
-            aria-selected={tab === "microsoft"}
-            className={`seg-btn ${tab === "microsoft" ? "active" : ""}`}
-            onClick={() => {
-              setTab("microsoft");
-              setErrorMsg(null);
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <rect x="1" y="1" width="6.2" height="6.2" />
-              <rect x="8.8" y="1" width="6.2" height="6.2" />
-              <rect x="1" y="8.8" width="6.2" height="6.2" />
-              <rect x="8.8" y="8.8" width="6.2" height="6.2" />
-            </svg>
-            <span>Microsoft</span>
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === "offline"}
-            className={`seg-btn ${tab === "offline" ? "active" : ""}`}
-            onClick={() => {
-              setTab("offline");
-              setErrorMsg(null);
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="12" cy="8" r="4.5" />
-              <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-            </svg>
-            <span>Offline</span>
-          </button>
-        </div>
+        <div className="modal-body">
+          <div className="segmented" role="tablist">
+            <button
+              role="tab"
+              aria-selected={tab === "microsoft"}
+              className={`seg-btn ${tab === "microsoft" ? "active" : ""}`}
+              onClick={() => {
+                setTab("microsoft");
+                setErrorMsg(null);
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <rect x="1" y="1" width="6.2" height="6.2" />
+                <rect x="8.8" y="1" width="6.2" height="6.2" />
+                <rect x="1" y="8.8" width="6.2" height="6.2" />
+                <rect x="8.8" y="8.8" width="6.2" height="6.2" />
+              </svg>
+              <span>Microsoft</span>
+            </button>
+            <button
+              role="tab"
+              aria-selected={tab === "offline"}
+              className={`seg-btn ${tab === "offline" ? "active" : ""}`}
+              onClick={() => {
+                setTab("offline");
+                setErrorMsg(null);
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+              </svg>
+              <span>Offline</span>
+            </button>
+          </div>
 
-        {tab === "microsoft" ? (
-          <div className="field-group">
-            <div className="notice-box">
-              <strong>{t(lang, "msTitle")}</strong>
-              <br />
-              {t(lang, "msDesc")}
-            </div>
-            {challenge && (
-              <div className="notice-box success">
-                {challenge.verification_uri} — <strong>{challenge.user_code}</strong>
+          {tab === "microsoft" ? (
+            <div className="field-group">
+              <div className="inline-note">
+                <strong style={{ color: "var(--text-primary)" }}>{t(lang, "msTitle")}</strong>
+                <br />
+                {t(lang, "msDesc")}
               </div>
-            )}
-            <button className="btn-primary-full" onClick={handleMicrosoft} disabled={busy}>
-              {t(lang, "msStart")}
-            </button>
-          </div>
-        ) : (
-          <div className="field-group">
-            <div className="notice-box warn">
-              <strong>{t(lang, "offlineTitle")}</strong>
-              <br />
-              {t(lang, "offlineWarn")}
+              {challenge && (
+                <div className="inline-note success">
+                  {challenge.verification_uri} — <strong>{challenge.user_code}</strong>
+                </div>
+              )}
+              <div>
+                <button className="btn-primary" style={{ width: "100%" }} onClick={handleMicrosoft} disabled={busy}>
+                  {t(lang, "msStart")}
+                </button>
+              </div>
             </div>
-            <label className="field-label" htmlFor="offline-name-input">
-              {t(lang, "offlinePlaceholder")}
-            </label>
-            <input
-              id="offline-name-input"
-              className="input-ctrl"
-              type="text"
-              maxLength={16}
-              placeholder={t(lang, "offlinePlaceholder")}
-              value={offlineName}
-              onChange={(e) => setOfflineName(e.target.value)}
-            />
-            <button className="btn-primary-full" onClick={handleCreateOffline} disabled={busy}>
-              {t(lang, "offlineCreate")}
-            </button>
-          </div>
-        )}
+          ) : (
+            <div className="field-group">
+              <div className="inline-note warn">{t(lang, "offlineWarn")}</div>
+              <label className="field-label" htmlFor="offline-name-input">
+                {t(lang, "offlinePlaceholder")}
+              </label>
+              <input
+                id="offline-name-input"
+                className="input-ctrl"
+                type="text"
+                maxLength={16}
+                placeholder={t(lang, "offlinePlaceholder")}
+                value={offlineName}
+                onChange={(e) => setOfflineName(e.target.value)}
+              />
+              <div>
+                <button className="btn-primary" style={{ width: "100%" }} onClick={handleCreateOffline} disabled={busy}>
+                  {t(lang, "offlineCreate")}
+                </button>
+              </div>
+            </div>
+          )}
 
-        {errorMsg && <div className="notice-box error">{errorMsg}</div>}
+          {errorMsg && <div className="inline-note error">{errorMsg}</div>}
 
-        {accounts.length > 0 && (
-          <div className="field-group">
-            <span className="field-label">{t(lang, "savedAccounts")}</span>
-            <div className="account-list">
-              {accounts.map((acc) => {
-                const isSelected = acc.account_id === activeAccountId;
-                return (
-                  <div
-                    key={acc.account_id}
-                    className={`account-item ${isSelected ? "selected" : ""}`}
-                  >
-                    <div>
-                      <strong>{acc.display_name}</strong>{" "}
-                      <span className="badge pending-test">{acc.kind}</span>
-                    </div>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      {isSelected ? (
-                        <span className="badge stable">{t(lang, "active")}</span>
-                      ) : (
-                        <button className="btn-ghost" onClick={() => onSelect(acc.account_id)}>
-                          {t(lang, "select")}
+          {accounts.length > 0 && (
+            <div className="field-group">
+              <span className="field-label">{t(lang, "savedAccounts")}</span>
+              <div className="account-list">
+                {accounts.map((acc) => {
+                  const isSelected = acc.account_id === activeAccountId;
+                  return (
+                    <div key={acc.account_id} className="account-item">
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <strong>{acc.display_name}</strong>
+                        <span className="status-badge pending-test">{acc.kind}</span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        {isSelected ? (
+                          <span className="status-badge stable">{t(lang, "active")}</span>
+                        ) : (
+                          <button className="btn-ghost" onClick={() => onSelect(acc.account_id)}>
+                            {t(lang, "select")}
+                          </button>
+                        )}
+                        <button className="btn-ghost" onClick={() => onRemove(acc.account_id)}>
+                          {t(lang, "remove")}
                         </button>
-                      )}
-                      <button className="btn-ghost" onClick={() => onRemove(acc.account_id)}>
-                        {t(lang, "remove")}
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <button className="btn-ghost" onClick={onClose}>
+            {t(lang, "close")}
+          </button>
+        </div>
       </div>
     </div>
   );

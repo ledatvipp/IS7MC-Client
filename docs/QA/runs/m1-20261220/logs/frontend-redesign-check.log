@@ -1,0 +1,20 @@
+﻿=== typecheck ===
+
+> ld-client-desktop@0.1.0 typecheck D:\LD Client\apps\desktop
+> tsc --noEmit
+
+=== vitest ===
+
+> ld-client-desktop@0.1.0 test D:\LD Client\apps\desktop
+> vitest run
+
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mD:/LD Client/apps/desktop[39m
+
+ [32m✓[39m src/__tests__/App.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 345[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 21:26:13
+[2m   Duration [22m 2.39s[2m (transform 141ms, setup 214ms, collect 296ms, tests 345ms, environment 650ms, prepare 259ms)[22m
+
