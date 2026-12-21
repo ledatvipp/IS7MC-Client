@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>IS7MC CLIENT</title>
+    <link rel="icon" type="image/png" href="/src/assets/is7mc-logo.png" />
     <style>
       html,
       body {
@@ -56,8 +57,8 @@
 
       .bp-emblem {
         position: relative;
-        width: 76px;
-        height: 76px;
+        width: 86px;
+        height: 86px;
         display: grid;
         place-items: center;
       }
@@ -73,11 +74,11 @@
         will-change: transform;
       }
 
-      .bp-hex {
-        width: 40px;
-        height: 40px;
-        color: #fbbf24;
-        filter: drop-shadow(0 0 12px rgba(245, 165, 36, 0.45));
+      .bp-logo {
+        width: 54px;
+        height: 54px;
+        object-fit: contain;
+        filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.32));
       }
 
       .bp-title {
@@ -156,10 +157,7 @@
       <div class="bp-inner">
         <div class="bp-emblem" aria-hidden="true">
           <div class="bp-ring"></div>
-          <svg class="bp-hex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
-            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" fill="rgba(245,165,36,0.12)" />
-            <path d="M12 7v10M7.5 9.5L12 12l4.5-2.5" />
-          </svg>
+          <img class="bp-logo" src="/src/assets/is7mc-logo.png" alt="IS7MC Client" />
         </div>
         <div class="bp-title">IS7MC <span>CLIENT</span></div>
         <p class="bp-sub">IS7MC NETWORK // KHỞI TẠO LAUNCHER</p>

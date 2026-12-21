@@ -4,6 +4,14 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.7.4 — 2026-12-21
+
+### New `IS7MC CLIENT` Logo, Preloader Emblem & Multi-Size Windows Taskbar/Exe Icon
+- Updated UI logo (`apps/desktop/src/assets/is7mc-logo.png`, `192×192` transparent RGBA PNG, `47,028` bytes), favicon & boot preloader emblem (`apps/desktop/index.html`), and topbar `.brand-logo-img` (`28×28`, `styles.css`).
+- Generated full Tauri/Windows icon set in `apps/desktop/src-tauri/icons/`: `32x32.png`, `128x128.png`, `128x128@2x.png` (`256×256`), and multi-resolution PNG-in-ICO `icon.ico` (**7 sizes: `16, 24, 32, 48, 64, 128, 256` px**, `118,228` bytes); registered in `tauri.conf.json`.
+- Re-embedded the new icon resource into `ld-client-desktop.exe` (`6,351,360` bytes, SHA-256 `E0AFED57AD5BC58F7C549EC6B32D33675471D5F88CD22BC81A540171F1918D98`).
+- **Verification:** `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`, Windows `ExtractAssociatedIcon` verified at [exe-icon-v12-verified.png](docs/QA/runs/m1-20261220/exe-icon-v12-verified.png), live captures at [desktop-preloader-v12-verified.png](docs/QA/runs/m1-20261220/desktop-preloader-v12-verified.png) and [desktop-home-v12-verified.png](docs/QA/runs/m1-20261220/desktop-home-v12-verified.png).
+
 ## 0.7.3 — 2026-12-21
 
 ### Windows Deep Optimization & Instant Obsidian/Amber Boot Preloader

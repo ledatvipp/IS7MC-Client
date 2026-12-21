@@ -188,10 +188,9 @@ a:focus-visible {
 }
 
 .brand-logo-img {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
-  border-radius: 5px;
 }
 
 .brand-wordmark {
@@ -748,13 +747,12 @@ a:focus-visible {
 
 .promo-title {
   margin: 2px 0 0;
-  font-family: var(--font-body);
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: 0.01em;
-  line-height: 1.15;
-  color: #ffffff;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.78);
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4.2vw, 46px);
+  letter-spacing: 0.025em;
+  line-height: 1;
+  color: #ffd56b;
+  text-shadow: 0 2px 3px #06080f, 0 4px 16px #06080f;
 }
 
 .promo-subtitle {
