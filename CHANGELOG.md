@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 — 2026-12-21
+
+### Complete In-Game `IS7MC` Branding & Clean Splash Layout
+- **Language files (`en_us.json`, `vi_vn.json`):** rebranded `39` English and `29` Vietnamese display values (`playhorizon.dev` → `is7mc.net`, `Horizon` → `IS7MC`) while preserving all translation keys and CLI command names (`horizon-prepare`, `horizon-ctl`).
+- **F3 debug overlay, sign-in fallback & loading mark:** updated `game/interface/debug_lines.rs` (`IS7MC Client {v} ({v}/is7mc)`, `IS7MC GPU`, `IS7MC passes`, `IS7MC pass detail`), `debug_overlay.rs`, `net.rs` (`NOT_SIGNED_IN` → `IS7MC launcher`), and `game/interface/loading_mark.rs` (obsidian `0xFF0A_0C10` + IS7MC amber `0xFFF5_A524`).
+- **Clean splash screen & boot logs:** capped bottom-left boot logs in `boot_paint.rs` & `ui_theme.rs` from `24` to **`6` lines** so startup logs no longer overlap the centered `IS7 Client` wordmark; updated renderer/autotune/loading-screen logs to `IS7MC renderer:` / `IS7MC terrain autotune:` / `IS7MC:`.
+- **Preserved compatibility:** wire brand `"horizon"` and Launch API `0.1.1` (`--launch-api`, `"Horizon: crash report saved to "`) remain unchanged. Updated patch exported at `patches/horizon/is7mc-branding-and-pack-security.patch` (`71,726` bytes UTF-8).
+- **Verification:** `horizon-client.exe` rebuilt + `--strip-unneeded` (`281,587,290` → **`196,216,844` bytes**, SHA-256 `A6F5DB397E953E9D0A51BE4B56BAB02AC0E2FADF558B5F1410E725FC451557DC`), `--launch-api` exit `0`, live splash capture (`1136×679`, loading screen shown after `1,706 ms`, **zero overlap**, `IS7MC renderer:` logs) at `docs/QA/runs/m1-20261220/horizon-is7-splash-v2-verified.png`.
+
 ## 0.5.0 — 2026-12-21
 
 ### IS7 Client Rebrand, Horizon Upstream `7bb1dbb1` Sync, Resource Pack Hardening & Faster Cold Start

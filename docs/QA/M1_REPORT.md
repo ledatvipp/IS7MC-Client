@@ -12,10 +12,11 @@
    - Bản **v0.5.0** dời quét `java.exe -version` ra background thread → thời gian mở cửa sổ lạnh giảm còn **`2,683 ms`** (≤ `3,000 ms`), idle WorkingSet **`35.7 MiB`**.
    - Binary release **`D:\ldc-target\release\ld-client-desktop.exe`**: **`11,527,168` bytes**, SHA-256 `43CD16204FBD122007A6F8953D3E057C5CF7155BD4E62FF2A8EDC154B19A0A9C`.
    - Ảnh kiểm duyệt cửa sổ live: [desktop-home-v6-verified.png](runs/m1-20261220/desktop-home-v6-verified.png) & splash game [horizon-is7-splash-verified.png](runs/m1-20261220/horizon-is7-splash-verified.png).
-4. **Retest `T02` Horizon (`engines/horizon` branch `is7mc-fork` @ `7bb1dbb1` + patch `IS7 Client` & pack security):**
-   - **`horizon-client.exe`** (`281,591,631` → **`196,216,844` bytes**, SHA-256 `E75371A23173C7D5E6DEF9C04A2B4D587211BBF779D46D7CD380EEC2619E920F`) — `--launch-api` exit `0` (`0.1.1`, `minecraft: "26.4.1"`), live title bar & splash verified **`IS7 Client` / `IS7MC Network · Native Rust Engine`**.
+4. **Retest `T02` Horizon (`engines/horizon` branch `is7mc-fork` @ `7bb1dbb1` + patch `IS7 Client` / `IS7MC` & pack security):**
+   - **`horizon-client.exe`** (`281,587,290` → **`196,216,844` bytes**, SHA-256 `A6F5DB397E953E9D0A51BE4B56BAB02AC0E2FADF558B5F1410E725FC451557DC`) — `--launch-api` exit `0` (`0.1.1`, `minecraft: "26.4.1"`), live splash v2 verified **không còn đè chữ**, title **`IS7 Client`**, tagline **`IS7MC Network · Native Rust Engine`**, `en_us`/`vi_vn`/F3/loading mark/boot logs đổi sang **`IS7MC`**.
+   - Ảnh splash v2: [horizon-is7-splash-v2-verified.png](runs/m1-20261220/horizon-is7-splash-v2-verified.png).
    - **`horizon-prepare.exe`** (`4,854,807` → **`3,482,030` bytes**, SHA-256 `B50ACAEE90613C25AB62448451F0E21EBF36B208F77481A5DADF6897B96CD67E`) — `--root "D:\LD Client\engines\horizon" --launch-api` exit `0` (`0.1.1`, `java_major: 25`, `schema: 7`, `output_version: 5`).
-   - Patch UTF-8 đầy đủ lưu tại `patches/horizon/is7mc-branding-and-pack-security.patch` (LGPL-3.0).
+   - Patch UTF-8 đầy đủ lưu tại `patches/horizon/is7mc-branding-and-pack-security.patch` (`71,726` bytes, LGPL-3.0).
 5. **Android Shell Scaffold (`apps/android/`):** Kotlin + Jetpack Compose 3 nút + ModalBottomSheet + JNI bridge (`CoreBridge.kt`).
 
 ## Hạng mục còn `BLOCKED` (chưa được phép gắn `Stable`)

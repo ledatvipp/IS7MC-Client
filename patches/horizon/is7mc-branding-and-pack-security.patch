@@ -1,5 +1,698 @@
+diff --git a/crates/horizon-client-render/src/gfx.rs b/crates/horizon-client-render/src/gfx.rs
+index 9c0554b8..e258d7d4 100644
+--- a/crates/horizon-client-render/src/gfx.rs
++++ b/crates/horizon-client-render/src/gfx.rs
+@@ -3150,7 +3150,7 @@ pub use device::*;
+ /// only sign of where the game stopped. The log file is written unbuffered;
+ /// the flush is for loggers that buffer.
+ fn startup_step(step: std::fmt::Arguments) {
+-    log::info!("Horizon renderer: {step}");
++    log::info!("IS7MC renderer: {step}");
+     log::logger().flush();
+ }
+ /// How far the first frame on a new device got, for `startup_step`.
+@@ -3332,7 +3332,7 @@ impl Renderer {
+             let hdr_output = hdr::output(&caps);
+             if previous.is_none() {
+                 log::info!(
+-                    "Horizon renderer: HDR output {}",
++                    "IS7MC renderer: HDR output {}",
+                     hdr_output.map_or("not offered by this display", hdr::Output::name)
+                 );
+             }
+@@ -3378,7 +3378,7 @@ impl Renderer {
+                 && previous.is_none()
+             {
+                 log::info!(
+-                    "Horizon renderer: HDR output {} offscreen (HORIZON_HDR_OUTPUT)",
++                    "IS7MC renderer: HDR output {} offscreen (HORIZON_HDR_OUTPUT)",
+                     output.name()
+                 );
+             }
+@@ -3390,7 +3390,7 @@ impl Renderer {
+         let float_ok = draws_frame(adapter.get_texture_format_features(LINEAR_FRAME));
+         if request.linear_pack && !float_ok {
+             log::warn!(
+-                "Horizon renderer: the device can't draw a float frame; the shader API 0.2 pack runs on the 8-bit one"
++                "IS7MC renderer: the device can't draw a float frame; the shader API 0.2 pack runs on the 8-bit one"
+             );
+         }
+         let frame_gen_supported = frame_gen::FrameGen::supported(&adapter, &device);
+@@ -3443,7 +3443,7 @@ impl Renderer {
+         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
+         let sprite_arrays = layers.div_ceil(split).max(1);
+         if sprite_arrays > 1 {
+-            log::info!("Horizon: {layers} block textures in {sprite_arrays} arrays");
++            log::info!("IS7MC: {layers} block textures in {sprite_arrays} arrays");
+         }
+         let sprite_constants = [
+             ("SPRITE_ARRAYS", f64::from(sprite_arrays)),
+@@ -8088,7 +8088,7 @@ impl Renderer {
+         );
+         self.configure_failed = configured.is_err();
+         if let Err(e) = configured {
+-            log::warn!("Horizon renderer: the window surface did not configure ({e})");
++            log::warn!("IS7MC renderer: the window surface did not configure ({e})");
+             self.frame_gen.refused = true;
+             self.surface_refused();
+         }
+@@ -16154,7 +16154,7 @@ impl Renderer {
+                 && let Some(marker) = self.hdr_marker.take()
+             {
+                 let _ = std::fs::remove_file(marker);
+-                log::info!("Horizon renderer: HDR output presented its first frame");
++                log::info!("IS7MC renderer: HDR output presented its first frame");
+             }
+             if reconfigure {
+                 self.configure_surface();
+diff --git a/crates/horizon-client-render/src/gfx/mesh_autotune.rs b/crates/horizon-client-render/src/gfx/mesh_autotune.rs
+index 5abeed04..7e3c966e 100644
+--- a/crates/horizon-client-render/src/gfx/mesh_autotune.rs
++++ b/crates/horizon-client-render/src/gfx/mesh_autotune.rs
+@@ -724,7 +724,7 @@ pub(in crate::gfx) fn resolve_mesh_tune(
+                 MeshTuneConfig::default()
+             };
+             log::info!(
+-                "Horizon terrain autotune: using analytical default {} ({TUNE_ENV_VAR}=default)",
++                "IS7MC terrain autotune: using analytical default {} ({TUNE_ENV_VAR}=default)",
+                 cfg.tag()
+             );
+             return Some(TuneOutcome {
+@@ -755,7 +755,7 @@ pub(in crate::gfx) fn resolve_mesh_tune(
+         && (!mesh_enabled || config_fits_limits(profile.winner, &limits))
+     {
+         log::info!(
+-            "Horizon terrain autotune: cache hit {} (backend={}, mdi={:?}ns, flat={:?}ns, \
++            "IS7MC terrain autotune: cache hit {} (backend={}, mdi={:?}ns, flat={:?}ns, \
+              hiz={:?}/{:?}ns) for {} ({:?}, rev {rev}, calibrated in {} ms)",
+             profile.winner.tag(),
+             profile.recommended_backend.as_str(),
+@@ -802,7 +802,7 @@ pub(in crate::gfx) fn resolve_mesh_tune(
+             MeshTuneConfig::default()
+         };
+         log::info!(
+-            "Horizon terrain autotune: TIMESTAMP_QUERY unavailable; using analytical default {}",
++            "IS7MC terrain autotune: TIMESTAMP_QUERY unavailable; using analytical default {}",
+             cfg.tag()
+         );
+         return Some(TuneOutcome {
+@@ -877,7 +877,7 @@ pub(in crate::gfx) fn resolve_mesh_tune(
+             _ => "n/a".to_owned(),
+         };
+         log::info!(
+-            "Horizon terrain autotune: calibrated in {} ms on {} ({:?}) -> backend={} \
++            "IS7MC terrain autotune: calibrated in {} ms on {} ({:?}) -> backend={} \
+              (mdi={}, flat={}, mesh={}, hiz={hiz_text}) [{}]",
+             calibration_ms,
+             info.name,
+@@ -904,13 +904,13 @@ pub(in crate::gfx) fn resolve_mesh_tune(
+             };
+             if let Err(err) = save_cached_profile(cache_path, &profile) {
+                 log::warn!(
+-                    "Horizon terrain autotune: failed to save profile cache to {}: {err}",
++                    "IS7MC terrain autotune: failed to save profile cache to {}: {err}",
+                     cache_path.display()
+                 );
+             }
+         } else {
+             log::warn!(
+-                "Horizon terrain autotune: skipping cache save because calibration was incomplete \
++                "IS7MC terrain autotune: skipping cache save because calibration was incomplete \
+                  (shootout_complete={}, mesh_enabled={mesh_enabled}, mesh_shootout={}, mdi={}, flat={})",
+                 report.shootout_complete,
+                 report.mesh_shootout.is_some(),
+@@ -936,7 +936,7 @@ pub(in crate::gfx) fn resolve_mesh_tune(
+             MeshTuneConfig::default()
+         };
+         log::warn!(
+-            "Horizon terrain autotune: calibration produced no valid timings; caching analytical \
++            "IS7MC terrain autotune: calibration produced no valid timings; caching analytical \
+              fallback {}",
+             cfg.tag()
+         );
+@@ -955,7 +955,7 @@ pub(in crate::gfx) fn resolve_mesh_tune(
+         };
+         if let Err(err) = save_cached_profile(cache_path, &profile) {
+             log::warn!(
+-                "Horizon terrain autotune: failed to save fallback profile cache to {}: {err}",
++                "IS7MC terrain autotune: failed to save fallback profile cache to {}: {err}",
+                 cache_path.display()
+             );
+         }
+diff --git a/crates/horizon-client-render/src/gfx/mesh_autotune_bench.rs b/crates/horizon-client-render/src/gfx/mesh_autotune_bench.rs
+index 8a095522..2907f10c 100644
+--- a/crates/horizon-client-render/src/gfx/mesh_autotune_bench.rs
++++ b/crates/horizon-client-render/src/gfx/mesh_autotune_bench.rs
+@@ -936,7 +936,7 @@ pub(super) fn benchmark_candidates(req: BenchRequest<'_>) -> BenchmarkReport {
+     let ts_period = f64::from(queue.get_timestamp_period());
+     if !ts_period.is_finite() || ts_period <= 0.0 {
+         log::warn!(
+-            "Horizon terrain autotune: invalid timestamp period ({ts_period}); skipping calibration"
++            "IS7MC terrain autotune: invalid timestamp period ({ts_period}); skipping calibration"
+         );
+         return BenchmarkReport::default();
+     }
+diff --git a/crates/horizon-client-render/src/gfx/mesh_shader.rs b/crates/horizon-client-render/src/gfx/mesh_shader.rs
+index 20a0ed83..ac7dda81 100644
+--- a/crates/horizon-client-render/src/gfx/mesh_shader.rs
++++ b/crates/horizon-client-render/src/gfx/mesh_shader.rs
+@@ -2036,7 +2036,7 @@ impl MeshTerrain {
+             && outcome.recommended_backend != super::mesh_autotune::TerrainBackend::Mesh
+         {
+             log::info!(
+-                "Horizon terrain autotune: Auto selected {} for {} ({:?}; mdi={:?}ns, flat={:?}ns); \
++                "IS7MC terrain autotune: Auto selected {} for {} ({:?}; mdi={:?}ns, flat={:?}ns); \
+                  keeping non-mesh terrain pipeline",
+                 outcome.recommended_backend.as_str(),
+                 info.name,
+diff --git a/crates/horizon-client/assets/horizon/lang/en_us.json b/crates/horizon-client/assets/horizon/lang/en_us.json
+index f95d0fca..cdf6c75f 100644
+--- a/crates/horizon-client/assets/horizon/lang/en_us.json
++++ b/crates/horizon-client/assets/horizon/lang/en_us.json
+@@ -5,9 +5,9 @@
+   "horizon.no_resources.prepare": "Prepare them with horizon-prepare --prepare, or pass --resources <folder>.",
+   "horizon.no_resources.looked_in": "No prepared game files in %s",
+   "horizon.no_resources.quit": "Quit",
+-  "horizon.get_the_game.title": "Start Horizon from the launcher",
+-  "horizon.get_the_game.about": "This is the game the Horizon launcher installs and starts. On its own it has none of Minecraft's files, so it can't start.",
+-  "horizon.get_the_game.minecraft": "Horizon needs your own copy of Minecraft: Java Edition. The launcher signs you in and prepares the game files from it.",
++  "horizon.get_the_game.title": "Start IS7MC from the launcher",
++  "horizon.get_the_game.about": "This is the game the IS7MC launcher installs and starts. On its own it has none of Minecraft's files, so it can't start.",
++  "horizon.get_the_game.minecraft": "IS7MC needs your own copy of Minecraft: Java Edition. The launcher signs you in and prepares the game files from it.",
+   "horizon.get_the_game.download": "Download the launcher at %s, then press Play there.",
+   "horizon.get_the_game.button": "Download the launcher",
+   "horizon.extras.header.world": "World",
+@@ -129,11 +129,11 @@
+   "horizon.options.nintendo_buttons.position": "By Position",
+   "horizon.options.nintendo_buttons.letter": "By Letter",
+   "horizon.options.keyboard.auto": "Auto",
+-  "horizon.options.keyboard.horizon": "Horizon",
++  "horizon.options.keyboard.horizon": "IS7MC",
+   "horizon.options.keyboard.steam": "Steam",
+   "horizon.keybinds.owner.minecraft": "Minecraft",
+-  "horizon.keybinds.owner.horizon": "Horizon",
+-  "horizon.options.unavailable": "This feature is not yet available in Horizon.",
++  "horizon.keybinds.owner.horizon": "IS7MC",
++  "horizon.options.unavailable": "This feature is not yet available in IS7MC.",
+   "horizon.options.search": "Search settings...",
+   "horizon.studio.record.usage": "Usage: /studio record <start [name]|stop|status>",
+   "horizon.studio.record.started": "Studio recording started: %s",
+@@ -254,8 +254,8 @@
+   "horizon.radial.conflict": "Shared with another action: in play the menu takes that button. Press to pick another.",
+   "Radial Menu": "Radial Menu",
+   "Named pages of eight actions, held open with a button.": "Named pages of eight actions, held open with a button.",
+-  "horizon.pages.extras": "Horizon Extras",
+-  "horizon.pages.settings": "Horizon Settings",
++  "horizon.pages.extras": "IS7MC Extras",
++  "horizon.pages.settings": "IS7MC Settings",
+   "horizon.pages.studio": "Replay Studio",
+   "horizon.pages.agent": "AI Agent",
+   "horizon.split.leave": "Leave",
+@@ -276,23 +276,23 @@
+   "horizon.pages.music.other": "Other music",
+   "horizon.pages.music.empty": "No music tracks: the game's sounds are not loaded.",
+   "horizon.pages.music.tooltip": "The built-in tracks, by situation: play one now, or turn any off so the game stops picking it.",
+-  "horizon.pages.settings.tooltip": "Horizon's own settings: graphics, controllers, extras and mods.",
++  "horizon.pages.settings.tooltip": "IS7MC's own settings: graphics, controllers, extras and mods.",
+   "horizon.pages.studio.tooltip": "Browse saved recordings and their metadata.",
+   "horizon.pages.graphics.tooltip": "Graphics, simply: each setting says what it costs.",
+-  "horizon.pages.graphics_advanced.tooltip": "Every graphics setting, Horizon's included, with what each costs.",
++  "horizon.pages.graphics_advanced.tooltip": "Every graphics setting, IS7MC's included, with what each costs.",
+   "horizon.pages.controller.tooltip": "Controllers: their buttons, sticks, vibration and menu navigation.",
+   "horizon.pages.extras.tooltip": "Optional additions, all off by default: the game stays vanilla until you turn one on.",
+   "horizon.pages.agent.tooltip": "Let your own AI agent play: horizon-ctl and MCP clients on this computer.",
+   "horizon.pages.split_profiles.tooltip": "Who plays: a profile kept in this game folder.",
+   "horizon.pages.split_setup.tooltip": "The windows and monitors, and who plays where.",
+-  "horizon.pages.shader_packs.tooltip": "Shader packs from the shaderpacks folder: Horizon's own and those in the shaders/ format. One runs at a time.",
+-  "horizon.pages.mods.tooltip": "Mods made for Horizon, from the horizon-mods folder. Each runs in a sandbox.",
++  "horizon.pages.shader_packs.tooltip": "Shader packs from the shaderpacks folder: IS7MC's own and those in the shaders/ format. One runs at a time.",
++  "horizon.pages.mods.tooltip": "Mods made for IS7MC, from the horizon-mods folder. Each runs in a sandbox.",
+   "horizon.pages.open.controller": "Controller Settings...",
+   "horizon.pages.open.split_setup": "Splitscreen...",
+   "horizon.pages.open.extras": "Extras...",
+   "horizon.pages.open.mods": "Mods...",
+   "horizon.pages.open.agent": "AI Agent...",
+-  "horizon.pages.open.horizon_settings": "Horizon Settings...",
++  "horizon.pages.open.horizon_settings": "IS7MC Settings...",
+   "horizon.pages.open.studio": "Replay Studio...",
+   "horizon.studio.saved_recordings": "Saved Recordings",
+   "horizon.studio.empty": "No recordings found in the recordings folder.",
+@@ -309,7 +309,7 @@
+   "horizon.mods.browse.title": "Browse Mods",
+   "horizon.mods.browse.search": "Search mods...",
+   "horizon.mods.browse.project": "Mod",
+-  "horizon.mods.browse.loading": "Reading Horizon's mod registry...",
++  "horizon.mods.browse.loading": "Reading IS7MC's mod registry...",
+   "horizon.mods.browse.failed": "Couldn't read the mod registry: %s",
+   "horizon.mods.browse.none": "No mod found",
+   "horizon.mods.browse.has_update": " (update)",
+@@ -335,7 +335,7 @@
+   "horizon.multiplayer.invite_code": "Invite Code",
+   "horizon.multiplayer.relay": "Relay (optional)",
+   "Preset": "Preset",
+-  "Horizon Preset": "Horizon Preset",
++  "Horizon Preset": "IS7MC Preset",
+   "LOD Distance": "LOD Distance",
+   "Far Detail": "Far Detail",
+   "Cave Culling": "Cave Culling",
+@@ -365,9 +365,9 @@
+   "UI Brightness": "UI Brightness",
+   "Color Boost": "Color Boost",
+   "horizon.hdr.look": "Look",
+-  "horizon.hdr.look.horizon": "Horizon",
++  "horizon.hdr.look.horizon": "IS7MC",
+   "horizon.hdr.look.vanilla": "Vanilla",
+-  "Horizon: light sources and the sun shine past white. Vanilla: just as SDR.": "Horizon: light sources and the sun shine past white. Vanilla: just as SDR.",
++  "Horizon: light sources and the sun shine past white. Vanilla: just as SDR.": "IS7MC: light sources and the sun shine past white. Vanilla: just as SDR.",
+   "Battery Mode": "Battery Mode",
+   "Graphics API": "Graphics API",
+   "Terrain Pipeline": "Terrain Pipeline",
+@@ -415,7 +415,7 @@
+   "HDR": "HDR",
+   "Graphics": "Graphics",
+   "Done": "Done",
+-  "This feature is not yet available in Horizon.": "This feature is not yet available in Horizon.",
++  "This feature is not yet available in Horizon.": "This feature is not yet available in IS7MC.",
+   "Your display or system doesn't offer HDR output.": "Your display or system doesn't offer HDR output.",
+   "Turn HDR on to use it.": "Turn HDR on to use it.",
+   "The shader pack lights the world. Pick it under Shaders.": "The shader pack lights the world. Pick it under Shaders.",
+@@ -496,15 +496,15 @@
+   "Mesh data sent to the GPU per frame. Lower is smoother while loading.": "Mesh data sent to the GPU per frame. Lower is smoother while loading.",
+   "Frame rate and frame times over the game, with a graph.": "Frame rate and frame times over the game, with a graph.",
+   "horizon.multiplayer.finding_friend": "Finding your friend's world...",
+-  "horizon.multiplayer.not_signed_in": "This server is in online mode. Sign in with your Microsoft account in the Horizon launcher to join it.",
+-  "horizon.realms.not_signed_in": "Sign in with your Microsoft account in the Horizon launcher to play on Realms.",
++  "horizon.multiplayer.not_signed_in": "This server is in online mode. Sign in with your Microsoft account in the IS7MC launcher to join it.",
++  "horizon.realms.not_signed_in": "Sign in with your Microsoft account in the IS7MC launcher to play on Realms.",
+   "horizon.multiplayer.incoming_too_large": "The server sent more at once than the game can hold (%s bytes)",
+   "horizon.multiplayer.peer_state_too_large": "The server sent more state than the game can hold (%s)",
+   "horizon.multiplayer.session_rate_limited": "The authentication servers are busy. Retrying in %s s...",
+   "horizon.multiplayer.invalid_address": "Invalid server address: %s",
+   "horizon.multiplayer.build_mismatch": "This server runs %s; your game is %s.",
+-  "horizon.multiplayer.build_mismatch.build": "Horizon %s",
+-  "horizon.multiplayer.build_mismatch.older": "an older Horizon build",
++  "horizon.multiplayer.build_mismatch.build": "IS7MC %s",
++  "horizon.multiplayer.build_mismatch.older": "an older IS7MC build",
+   "horizon.multiplayer.build_mismatch.update_game": "Update your game to join.",
+   "horizon.multiplayer.build_mismatch.update_server": "The server needs updating to match your game.",
+   "horizon.multiplayer.build_mismatch.same_build": "Join with the build the server runs.",
+@@ -535,7 +535,7 @@
+   "Brighter-than-white output on an HDR display.": "Brighter-than-white output on an HDR display.",
+   "Results for \"%s\"": "Results for \"%s\"",
+   "No settings match.": "No settings match.",
+-  "horizon.plain.official": "Official Horizon with launcher, mods and updates: playhorizon.dev",
++  "horizon.plain.official": "Official IS7MC with launcher, mods and updates: is7mc.net",
+   "horizon.title.not_affiliated": "Not affiliated with Mojang or Microsoft",
+   "horizon.extras.header.third_person": "Third person",
+   "horizon.extras.header.inventory": "Inventory",
+@@ -583,7 +583,7 @@
+   "horizon.extras.sort.tooltip": "Sorts the inventory, chests, barrels, ender chests and shulker boxes in creative tab order, merging stacks.",
+   "horizon.extras.no_ai.tooltip": "Hides and turns off every AI feature: agent control, horizon-ctl and the MCP servers. The launcher's switch too.",
+   "horizon.extras.agent_control.tooltip": "Your own AI agent can play this game through horizon-ctl or an MCP client, on this computer only.",
+-  "horizon.extras.discord_presence.tooltip": "Shows Playing Horizon on your Discord profile while Discord runs: menus, single player or multiplayer, the dimension and the time played. Never a world's name or a server's address.",
++  "horizon.extras.discord_presence.tooltip": "Shows Playing IS7MC on your Discord profile while Discord runs: menus, single player or multiplayer, the dimension and the time played. Never a world's name or a server's address.",
+   "Calibrate...": "Calibrate...",
+   "Calibrate Anyway...": "Calibrate Anyway...",
+   "Use Automatic Setup": "Use Automatic Setup",
+@@ -761,12 +761,12 @@
+   "Ray Tracing": "Ray Tracing",
+   "Ray tracing for packs that use it: Auto as the pack asks, On always, Off never.": "Ray tracing for packs that use it: Auto as the pack asks, On always, Off never.",
+   "Shaders": "Shaders",
+-  "Shader packs, Horizon's and shaders/ folder ones, and their options.": "Shader packs, Horizon's and shaders/ folder ones, and their options.",
++  "Shader packs, Horizon's and shaders/ folder ones, and their options.": "Shader packs, IS7MC's and shaders/ folder ones, and their options.",
+   "Shader packs": "Shader packs",
+   "Installed": "Installed",
+   "Apply": "Apply",
+   "Reset all options": "Reset all options",
+-  "A Horizon shader pack.": "A Horizon shader pack.",
++  "A Horizon shader pack.": "A IS7MC shader pack.",
+   "An OptiFine or Iris shader pack.": "An OptiFine or Iris shader pack.",
+   "In use: press to turn shaders off.": "In use: press to turn shaders off.",
+   "Press to use it.": "Press to use it.",
+@@ -801,7 +801,7 @@
+   "Only with Anisotropic texture filtering.": "Only with Anisotropic texture filtering.",
+   "Only with the default resource pack.": "Only with the default resource pack.",
+   "Shader Packs...": "Shader Packs...",
+-  "Picks a shader pack, Horizon's or a shaders/ folder one, and sets its options.": "Picks a shader pack, Horizon's or a shaders/ folder one, and sets its options.",
++  "Picks a shader pack, Horizon's or a shaders/ folder one, and sets its options.": "Picks a shader pack, IS7MC's or a shaders/ folder one, and sets its options.",
+   "Reuses the pack shadow map when sun, view and world match. Off by default.": "Reuses the pack shadow map when sun, view and world match. Off by default.",
+   "Synchronous": "Synchronous",
+   "Asynchronous": "Asynchronous",
+@@ -879,7 +879,7 @@
+   "horizon.pack.options.impact.varies": "varies",
+   "horizon.extras.header.cosmetics": "Cosmetics",
+   "horizon.extras.cosmetics_mine": "My cosmetics",
+-  "horizon.extras.cosmetics_mine.tooltip": "Hidden: every Horizon player sees you without your cosmetics, you included. The same switch as the launcher's Wardrobe.",
++  "horizon.extras.cosmetics_mine.tooltip": "Hidden: every IS7MC player sees you without your cosmetics, you included. The same switch as the launcher's Wardrobe.",
+   "key.emote": "Emote Wheel",
+   "key.fullbright": "Toggle Fullbright",
+   "narration.recipe.grid_position": "Column %s, row %s",
+@@ -888,7 +888,7 @@
+   "horizon.emote_wheel.empty": "No emotes yet",
+   "horizon.emote_wheel.help": "Release or click to play · 1–8 · Esc closes",
+   "horizon.extras.cosmetics_others": "Other players' cosmetics",
+-  "horizon.extras.cosmetics_others.tooltip": "What other Horizon players wear: everything, only their name tag styles, or nothing. Hidden unless you own cosmetics, until you choose. Hidden, the game never asks what they wear.",
++  "horizon.extras.cosmetics_others.tooltip": "What other IS7MC players wear: everything, only their name tag styles, or nothing. Hidden unless you own cosmetics, until you choose. Hidden, the game never asks what they wear.",
+   "horizon.extras.cosmetics_hide_fx": "Hide other players' trails and auras",
+   "horizon.extras.cosmetics_hide_fx.tooltip": "Other players' trails and auras stay hidden; their other cosmetics still show. Off by default.",
+   "horizon.extras.cosmetics.shown": "Shown",
+@@ -901,10 +901,10 @@
+   "horizon.options.milliseconds": "%s ms",
+   "horizon.extras.cosmetics_solo": "In single player",
+   "horizon.extras.cosmetics_solo.tooltip": "Show your cosmetics and your name tag's badge in your single-player worlds too (your name tag with Own name tag). Off: only on servers.",
+-  "horizon.extras.horizon_marks": "Horizon logos",
+-  "horizon.extras.horizon_marks.tooltip": "Show the Horizon logo next to Horizon players: a small logo before the names of other players who use Horizon, above their heads and in the player list. Only Horizon players see it: servers receive nothing.",
+-  "horizon.extras.horizon_me": "Show me as Horizon",
+-  "horizon.extras.horizon_me.tooltip": "Show me as a Horizon player: other Horizon players see the logo by your name. On, the service answers anyone who asks about you that you played Horizon in the last 3 hours; off, it never reports you.",
++  "horizon.extras.horizon_marks": "IS7MC logos",
++  "horizon.extras.horizon_marks.tooltip": "Show the IS7MC logo next to IS7MC players: a small logo before the names of other players who use IS7MC, above their heads and in the player list. Only IS7MC players see it: servers receive nothing.",
++  "horizon.extras.horizon_me": "Show me as IS7MC",
++  "horizon.extras.horizon_me.tooltip": "Show me as a IS7MC player: other IS7MC players see the logo by your name. On, the service answers anyone who asks about you that you played IS7MC in the last 3 hours; off, it never reports you.",
+   "horizon.pages.pvp": "PvP & HUD",
+   "horizon.pages.pvp.tooltip": "Crosshair, HUD and PvP settings, all off by default. Nothing here shows what vanilla doesn't.",
+   "horizon.pages.open.pvp": "PvP & HUD...",
+@@ -1142,9 +1142,9 @@
+   "Always shows Nintendo buttons.": "Always shows Nintendo buttons.",
+   "A, on the right, confirms and jumps and B goes back, as on a Switch.": "A, on the right, confirms and jumps and B goes back, as on a Switch.",
+   "B, at the bottom, confirms and jumps and A goes back, as on other controllers.": "B, at the bottom, confirms and jumps and A goes back, as on other controllers.",
+-  "Opens Steam's keyboard on a Steam Deck under Steam, and Horizon's otherwise.": "Opens Steam's keyboard on a Steam Deck under Steam, and Horizon's otherwise.",
+-  "Always opens Horizon's keyboard.": "Always opens Horizon's keyboard.",
+-  "Opens Steam's keyboard when Steam started the game, and Horizon's otherwise.": "Opens Steam's keyboard when Steam started the game, and Horizon's otherwise.",
++  "Opens Steam's keyboard on a Steam Deck under Steam, and Horizon's otherwise.": "Opens Steam's keyboard on a Steam Deck under Steam, and IS7MC's otherwise.",
++  "Always opens Horizon's keyboard.": "Always opens IS7MC's keyboard.",
++  "Opens Steam's keyboard when Steam started the game, and Horizon's otherwise.": "Opens Steam's keyboard when Steam started the game, and IS7MC's otherwise.",
+   "The light on a DualSense or a DualShock 4 shows your health, from green through amber to red.": "The light on a DualSense or a DualShock 4 shows your health, from green through amber to red.",
+   "The light on a DualSense or a DualShock 4 changes with the dimension you're in.": "The light on a DualSense or a DualShock 4 changes with the dimension you're in.",
+   "A DualSense or a DualShock 4 keeps its own light.": "A DualSense or a DualShock 4 keeps its own light.",
+@@ -1192,7 +1192,7 @@
+   "horizon.recipe_transfer.no_room": "Inventory full",
+   "horizon.recipe_transfer.unavailable": "Recipe does not fit this menu",
+   "horizon.recipe_transfer.unsupported": "Server requires a known recipe",
+-  "horizon.debug.pass_detail.title": "Horizon pass detail (%s)",
++  "horizon.debug.pass_detail.title": "IS7MC pass detail (%s)",
+   "horizon.debug.pass_detail.inside_passes": "timestamps inside passes",
+   "horizon.debug.pass_detail.separate_passes": "separate passes, adds GPU time",
+   "horizon.debug.pass_detail.part": "%s › %s: %s ms",
+@@ -1214,7 +1214,7 @@
+   "horizon.perf.open_failed": "Could not open the profile: %s. %s",
+   "horizon.perf.not_found": "No saved profile named %s.",
+   "horizon.perf.error": "Profiler: %s",
+-  "horizon.perf.not_horizon": "this server isn't running Horizon",
++  "horizon.perf.not_horizon": "this server isn't running IS7MC",
+   "horizon.perf.denied": "a server profile needs operator level 4",
+   "horizon.perf.already_running": "the server is already running a profile",
+   "horizon.perf.not_running": "no server profile of yours is running",
+@@ -1351,7 +1351,7 @@
+   "horizon.mods.screen.copy_version": "Click to copy mod version",
+   "horizon.mods.screen.credits": "Credits: %s",
+   "horizon.mods.screen.homepage": "Homepage",
+-  "horizon.mods.screen.horizon.description": "Horizon is a Rust reimplementation of Minecraft: Java Edition. Mods in the horizon-mods folder run in a sandbox and extend it.",
++  "horizon.mods.screen.horizon.description": "IS7MC is a Rust reimplementation of Minecraft: Java Edition. Mods in the horizon-mods folder run in a sandbox and extend it.",
+   "horizon.mods.screen.issues": "Issues",
+   "horizon.mods.screen.license": "License: %s",
+   "horizon.mods.screen.license.none": "All Rights Reserved",
+diff --git a/crates/horizon-client/assets/horizon/lang/vi_vn.json b/crates/horizon-client/assets/horizon/lang/vi_vn.json
+index 05c8db27..4ac493ab 100644
+--- a/crates/horizon-client/assets/horizon/lang/vi_vn.json
++++ b/crates/horizon-client/assets/horizon/lang/vi_vn.json
+@@ -10,12 +10,12 @@
+   "The light on a DualSense or a DualShock 4 changes with the dimension you're in.": "Đèn của DualSense hoặc DualShock 4 đổi theo chiều không gian bạn đang ở.",
+   "The light on a DualSense or a DualShock 4 shows your health, from green through amber to red.": "Đèn của DualSense hoặc DualShock 4 hiển thị sức khỏe của bạn, từ xanh lá qua hổ phách đến đỏ.",
+   "A DualSense's triggers push back on bows and tools.": "Cò của DualSense đẩy lại khi dùng cung và dụng cụ.",
+-  "A Horizon shader pack.": "Một gói shader Horizon.",
++  "A Horizon shader pack.": "Một gói shader IS7MC.",
+   "A, on the right, confirms and jumps and B goes back, as on a Switch.": "A ở bên phải xác nhận và nhảy, B quay lại, như trên Switch.",
+   "Actions": "Hành động",
+   "Advanced": "Nâng cao",
+   "Already set up for your display. Only calibrate if HDR looks wrong.": "Đã được thiết lập cho màn hình của bạn. Chỉ hiệu chỉnh nếu HDR có vẻ sai.",
+-  "Always opens Horizon's keyboard.": "Luôn mở bàn phím của Horizon.",
++  "Always opens Horizon's keyboard.": "Luôn mở bàn phím của IS7MC.",
+   "Always shows Nintendo buttons.": "Luôn hiển thị nút Nintendo.",
+   "Always shows PlayStation buttons.": "Luôn hiển thị nút PlayStation.",
+   "Always shows Xbox buttons.": "Luôn hiển thị nút Xbox.",
+@@ -182,7 +182,7 @@
+   "Only with Anisotropic texture filtering.": "Chỉ khi dùng lọc kết cấu dị hướng.",
+   "Opaque Ice": "Băng đục",
+   "OpenGL": "OpenGL",
+-  "Opens Steam's keyboard on a Steam Deck under Steam, and Horizon's otherwise.": "Mở bàn phím của Steam trên Steam Deck khi chạy qua Steam, và bàn phím của Horizon trong các trường hợp khác.",
++  "Opens Steam's keyboard on a Steam Deck under Steam, and Horizon's otherwise.": "Mở bàn phím của Steam trên Steam Deck khi chạy qua Steam, và bàn phím của IS7MC trong các trường hợp khác.",
+   "Out of video memory: off until the next start.": "Hết bộ nhớ đồ họa: tắt cho đến lần khởi động sau.",
+   "Output": "đầu ra",
+   "Overlay": "Lớp phủ",
+@@ -193,7 +193,7 @@
+   "Performance": "Hiệu suất",
+   "Performance Overlay": "Lớp phủ hiệu suất",
+   "Pick a shader pack. Picking the one in use turns shaders off.": "Chọn một gói shader. Chọn gói đang dùng sẽ tắt shader.",
+-  "Picks a shader pack, Horizon's or a shaders/ folder one, and sets its options.": "Chọn một gói shader, của Horizon hoặc trong thư mục shaders/, và đặt tùy chọn của gói.",
++  "Picks a shader pack, Horizon's or a shaders/ folder one, and sets its options.": "Chọn một gói shader, của IS7MC hoặc trong thư mục shaders/, và đặt tùy chọn của gói.",
+   "Play": "Chơi",
+   "Player profile": "Hồ sơ người chơi",
+   "Power": "Quyền lực",
+@@ -236,7 +236,7 @@
+   "Settings made by the pack's author: they change only this pack.": "Cài đặt do tác giả gói tạo: chỉ thay đổi gói này.",
+   "Shader Packs...": "Gói đổ bóng...",
+   "Shader packs": "Gói shader",
+-  "Shader packs, Horizon's and shaders/ folder ones, and their options.": "Các gói shader, của Horizon và trong thư mục shaders/, cùng tùy chọn của chúng.",
++  "Shader packs, Horizon's and shaders/ folder ones, and their options.": "Các gói shader, của IS7MC và trong thư mục shaders/, cùng tùy chọn của chúng.",
+   "Shaders": "Shader",
+   "Shadow Cache": "Bộ nhớ đệm bóng tối",
+   "Sharpens the upscaled picture. Higher: crisper edges, more shimmer.": "Làm sắc nét hình ảnh đã nâng cấp. Cao hơn: cạnh rõ hơn, nhấp nháy nhiều hơn.",
+@@ -274,7 +274,7 @@
+   "The sky and weather, lighting, textures and the image.": "Bầu trời và thời tiết, ánh sáng, kết cấu và hình ảnh.",
+   "These settings belong to this player's profile.": "Các cài đặt này thuộc hồ sơ của người chơi này.",
+   "This button also does: %s": "Nút này cũng làm: %s",
+-  "This feature is not yet available in Horizon.": "Tính năng này chưa có ở Horizon.",
++  "This feature is not yet available in Horizon.": "Tính năng này chưa có ở IS7MC.",
+   "Threads that generate, light and mesh chunks. Next start.": "Các chủ đề tạo ra các khối ánh sáng và lưới. Bắt đầu tiếp theo.",
+   "Translucent Batching": "Trộn mờ",
+   "Turn HDR on to use it.": "Bật HDR để sử dụng.",
+@@ -378,7 +378,7 @@
+   "horizon.emote_wheel.help": "Thả hoặc nhấp để chơi · 1–8 · Esc để đóng",
+   "horizon.emote_wheel.title": "Biểu cảm",
+   "horizon.extras.agent_control": "Kiểm soát đại lý",
+-  "horizon.extras.agent_control.tooltip": "Tác nhân AI của riêng bạn chỉ có thể chơi trò chơi này thông qua Horizon-ctl hoặc ứng dụng khách MCP, trên máy tính này.",
++  "horizon.extras.agent_control.tooltip": "Tác nhân AI của riêng bạn chỉ có thể chơi trò chơi này thông qua horizon-ctl hoặc ứng dụng khách MCP, trên máy tính này.",
+   "horizon.extras.auto_reconnect": "Tự động kết nối lại",
+   "horizon.extras.auto_reconnect.tooltip": "Tham gia lại máy chủ sau khi mất kết nối hoặc khởi động lại, không bao giờ sau khi bị kick hoặc ban.",
+   "horizon.extras.chat_animation": "Trò chuyện mượt mà",
+@@ -391,13 +391,13 @@
+   "horizon.extras.cosmetics_hide_fx": "Ẩn vệt và hào quang của người chơi khác",
+   "horizon.extras.cosmetics_hide_fx.tooltip": "Vệt và hào quang của người chơi khác bị ẩn; các vật phẩm trang trí khác của họ vẫn hiển thị. Mặc định tắt.",
+   "horizon.extras.cosmetics_mine": "Mỹ phẩm của tôi",
+-  "horizon.extras.cosmetics_mine.tooltip": "Ẩn: mọi người chơi Horizon đều nhìn thấy bạn mà không có mỹ phẩm, bao gồm cả bạn. Công tắc tương tự như Tủ quần áo của bệ phóng.",
++  "horizon.extras.cosmetics_mine.tooltip": "Ẩn: mọi người chơi IS7MC đều nhìn thấy bạn mà không có mỹ phẩm, bao gồm cả bạn. Công tắc tương tự như Tủ quần áo của bệ phóng.",
+   "horizon.extras.cosmetics_others": "Mỹ phẩm của người chơi khác",
+-  "horizon.extras.cosmetics_others.tooltip": "Những gì người chơi Horizon khác mặc: mọi thứ, chỉ kiểu thẻ tên của họ hoặc không có gì. Ẩn, trò chơi không bao giờ hỏi họ mặc gì.",
++  "horizon.extras.cosmetics_others.tooltip": "Những gì người chơi IS7MC khác mặc: mọi thứ, chỉ kiểu thẻ tên của họ hoặc không có gì. Ẩn, trò chơi không bao giờ hỏi họ mặc gì.",
+   "horizon.extras.cosmetics_solo": "Trong chơi đơn",
+   "horizon.extras.cosmetics_solo.tooltip": "Hiển thị mỹ phẩm và huy hiệu trên thẻ tên của bạn cả trong thế giới chơi đơn (thẻ tên của bạn khi bật Thẻ tên riêng). Tắt: chỉ trên máy chủ.",
+   "horizon.extras.discord_presence": "Sự hiện diện phong phú của Discord",
+-  "horizon.extras.discord_presence.tooltip": "Hiển thị Playing Horizon trên hồ sơ Discord của bạn trong khi Discord chạy: menu, trình phát đơn hoặc nhiều người chơi, kích thước và thời gian chơi. Không bao giờ có tên thế giới hoặc địa chỉ máy chủ.",
++  "horizon.extras.discord_presence.tooltip": "Hiển thị Playing IS7MC trên hồ sơ Discord của bạn trong khi Discord chạy: menu, trình phát đơn hoặc nhiều người chơi, kích thước và thời gian chơi. Không bao giờ có tên thế giới hoặc địa chỉ máy chủ.",
+   "horizon.extras.dynamic_lights": "Đèn năng động",
+   "horizon.extras.dynamic_lights.tooltip": "Đuốc và các nguồn sáng khác được giữ, thả hoặc đốt sẽ chiếu sáng các khối xung quanh chúng.",
+   "horizon.extras.fullbright": "Ánh sáng đầy đủ",
+@@ -412,10 +412,10 @@
+   "horizon.extras.header.world": "Thế giới",
+   "horizon.extras.hide_block_particles": "Ẩn các hạt phá khối",
+   "horizon.extras.hide_block_particles.tooltip": "Ẩn các mảnh vụn vỡ ra từ một khối bị vỡ và vỡ vụn ra khỏi khối bạn khai thác. Các hạt khác ở lại.",
+-  "horizon.extras.horizon_marks": "Logo Horizon",
+-  "horizon.extras.horizon_marks.tooltip": "Hiển thị logo Horizon cạnh người chơi Horizon: một logo nhỏ trước tên những người chơi khác dùng Horizon, trên đầu họ và trong danh sách người chơi. Chỉ người chơi Horizon thấy: máy chủ không nhận được gì.",
+-  "horizon.extras.horizon_me": "Hiển thị tôi là người chơi Horizon",
+-  "horizon.extras.horizon_me.tooltip": "Hiển thị tôi là người chơi Horizon: người chơi Horizon khác thấy logo cạnh tên bạn. Bật, dịch vụ sẽ trả lời bất kỳ ai hỏi về bạn rằng bạn đã chơi Horizon trong 3 giờ qua; tắt, dịch vụ không bao giờ báo về bạn.",
++  "horizon.extras.horizon_marks": "Logo IS7MC",
++  "horizon.extras.horizon_marks.tooltip": "Hiển thị logo IS7MC cạnh người chơi IS7MC: một logo nhỏ trước tên những người chơi khác dùng IS7MC, trên đầu họ và trong danh sách người chơi. Chỉ người chơi IS7MC thấy: máy chủ không nhận được gì.",
++  "horizon.extras.horizon_me": "Hiển thị tôi là người chơi IS7MC",
++  "horizon.extras.horizon_me.tooltip": "Hiển thị tôi là người chơi IS7MC: người chơi IS7MC khác thấy logo cạnh tên bạn. Bật, dịch vụ sẽ trả lời bất kỳ ai hỏi về bạn rằng bạn đã chơi IS7MC trong 3 giờ qua; tắt, dịch vụ không bao giờ báo về bạn.",
+   "horizon.extras.mouse_tweaks": "Điều khiển tinh chỉnh chuột",
+   "horizon.extras.mouse_tweaks.tooltip": "Kéo phải đặt một vị trí trên mỗi ô, kéo trái sẽ tập hợp vật phẩm đã giữ, Shift + kéo trái sẽ di chuyển từng ô.",
+   "horizon.extras.mouse_tweaks_wheel": "Bánh xe cuộn di chuyển các mục",
+@@ -423,7 +423,7 @@
+   "horizon.extras.music_page": "Trang âm nhạc",
+   "horizon.extras.music_page.tooltip": "Âm nhạc & Âm thanh có trang Âm nhạc...: phát bất kỳ bản nhạc tích hợp nào ngay bây giờ hoặc tắt một bản nhạc để trò chơi ngừng chọn bản nhạc đó. Không có gì thay đổi cho đến khi bạn tắt một bản nhạc.",
+   "horizon.extras.no_ai": "Không có AI",
+-  "horizon.extras.no_ai.tooltip": "Ẩn và tắt mọi tính năng AI: kiểm soát tác nhân, Horizon-ctl và máy chủ MCP. Công tắc của launcher cũng vậy.",
++  "horizon.extras.no_ai.tooltip": "Ẩn và tắt mọi tính năng AI: kiểm soát tác nhân, horizon-ctl và máy chủ MCP. Công tắc của launcher cũng vậy.",
+   "horizon.extras.own_name_tag": "Thẻ tên riêng",
+   "horizon.extras.own_name_tag.tooltip": "Hiển thị tên của bạn phía trên đầu ở ngôi thứ ba, như những người chơi khác nhìn thấy. Ẩn khi máy chủ ẩn tên nhóm của bạn hoặc bạn vô hình.",
+   "horizon.extras.pack_browser": "Trình duyệt gói tài nguyên",
+@@ -471,7 +471,7 @@
+   "horizon.mods.browse.installed": "Đã cài đặt",
+   "horizon.mods.browse.installing": "Đang cài...",
+   "horizon.mods.browse.is_installed": " (đã cài)",
+-  "horizon.mods.browse.loading": "Đang đọc danh mục mod của Horizon...",
++  "horizon.mods.browse.loading": "Đang đọc danh mục mod của IS7MC...",
+   "horizon.mods.browse.none": "Không tìm thấy mod nào",
+   "horizon.mods.browse.open_page": "Mở trang",
+   "horizon.mods.browse.project": "Mod",
+@@ -492,7 +492,7 @@
+   "horizon.multiplayer.invite_code": "Mã mời",
+   "horizon.multiplayer.join": "Tham gia",
+   "horizon.multiplayer.join_friend": "Tham gia cùng một người bạn",
+-  "horizon.multiplayer.not_signed_in": "Máy chủ này đang ở chế độ trực tuyến. Đăng nhập bằng tài khoản Microsoft của bạn trong trình khởi chạy Horizon để tham gia.",
++  "horizon.multiplayer.not_signed_in": "Máy chủ này đang ở chế độ trực tuyến. Đăng nhập bằng tài khoản Microsoft của bạn trong trình khởi chạy IS7MC để tham gia.",
+   "horizon.multiplayer.relay": "Rơle (tùy chọn)",
+   "horizon.options.adaptive_triggers": "Trình kích hoạt thích ứng",
+   "horizon.options.button_glyphs": "Biểu tượng nút",
+@@ -510,7 +510,7 @@
+   "horizon.options.invert_x": "Đảo trục nhìn X",
+   "horizon.options.invert_y": "Đảo trục nhìn Y",
+   "horizon.options.keyboard.auto": "Tự động",
+-  "horizon.options.keyboard.horizon": "Horizon",
++  "horizon.options.keyboard.horizon": "IS7MC",
+   "horizon.options.keyboard.steam": "hơi nước",
+   "horizon.options.lightbar": "thanh đèn",
+   "horizon.options.lightbar.dimension": "Kích thước",
+@@ -532,7 +532,7 @@
+   "horizon.options.sneak_button": "Nút lén lút",
+   "horizon.options.three_d_skin_layers": "Lớp da 3D",
+   "horizon.options.trigger_threshold": "Ngưỡng cò",
+-  "horizon.options.unavailable": "Tính năng này chưa có ở Horizon.",
++  "horizon.options.unavailable": "Tính năng này chưa có ở IS7MC.",
+   "horizon.options.vibration": "Rung",
+   "horizon.osk.close": "Đóng",
+   "horizon.osk.delete": "Xóa",
+@@ -570,15 +570,15 @@
+   "horizon.pack.searchHint": "Tìm kiếm Modrinth...",
+   "horizon.pad.notice.connected.press": "Nhấn để dùng",
+   "horizon.pages.agent": "Đặc vụ AI",
+-  "horizon.pages.agent.tooltip": "Hãy để tác nhân AI của riêng bạn chơi: máy khách Horizon-ctl và MCP trên máy tính này.",
++  "horizon.pages.agent.tooltip": "Hãy để tác nhân AI của riêng bạn chơi: máy khách horizon-ctl và MCP trên máy tính này.",
+   "horizon.pages.controller": "Cài đặt bộ điều khiển",
+   "horizon.pages.controller.tooltip": "Bộ điều khiển: các nút, gậy, độ rung và điều hướng menu.",
+-  "horizon.pages.extras": "Tiện ích bổ sung của Horizon",
++  "horizon.pages.extras": "Tiện ích bổ sung của IS7MC",
+   "horizon.pages.extras.tooltip": "Các bổ sung tùy chọn, tất cả đều bị tắt theo mặc định: trò chơi vẫn giữ nguyên cho đến khi bạn bật một trò chơi.",
+   "horizon.pages.graphics.tooltip": "Đồ họa, đơn giản là: mỗi cài đặt cho biết giá của nó.",
+-  "horizon.pages.graphics_advanced.tooltip": "Mọi cài đặt đồ họa, bao gồm cả Horizon, với giá của từng cài đặt.",
++  "horizon.pages.graphics_advanced.tooltip": "Mọi cài đặt đồ họa, bao gồm cả IS7MC, với giá của từng cài đặt.",
+   "horizon.pages.mods": "mod",
+-  "horizon.pages.mods.tooltip": "Các mod được tạo cho Horizon, từ thư mục Horizon-mods. Mỗi cái chạy trong hộp cát và tắt cho đến khi bạn bật nó lên.",
++  "horizon.pages.mods.tooltip": "Các mod được tạo cho IS7MC, từ thư mục horizon-mods. Mỗi cái chạy trong hộp cát và tắt cho đến khi bạn bật nó lên.",
+   "horizon.pages.music": "Âm nhạc",
+   "horizon.pages.music.boss": "Ông chủ",
+   "horizon.pages.music.creative": "sáng tạo",
+@@ -596,7 +596,7 @@
+   "horizon.pages.open.agent": "Đặc vụ AI...",
+   "horizon.pages.open.controller": "Cài đặt bộ điều khiển...",
+   "horizon.pages.open.extras": "Tiện ích bổ sung...",
+-  "horizon.pages.open.horizon_settings": "Cài đặt Horizon...",
++  "horizon.pages.open.horizon_settings": "Cài đặt IS7MC...",
+   "horizon.pages.open.mods": "Mod...",
+   "horizon.pages.open.music": "Âm nhạc...",
+   "horizon.pages.open.pvp": "PvP & HUD...",
+@@ -604,11 +604,11 @@
+   "horizon.pages.open.studio": "Studio phát lại...",
+   "horizon.pages.pvp": "PvP & HUD",
+   "horizon.pages.pvp.tooltip": "Cài đặt tâm ngắm, HUD và PvP, mặc định đều tắt. Không có gì ở đây hiển thị thứ bản gốc không có.",
+-  "horizon.pages.settings": "Cài đặt Horizon",
+-  "horizon.pages.settings.tooltip": "Cài đặt riêng của Horizon: đồ họa, bộ điều khiển, tính năng bổ sung và mod.",
++  "horizon.pages.settings": "Cài đặt IS7MC",
++  "horizon.pages.settings.tooltip": "Cài đặt riêng của IS7MC: đồ họa, bộ điều khiển, tính năng bổ sung và mod.",
+   "horizon.pages.shader_options": "Tùy chọn đổ bóng",
+   "horizon.pages.shader_packs": "Gói đổ bóng",
+-  "horizon.pages.shader_packs.tooltip": "Gói Shader từ thư mục shaderpacks: của Horizon và những gói ở định dạng shader/. Một người chạy một lúc.",
++  "horizon.pages.shader_packs.tooltip": "Gói Shader từ thư mục shaderpacks: của IS7MC và những gói ở định dạng shader/. Một người chạy một lúc.",
+   "horizon.pages.split_profiles": "Ai đang chơi?",
+   "horizon.pages.split_profiles.tooltip": "Ai chơi: hồ sơ được lưu trong thư mục trò chơi này.",
+   "horizon.pages.split_settings": "Cài đặt chia đôi màn hình",
+@@ -616,7 +616,7 @@
+   "horizon.pages.split_setup.tooltip": "Cửa sổ và màn hình, ai chơi ở đâu.",
+   "horizon.pages.studio": "Studio phát lại",
+   "horizon.pages.studio.tooltip": "Duyệt các bản ghi đã lưu và thông tin của chúng.",
+-  "horizon.plain.official": "Horizon chính thức với trình khởi chạy, mod và cập nhật: playhorizon.dev",
++  "horizon.plain.official": "IS7MC chính thức với trình khởi chạy, mod và cập nhật: is7mc.net",
+   "horizon.pvp.chat_compact": "Trò chuyện gọn",
+   "horizon.pvp.chat_compact.tooltip": "Tin nhắn lặp liên tiếp chỉ hiện một lần, kèm số lần xuất hiện: (x3).",
+   "horizon.pvp.chat_copy": "Nhấp để sao chép",
+@@ -808,7 +808,7 @@
+   "horizon.pvp.weather.clear": "Trời quang",
+   "horizon.pvp.weather.rain": "Mưa",
+   "horizon.pvp.weather.thunder": "Sấm sét",
+-  "horizon.realms.not_signed_in": "Đăng nhập bằng tài khoản Microsoft trong trình khởi chạy Horizon để chơi trên Realms.",
++  "horizon.realms.not_signed_in": "Đăng nhập bằng tài khoản Microsoft trong trình khởi chạy IS7MC để chơi trên Realms.",
+   "horizon.recipe_transfer.missing": "Thiếu vật phẩm",
+   "horizon.recipe_transfer.no_room": "Kho đồ đầy",
+   "horizon.recipe_transfer.unavailable": "Công thức không vừa menu này",
+diff --git a/crates/horizon-client/src/debug_overlay.rs b/crates/horizon-client/src/debug_overlay.rs
+index e4bf9bd7..7eeda7de 100644
+--- a/crates/horizon-client/src/debug_overlay.rs
++++ b/crates/horizon-client/src/debug_overlay.rs
+@@ -713,7 +713,7 @@ mod tests {
+         assert_eq!(
+             lines,
+             [
+-                "Horizon pass detail (timestamps inside passes)",
++                "IS7MC pass detail (timestamps inside passes)",
+                 "GPU culling › cull: 0.31 ms",
+                 "P3: 1.00M fragments, 4000.00 per pixel, 1.00k vertices, 300 of 400 triangles kept",
+                 "  a: 600k fragments, 2400.00 per pixel, 1.00k vertices, 300 of 400 triangles kept",
+@@ -741,7 +741,7 @@ mod tests {
+         assert_eq!(
+             lines,
+             [
+-                "Horizon pass detail (separate passes, adds GPU time)",
++                "IS7MC pass detail (separate passes, adds GPU time)",
+                 "GPU counters: Vulkan only"
+             ]
+         );
+diff --git a/crates/horizon-client/src/game/interface/debug_lines.rs b/crates/horizon-client/src/game/interface/debug_lines.rs
+index ec86a607..69f57a40 100644
+--- a/crates/horizon-client/src/game/interface/debug_lines.rs
++++ b/crates/horizon-client/src/game/interface/debug_lines.rs
+@@ -72,7 +72,7 @@ impl Game<'_> {
+                 }
+                 "fps" => self.debug_fps_line(d),
+                 "game_version" => d.priority(format!(
+-                    "Minecraft {v} ({v}/horizon)",
++                    "IS7MC Client {v} ({v}/is7mc)",
+                     v = horizon_client::save::VERSION_NAME
+                 )),
+                 "gpu_utilization" => d.line(overlay::gpu_line(self.gpu_utilization)),
+@@ -176,10 +176,10 @@ impl Game<'_> {
+                     }
+                     // Horizon's own passes, in a group of their own.
+                     let own_lines = self.renderer.as_ref().map_or_else(Vec::new, |r| {
+-                        overlay::labelled_pass_lines("Horizon GPU", &r.own_pass_times())
++                        overlay::labelled_pass_lines("IS7MC GPU", &r.own_pass_times())
+                     });
+                     if self.debug && !own_lines.is_empty() {
+-                        d.group("Horizon passes", own_lines);
++                        d.group("IS7MC passes", own_lines);
+                     }
+                     let detail_lines = self.renderer.as_ref().map_or_else(Vec::new, |r| {
+                         let support = r.pass_detail_support().filter(|_| r.pass_detail());
+@@ -192,7 +192,7 @@ impl Game<'_> {
+                         })
+                     });
+                     if self.debug && !detail_lines.is_empty() {
+-                        d.group("Horizon pass detail", detail_lines);
++                        d.group("IS7MC pass detail", detail_lines);
+                     }
+                 }
+                 "tps" => self.debug_tps_line(d),
+diff --git a/crates/horizon-client/src/game/interface/loading_mark.rs b/crates/horizon-client/src/game/interface/loading_mark.rs
+index 6c897e19..98d10b7e 100644
+--- a/crates/horizon-client/src/game/interface/loading_mark.rs
++++ b/crates/horizon-client/src/game/interface/loading_mark.rs
+@@ -5,13 +5,13 @@ use horizon_client::level_loading::{LogoFill, logo_layout};
+ use mod_api::LoadingOverlayStyle;
+ 
+ /// Horizon's tile color (`docs/media/brand/icon.svg`), as ARGB.
+-const TILE: u32 = 0xFF16_181F;
++const TILE: u32 = 0xFF0A_0C10;
+ /// The mark (`docs/media/brand/mark-dark.svg`) as ARGB: the stems above the line.
+ const STEM: u32 = 0xFFEC_EDF3;
+ /// The stems' reflection below the line, at 36 % strength.
+ const REFLECTION: u32 = 0x5CEC_EDF3;
+ /// The horizon line in Horizon's violet.
+-const LINE: u32 = 0xFF9A_86FF;
++const LINE: u32 = 0xFFF5_A524;
+ 
+ /// Put Horizon's tile color behind the overlay (black stays when the Monochrome Logo option
+ /// is on), and return the mark for a GUI `w` x `h`: on the brand's 16 grid, scaled from the
 diff --git a/crates/horizon-client/src/game/runtime/loading_screen.rs b/crates/horizon-client/src/game/runtime/loading_screen.rs
-index 5a984858..57d977b6 100644
+index 5a984858..d6ff7a75 100644
 --- a/crates/horizon-client/src/game/runtime/loading_screen.rs
 +++ b/crates/horizon-client/src/game/runtime/loading_screen.rs
 @@ -120,7 +120,7 @@ impl Loading {
@@ -11,6 +704,23 @@ index 5a984858..57d977b6 100644
          // Wayland names the window by its app id, which the horizon.desktop entry matches.
          #[cfg(target_os = "linux")]
          let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
+@@ -339,14 +339,14 @@ impl Loading {
+                     self.title_drawn = true;
+                 }
+                 Ok(_) => {}
+-                Err(e) => log::warn!("Horizon: loading screen frame failed: {e}"),
++                Err(e) => log::warn!("IS7MC: loading screen frame failed: {e}"),
+             }
+         }
+         if !self.shown {
+             self.shown = true;
+             startup::mark("loading_screen.shown");
+             log::info!(
+-                "Horizon: loading screen shown after {} ms",
++                "IS7MC: loading screen shown after {} ms",
+                 self.started.elapsed().as_millis()
+             );
+         }
 diff --git a/crates/horizon-client/src/game/runtime/no_resources.rs b/crates/horizon-client/src/game/runtime/no_resources.rs
 index 22da77b7..dbe73e9d 100644
 --- a/crates/horizon-client/src/game/runtime/no_resources.rs
@@ -37,6 +747,19 @@ index 94c801ec..6c3bf2c6 100644
          // Wayland names the window by its app id, which the horizon.desktop entry matches.
          #[cfg(target_os = "linux")]
          let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
+diff --git a/crates/horizon-client/src/net.rs b/crates/horizon-client/src/net.rs
+index ee7b665f..0d593bb4 100644
+--- a/crates/horizon-client/src/net.rs
++++ b/crates/horizon-client/src/net.rs
+@@ -1033,7 +1033,7 @@ fn status(send: &ingress::Producer<Event>, text: &str) {
+ }
+ 
+ /// Shown when an online-mode server asks a client without an account to authenticate.
+-pub const NOT_SIGNED_IN: &str = "This server is in online mode. Sign in with your Microsoft account in the Horizon launcher to join it.";
++pub const NOT_SIGNED_IN: &str = "This server is in online mode. Sign in with your Microsoft account in the IS7MC launcher to join it.";
+ 
+ /// A translation, or the key itself (Language.getOrDefault).
+ fn tr(lang: &Language, key: &str) -> String {
 diff --git a/crates/horizon-client/src/server_packs.rs b/crates/horizon-client/src/server_packs.rs
 index adc22f57..3589e155 100644
 --- a/crates/horizon-client/src/server_packs.rs
@@ -333,7 +1056,7 @@ index efdd8384..e565a0a3 100644
 +    }
  }
 diff --git a/crates/horizon-client/src/ui_theme.rs b/crates/horizon-client/src/ui_theme.rs
-index e8a6fd58..ed5c87d1 100644
+index e8a6fd58..9bcaf7a3 100644
 --- a/crates/horizon-client/src/ui_theme.rs
 +++ b/crates/horizon-client/src/ui_theme.rs
 @@ -747,6 +747,7 @@ impl<'a> Ui<'a> {
@@ -369,8 +1092,17 @@ index e8a6fd58..ed5c87d1 100644
      );
      ui.finish();
  }
+@@ -794,7 +802,7 @@ pub fn draw_boot_log(atlas: &HudAtlas, batch: &mut HudBatch, logs: &[String]) {
+     let mut ui = Ui::new(atlas, batch, (0.0, 0.0));
+     let (size, line, pad) = (micro(), micro() * 1.5, 16.0);
+     let max_w = ui.w / 2.0;
+-    let max_rows = (((ui.h - pad) / line) as usize).clamp(1, 24);
++    let max_rows = (((ui.h - pad) / line) as usize).clamp(1, 6);
+     let mut y = ui.h - pad - line;
+     let mut drawn = 0;
+     'lines: for text in logs.iter().rev() {
 diff --git a/crates/horizon-threads/src/boot_paint.rs b/crates/horizon-threads/src/boot_paint.rs
-index 41f84202..f90f800d 100644
+index 41f84202..5bbcfdbd 100644
 --- a/crates/horizon-threads/src/boot_paint.rs
 +++ b/crates/horizon-threads/src/boot_paint.rs
 @@ -21,6 +21,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
@@ -402,3 +1134,12 @@ index 41f84202..f90f800d 100644
          let tagline_top = top + size * 1.45 + small * 0.6;
          let mut tagline_rect = RECT {
              left: 0,
+@@ -163,7 +165,7 @@ pub fn paint(hwnd: isize, semibold: &'static [u8], mono: &'static [u8], logs: &[
+         let console = face(line as i32, 400, "Geist Mono");
+         let old_console = SelectObject(hdc, console);
+         SetTextColor(hdc, CONSOLE);
+-        let max_rows = (((h - pad) / line) as usize).clamp(1, 24);
++        let max_rows = (((h - pad) / line) as usize).clamp(1, 6);
+         let mut y = h - pad;
+         let mut drawn = 0;
+         'lines: for text in logs.iter().rev() {

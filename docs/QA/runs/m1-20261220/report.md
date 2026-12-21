@@ -11,7 +11,7 @@
 | Artifact | Path | Size (bytes) | SHA-256 |
 |---|---|---:|---|
 | Desktop Launcher (`ld-client-desktop.exe`, v0.5.0 fast cold start + resource pack guard) | `D:\ldc-target\release\ld-client-desktop.exe` | `11,527,168` | `43CD16204FBD122007A6F8953D3E057C5CF7155BD4E62FF2A8EDC154B19A0A9C` |
-| IS7 Client Native Engine (`horizon-client.exe`, fork `7bb1dbb1` + `IS7 Client` + SSRF/ZIP guard, stripped) | `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\horizon-client.exe` | `196,216,844` | `E75371A23173C7D5E6DEF9C04A2B4D587211BBF779D46D7CD380EEC2619E920F` |
+| IS7 Client Native Engine (`horizon-client.exe`, fork `7bb1dbb1` + full `IS7MC` rebrand + splash fix + SSRF/ZIP guard, stripped) | `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\horizon-client.exe` | `196,216,844` | `A6F5DB397E953E9D0A51BE4B56BAB02AC0E2FADF558B5F1410E725FC451557DC` |
 | Upstream Horizon Preparer (staged, `--strip-unneeded`, unedited src) | `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\horizon-prepare.exe` | `3,482,030` | `B50ACAEE90613C25AB62448451F0E21EBF36B208F77481A5DADF6897B96CD67E` |
 
 > Cả `horizon-client.exe` và `horizon-prepare.exe` đã được stage tại `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\` (gitignored).
@@ -28,7 +28,7 @@
 | `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **5/5 passed** | — |
 | `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** (CSS `68.82 kB`, `dist/` = 52 files) | — |
 | `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`11,527,168` bytes, cold start **`2,683 ms`** ≤ `3,000 ms`, idle WS **35.7 MiB** ≤ 150 MiB) | [desktop-home-v6-verified.png](desktop-home-v6-verified.png) |
-| `engines/horizon`: `horizon-client.exe` live splash & `--launch-api` | `0` | **PASS** (`TITLE='IS7 Client'`, splash `IS7 Client` / `IS7MC Network · Native Rust Engine`, Vulkan Iris Xe first frame presented) | [horizon-is7-splash-verified.png](horizon-is7-splash-verified.png) |
+| `engines/horizon`: `horizon-client.exe` live splash v2 & `--launch-api` | `0` | **PASS** (`TITLE='IS7 Client'`, splash `IS7 Client` / `IS7MC Network · Native Rust Engine`, **6-line boot log zero overlap**, `IS7MC renderer:` logs, loading screen in `1,706 ms`) | [horizon-is7-splash-v2-verified.png](horizon-is7-splash-v2-verified.png) |
 | `engines/horizon`: `horizon-client.exe --launch-api` | `0` | **PASS** (Launch API `0.1.1`, `minecraft: "26.4.1"`, `horizon: "0.1.0"`, flags verified verbatim) | — |
 | `engines/horizon`: `horizon-prepare.exe --root "D:\LD Client\engines\horizon" --launch-api` | `0` | **PASS** (Launch API `0.1.1`, `minecraft: "26.4.1"`, `java_major: 25`, `schema: 7`, `output_version: 5`) | [t02-retest-gnu.log](logs/t02-retest-gnu.log) |
 | Live Mojang & Fabric metadata check | `0` | **PASS** (`version_manifest_v2.json` latest `26.4.1`, `1.21.11` found; `meta.fabricmc.net` 255 loaders for `1.21.11`, latest `0.20.1`) | — |
