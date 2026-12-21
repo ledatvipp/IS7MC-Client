@@ -1,6 +1,7 @@
 package net.is7mc.ldclient.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,8 @@ import net.is7mc.ldclient.core.LauncherUiState
 import net.is7mc.ldclient.core.ProfileState
 import net.is7mc.ldclient.core.SheetRoute
 import net.is7mc.ldclient.core.TouchControlConfig
+import net.is7mc.ldclient.platform.CrashReporter
+import net.is7mc.ldclient.platform.GameFileManager
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = LauncherRepository(application)
@@ -21,6 +24,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     init {
+        CrashReporter.install(application)
         viewModelScope.launch {
             _uiState.value = repository.loadInitialState()
         }
@@ -102,6 +106,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun saveTouchControls(config: TouchControlConfig) {
         viewModelScope.launch {
             _uiState.value = repository.saveTouchControls(_uiState.value, config)
+        }
+    }
+
+    fun importResourcePack(uri: Uri) {
+        viewModelScope.launch {
+            val fileName = "pack-${System.currentTimeMillis()}.zip"
+            val result = GameFileManager.importResourcePackZip(getApplication(), uri, fileName)
+            result.onSuccess { file ->
+                _uiState.update {
+                    it.copy(
+                        statusNotice = if (it.language == AppLanguage.VI) {
+                            "Đã kiểm tra an toàn & nhập Resource Pack: ${file.name}"
+                        } else {
+                            "Verified & imported Resource Pack: ${file.name}"
+                        },
+                        errorMessage = null,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(errorMessage = err.message ?: "Không thể nhập Resource Pack.")
+                }
+            }
         }
     }
 }

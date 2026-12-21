@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Strict allowlist: share only redacted diagnostics and crash reports -->
+    <files-path name="diagnostics" path="is7mc-core/diagnostics/" />
+    <files-path name="crash_reports" path="crash-reports/" />
+</paths>

@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.is7mc.ldclient.CoreBridge
+import net.is7mc.ldclient.platform.DeviceProbe
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -20,6 +21,7 @@ class LauncherRepository(context: Context) {
     private val fallbackFile = File(appContext.filesDir, "android-shell-state.json")
 
     suspend fun loadInitialState(): LauncherUiState = withContext(Dispatchers.IO) {
+        val deviceCaps = DeviceProbe.inspect(appContext)
         val bridgeState = CoreBridge.ensureLoaded()
         if (bridgeState is CoreBridge.BridgeAvailability.Loaded) {
             coreDataDir.mkdirs()
@@ -35,11 +37,12 @@ class LauncherRepository(context: Context) {
                         initialized = true,
                         bridge = bridgeState,
                         touchControls = loadTouchControls(),
+                        deviceCapabilities = deviceCaps,
                     )
                 }
             }
         }
-        loadFallbackState(bridgeState)
+        loadFallbackState(bridgeState).copy(deviceCapabilities = deviceCaps)
     }
 
     suspend fun createOfflineAccount(current: LauncherUiState, rawName: String): Result<LauncherUiState> =

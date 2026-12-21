@@ -1,6 +1,7 @@
 package net.is7mc.ldclient.core
 
 import net.is7mc.ldclient.CoreBridge
+import net.is7mc.ldclient.platform.DeviceCapabilities
 
 enum class AppLanguage(val code: String) {
     VI("vi"),
@@ -100,6 +101,7 @@ data class LauncherUiState(
     val versions: List<VersionEntry> = defaultAndroidCatalog(),
     val serverStatus: ServerStatus = ServerStatus(),
     val touchControls: TouchControlConfig = TouchControlConfig(),
+    val deviceCapabilities: DeviceCapabilities? = null,
     val activeSheet: SheetRoute = SheetRoute.NONE,
     val statusNotice: String? = null,
     val errorMessage: String? = null,

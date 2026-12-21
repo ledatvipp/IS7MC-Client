@@ -63,6 +63,10 @@ fun HomeScreen(
     onSelectAccount: (String) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSaveTouchControls: (TouchControlConfig) -> Unit,
+    onOpenHudEditor: () -> Unit,
+    onImportResourcePack: () -> Unit,
+    onShareDiagnostics: () -> Unit,
+    onOpenExternal: (String) -> Unit,
 ) {
     val isVi = state.language == AppLanguage.VI
     val activeAccount = state.activeAccount
@@ -320,6 +324,10 @@ fun HomeScreen(
                     onSaveProfile = onSaveProfile,
                     onSetLanguage = onSetLanguage,
                     onSaveTouchControls = onSaveTouchControls,
+                    onOpenHudEditor = onOpenHudEditor,
+                    onImportResourcePack = onImportResourcePack,
+                    onShareDiagnostics = onShareDiagnostics,
+                    onOpenExternal = onOpenExternal,
                     onClose = onCloseSheet,
                 )
                 SheetRoute.NONE -> Unit

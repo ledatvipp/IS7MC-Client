@@ -51,6 +51,10 @@ fun SettingsSheet(
     onSaveProfile: (ProfileState) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSaveTouchControls: (TouchControlConfig) -> Unit,
+    onOpenHudEditor: () -> Unit,
+    onImportResourcePack: () -> Unit,
+    onShareDiagnostics: () -> Unit,
+    onOpenExternal: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val isVi = state.language == AppLanguage.VI
@@ -188,6 +192,21 @@ fun SettingsSheet(
                 ) {
                     Text(if (isVi) "Lưu cảm ứng" else "Save touch controls", color = Is7mcBg, fontWeight = FontWeight.Bold)
                 }
+
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenHudEditor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Is7mcGold),
+                ) {
+                    Text(
+                        text = if (isVi) "Chỉnh sửa HUD cảm ứng (Toàn màn hình)" else "Edit Full-Screen Touch HUD",
+                        color = Is7mcGold,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
             SettingsTab.SYSTEM -> {
@@ -212,8 +231,20 @@ fun SettingsSheet(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        state.deviceCapabilities?.let { caps ->
+                            Text(
+                                text = "Thiết bị: ${caps.primaryAbi} · RAM ${caps.availRamMb}/${caps.totalRamMb} MiB",
+                                color = Is7mcText,
+                                fontSize = 12.sp,
+                            )
+                            Text(
+                                text = "Đồ họa: ${caps.vulkanVersionLabel} · ${caps.glesVersionLabel}",
+                                color = Is7mcSecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
                         Text(
-                            text = "Native (M2): ${state.engineReadiness.code}",
+                            text = "Engine Gate: ${state.engineReadiness.code}",
                             color = Is7mcSecondary,
                             fontSize = 12.sp,
                         )
@@ -224,15 +255,66 @@ fun SettingsSheet(
                         )
                         Text(
                             text = if (isVi) {
-                                "Trạng thái: Chưa có bản build APK thực tế trên máy Windows này (thiếu Android SDK/NDK)."
+                                "Trạng thái: Sẵn sàng mở trong Android Studio để biên dịch & kiểm thử thiết bị thật."
                             } else {
-                                "Status: APK build blocked on this host (Android SDK/NDK not installed)."
+                                "Status: Ready to open in Android Studio for Gradle build & device QA."
                             },
                             color = Is7mcSecondary,
                             fontSize = 11.sp,
                         )
                     }
                 }
+
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onImportResourcePack,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Is7mcBorder),
+                ) {
+                    Text(
+                        text = if (isVi) "Nhập Resource Pack (.zip)" else "Import Resource Pack (.zip)",
+                        color = Is7mcText,
+                    )
+                }
+
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onShareDiagnostics,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Is7mcBorder),
+                ) {
+                    Text(
+                        text = if (isVi) "Chia sẻ log ẩn danh" else "Share redacted diagnostics",
+                        color = Is7mcText,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { onOpenExternal("https://www.is7mc.net/") },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Is7mcBorder),
+                    ) {
+                        Text("is7mc.net", color = Is7mcGold, fontSize = 12.sp)
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { onOpenExternal("https://github.com/ledatvipp/IS7MC-Client") },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Is7mcBorder),
+                    ) {
+                        Text("GitHub", color = Is7mcText, fontSize = 12.sp)
+                    }
+                }
+
                 Button(
                     onClick = onClose,
                     modifier = Modifier
