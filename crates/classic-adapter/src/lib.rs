@@ -6,9 +6,9 @@ pub mod fabric_mods;
 pub mod installer;
 pub mod java_runtime;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use launcher_contracts::{
     validate_jvm_preset, ClassicFlavor, DetectedRuntime, ErrorCode, LauncherError, LauncherResult,
@@ -217,11 +217,50 @@ pub struct DiscoveredJava {
     pub executable: PathBuf,
 }
 
+/// Returns the sibling `javaw.exe` on Windows when `exe` is `java.exe` and `javaw.exe` exists,
+/// avoiding console window allocation for GUI launches.
+pub fn preferred_windowless_java(exe: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if exe
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.eq_ignore_ascii_case("java.exe"))
+        {
+            let javaw = exe.with_file_name("javaw.exe");
+            if javaw.is_file() {
+                return javaw;
+            }
+        }
+    }
+    exe.to_path_buf()
+}
+
+fn normalize_candidate_key(path: &Path) -> PathBuf {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    #[cfg(windows)]
+    {
+        PathBuf::from(resolved.to_string_lossy().to_ascii_lowercase())
+    }
+    #[cfg(not(windows))]
+    {
+        resolved
+    }
+}
+
 pub fn probe_java_executable(exe: &Path, managed: bool) -> Option<DiscoveredJava> {
     if !exe.exists() {
         return None;
     }
-    let out = Command::new(exe).arg("-version").output().ok()?;
+    let mut cmd = Command::new(exe);
+    cmd.arg("-version").stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().ok()?;
     let combined = format!(
         "{}\n{}",
         String::from_utf8_lossy(&out.stderr),
@@ -254,24 +293,32 @@ pub fn probe_java_executable(exe: &Path, managed: bool) -> Option<DiscoveredJava
 /// Discovers installed Java runtimes without modifying the system.
 pub fn discover_java_runtimes(managed_runtimes_dir: Option<&Path>) -> Vec<DiscoveredJava> {
     let mut found = Vec::new();
+    let mut seen = HashSet::new();
     let java_bin = if cfg!(windows) { "java.exe" } else { "java" };
+
+    let mut try_probe = |candidate: PathBuf, managed: bool| {
+        if !candidate.exists() {
+            return;
+        }
+        let key = normalize_candidate_key(&candidate);
+        if !seen.insert(key) {
+            return;
+        }
+        if let Some(j) = probe_java_executable(&candidate, managed) {
+            found.push(j);
+        }
+    };
 
     if let Some(dir) = managed_runtimes_dir {
         if let Ok(entries) = std::fs::read_dir(dir) {
             for e in entries.flatten() {
-                let candidate = e.path().join("bin").join(java_bin);
-                if let Some(j) = probe_java_executable(&candidate, true) {
-                    found.push(j);
-                }
+                try_probe(e.path().join("bin").join(java_bin), true);
             }
         }
     }
 
     if let Ok(java_home) = std::env::var("JAVA_HOME") {
-        let candidate = PathBuf::from(java_home).join("bin").join(java_bin);
-        if let Some(j) = probe_java_executable(&candidate, false) {
-            found.push(j);
-        }
+        try_probe(PathBuf::from(java_home).join("bin").join(java_bin), false);
     }
 
     #[cfg(windows)]
@@ -282,12 +329,7 @@ pub fn discover_java_runtimes(managed_runtimes_dir: Option<&Path>) -> Vec<Discov
         ] {
             if let Ok(entries) = std::fs::read_dir(root) {
                 for e in entries.flatten() {
-                    let candidate = e.path().join("bin").join(java_bin);
-                    if let Some(j) = probe_java_executable(&candidate, false) {
-                        if !found.iter().any(|x| x.executable == j.executable) {
-                            found.push(j);
-                        }
-                    }
+                    try_probe(e.path().join("bin").join(java_bin), false);
                 }
             }
         }
@@ -569,6 +611,22 @@ mod tests {
         assert!(high.contains(&"-XX:+AlwaysPreTouch".to_string()));
         assert!(high.contains(&"-XX:MaxGCPauseMillis=50".to_string()));
         assert!(!high.contains(&"-XX:MaxGCPauseMillis=200".to_string()));
+    }
+
+    #[test]
+    fn preferred_windowless_java_uses_javaw_when_available() {
+        let dir = tempfile::tempdir().unwrap();
+        let java_exe = dir.path().join("java.exe");
+        std::fs::write(&java_exe, b"").unwrap();
+        // Without sibling javaw.exe, returns original java.exe.
+        assert_eq!(preferred_windowless_java(&java_exe), java_exe);
+
+        let javaw_exe = dir.path().join("javaw.exe");
+        std::fs::write(&javaw_exe, b"").unwrap();
+        #[cfg(windows)]
+        assert_eq!(preferred_windowless_java(&java_exe), javaw_exe);
+        #[cfg(not(windows))]
+        assert_eq!(preferred_windowless_java(&java_exe), java_exe);
     }
 
     #[test]

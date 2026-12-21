@@ -5,7 +5,7 @@ pub mod news_feed;
 pub mod status_probe;
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use account_core::{default_secret_store, AccountBroker, SecretStore};
@@ -15,7 +15,8 @@ use classic_adapter::{
     fabric_mods::sync_optimized_fabric_mods,
     installer::{ensure_default_options_txt, fetch_mojang_catalog, install_mojang_version},
     java_runtime::ensure_java_runtime,
-    list_official_installed_versions, select_java_runtime, DiscoveredJava,
+    list_official_installed_versions, preferred_windowless_java, select_java_runtime,
+    DiscoveredJava,
 };
 use content_store::{
     preview_cache_gc, read_and_check_schema, recover_incomplete_transactions, run_cache_gc,
@@ -41,6 +42,29 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 pub const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Opens `<game_dir>/logs/<filename>` for redirected child stdout/stderr so game logs are kept
+/// cleanly without spawning a console window. Falls back to `Stdio::null()` on any I/O error.
+fn open_process_log_stdio(
+    game_dir: &Path,
+    filename: &str,
+) -> (std::process::Stdio, std::process::Stdio) {
+    let logs_dir = game_dir.join("logs");
+    if std::fs::create_dir_all(&logs_dir).is_ok() {
+        if let Ok(stdout_file) = std::fs::File::create(logs_dir.join(filename)) {
+            if let Ok(stderr_file) = stdout_file.try_clone() {
+                return (
+                    std::process::Stdio::from(stdout_file),
+                    std::process::Stdio::from(stderr_file),
+                );
+            }
+        }
+    }
+    (std::process::Stdio::null(), std::process::Stdio::null())
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct PersistedState {
@@ -1058,10 +1082,20 @@ impl LauncherOrchestrator {
                     server_host.map(|_| DEFAULT_SERVER_PORT),
                 )?;
 
-                let mut cmd = tokio::process::Command::new(&spec.program);
+                let program = preferred_windowless_java(&spec.program);
+                let (stdout_io, stderr_io) =
+                    open_process_log_stdio(&spec.working_dir, "is7-classic.log");
+                let mut cmd = tokio::process::Command::new(&program);
                 cmd.args(&spec.args)
                     .current_dir(&spec.working_dir)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(stdout_io)
+                    .stderr(stderr_io)
                     .kill_on_drop(false);
+                #[cfg(windows)]
+                {
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
                 let child = cmd.spawn().map_err(|_| {
                     LauncherError::new(ErrorCode::LaunchFailed, "error.launch_failed", true)
                 })?;
@@ -1187,11 +1221,12 @@ impl LauncherOrchestrator {
                     let mut prep_cmd = tokio::process::Command::new(&prep_exe);
                     prep_cmd
                         .args(&prep_args)
+                        .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::piped())
                         .stderr(std::process::Stdio::null());
                     #[cfg(windows)]
                     {
-                        prep_cmd.creation_flags(0x0800_0000);
+                        prep_cmd.creation_flags(CREATE_NO_WINDOW);
                     }
                     let mut prep_child = prep_cmd.spawn().map_err(|_| {
                         LauncherError::new(ErrorCode::LaunchFailed, "error.launch_failed", true)
@@ -1269,6 +1304,8 @@ impl LauncherOrchestrator {
                     profile.gpu_backend.as_deref(),
                 )?;
 
+                let (stdout_io, stderr_io) =
+                    open_process_log_stdio(&spec.working_dir, "is7-native.log");
                 let mut cmd = tokio::process::Command::new(&spec.program);
                 cmd.args(&spec.args)
                     .current_dir(&spec.working_dir)
@@ -1277,7 +1314,13 @@ impl LauncherOrchestrator {
                     } else {
                         std::process::Stdio::null()
                     })
+                    .stdout(stdout_io)
+                    .stderr(stderr_io)
                     .kill_on_drop(false);
+                #[cfg(windows)]
+                {
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
                 for (k, v) in &spec.env_set {
                     cmd.env(k, v);
                 }
@@ -1687,5 +1730,55 @@ mod tests {
         // Export diagnostics requires consent.
         assert!(orch.export_diagnostics(false).await.is_err());
         assert!(orch.export_diagnostics(true).await.is_ok());
+    }
+
+    #[test]
+    fn all_windows_command_spawns_suppress_console_window() {
+        fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_dir() {
+                        collect_rs_files(&p, out);
+                    } else if p.extension().and_then(|e| e.to_str()) == Some("rs") {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let mut files = Vec::new();
+        collect_rs_files(&repo_root.join("crates"), &mut files);
+        collect_rs_files(&repo_root.join("apps/desktop/src-tauri/src"), &mut files);
+
+        let mut violations = Vec::new();
+        for file in files {
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            let prod = text.split("#[cfg(test)]").next().unwrap_or(&text);
+            let lines: Vec<&str> = prod.lines().collect();
+            for (idx, line) in lines.iter().enumerate() {
+                if line.contains("Command::new(") {
+                    let end = (idx + 25).min(lines.len());
+                    let window = lines[idx..end].join("\n");
+                    let suppresses = window.contains("creation_flags(")
+                        && (window.contains("CREATE_NO_WINDOW") || window.contains("0x0800_0000"));
+                    if !suppresses {
+                        violations.push(format!("{}:{}", file.display(), idx + 1));
+                    }
+                }
+            }
+        }
+
+        assert!(
+            violations.is_empty(),
+            "Found Command::new spawns without CREATE_NO_WINDOW: {violations:?}"
+        );
     }
 }

@@ -10,7 +10,7 @@
 
 | Artifact | Path | Size (bytes) | SHA-256 |
 |---|---|---:|---|
-| Desktop Launcher (`ld-client-desktop.exe`, v0.6.0 Modrinth VersionModal + snapshots + 4-stage progress + auto-sync) | `D:\ldc-target\release\ld-client-desktop.exe` | `11,538,944` | `FD3A326C4176AA0B02982AA7C7A7BCD91635466BBE2DE9970D203998B791BFEE` |
+| Desktop Launcher (`ld-client-desktop.exe`, v0.6.1 zero flashing terminals + `CREATE_NO_WINDOW` + `javaw.exe` + file log redirect) | `D:\ldc-target\release\ld-client-desktop.exe` | `11,544,576` | `850288C365928F6ED7912974DEC3A0CD7335ACA8DB709E9FA9CB0AC712470B24` |
 | IS7 Client Native Engine (`horizon-client.exe`, fork `7bb1dbb1` + full `IS7MC` rebrand + splash fix + SSRF/ZIP guard, stripped) | `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\horizon-client.exe` | `196,216,844` | `A6F5DB397E953E9D0A51BE4B56BAB02AC0E2FADF558B5F1410E725FC451557DC` |
 | Upstream Horizon Preparer (staged, `--strip-unneeded`, unedited src) | `D:\LD Client\.build-cache\app-data\engines\horizon-c2fa48c5\horizon-prepare.exe` | `3,482,030` | `B50ACAEE90613C25AB62448451F0E21EBF36B208F77481A5DADF6897B96CD67E` |
 
@@ -22,13 +22,13 @@
 |---|---:|---|---|
 | `cargo +1.100.0-x86_64-pc-windows-gnu fmt --all -- --check` | `0` | **PASS** | — |
 | `cargo +1.100.0-x86_64-pc-windows-gnu clippy --workspace --exclude ld-client-desktop --all-targets -- -D warnings` | `0` | **PASS (0 warnings/errors)** | — |
-| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **50 passed, 0 failed** (1 ignored live network test; incl. Mojang release+snapshot filter test) | — |
+| `cargo +1.100.0-x86_64-pc-windows-gnu test --workspace --exclude ld-client-desktop` | `0` | **52 passed, 0 failed** (1 ignored live network test; incl. `preferred_windowless_java` & `all_windows_command_spawns_suppress_console_window`) | — |
 | `cargo +1.100.0-x86_64-pc-windows-gnu test -p classic-adapter -- --ignored --nocapture` | `0` | **PASS** (live Modrinth sync `1.21.11`: **7/7 JARs** SHA-1 verified & `.is7mc-managed-mods.json` written in `3.80s`) | — |
 | `scripts/sync-horizon-upstream.ps1 -DryRun` | `0` | **PASS** (verified against live `horizon-rust/horizon` `origin/main`) | — |
 | `pnpm typecheck` (`apps/desktop`) | `0` | **PASS** | — |
 | `pnpm test` (`vitest run`, `apps/desktop`) | `0` | **5/5 passed** (incl. new Modrinth-style `VersionModal` snapshots & Fabric channel test) | — |
 | `pnpm build` (`tsc --noEmit && vite build`) | `0` | **PASS** | — |
-| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`11,538,944` bytes, cold start **`1,619 ms`** ≤ `3,000 ms`, idle WS **`33.5 MiB`** ≤ 150 MiB) | [desktop-home-v7-verified.png](desktop-home-v7-verified.png) |
+| `cargo +1.100.0-x86_64-pc-windows-gnu build --release -p ld-client-desktop` | `0` | **PASS** (`11,544,576` bytes, PE Subsystem `2` `WINDOWS_GUI`, **`0` visible console windows** via `EnumWindows`, cold start **`682 ms`** ≤ `3,000 ms`, idle WS **`33.6 MiB`** ≤ 150 MiB) | [desktop-home-v7-verified.png](desktop-home-v7-verified.png) |
 | `engines/horizon`: `horizon-client.exe` live splash v2 & `--launch-api` | `0` | **PASS** (`TITLE='IS7 Client'`, splash `IS7 Client` / `IS7MC Network · Native Rust Engine`, **6-line boot log zero overlap**, `IS7MC renderer:` logs, loading screen in `1,706 ms`) | [horizon-is7-splash-v2-verified.png](horizon-is7-splash-v2-verified.png) |
 | `engines/horizon`: `horizon-client.exe --launch-api` | `0` | **PASS** (Launch API `0.1.1`, `minecraft: "26.4.1"`, `horizon: "0.1.0"`, flags verified verbatim) | — |
 | `engines/horizon`: `horizon-prepare.exe --root "D:\LD Client\engines\horizon" --launch-api` | `0` | **PASS** (Launch API `0.1.1`, `minecraft: "26.4.1"`, `java_major: 25`, `schema: 7`, `output_version: 5`) | [t02-retest-gnu.log](logs/t02-retest-gnu.log) |

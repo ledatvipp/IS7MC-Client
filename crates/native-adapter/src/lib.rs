@@ -107,6 +107,7 @@ pub fn verify_prepared_resources_cli(
         "--output",
         &output_dir.to_string_lossy(),
     ])
+    .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::null())
     .stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -129,6 +130,7 @@ pub struct HorizonLaunchApiInfo {
 pub fn probe_horizon_launch_api(client_exe: &Path) -> Option<HorizonLaunchApiInfo> {
     let mut cmd = std::process::Command::new(client_exe);
     cmd.arg("--launch-api")
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null());
     #[cfg(windows)]

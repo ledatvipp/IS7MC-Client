@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.1 — 2026-12-21
+
+### Zero Flashing Terminal Windows on Windows Startup & Game Launch
+- **Eliminated startup console flashes (`crates/classic-adapter/src/lib.rs`):** added `#[cfg(windows)] cmd.creation_flags(0x0800_0000)` (`CREATE_NO_WINDOW`) and `.stdin(Stdio::null())` to `probe_java_executable()` so background `java.exe -version` discovery never opens visible terminal windows when `ld-client-desktop.exe` (`IMAGE_SUBSYSTEM_WINDOWS_GUI`) starts. Added candidate path deduplication in `discover_java_runtimes()` and public helper `preferred_windowless_java()` (prefers sibling `javaw.exe` on Windows when present).
+- **Silent game launches with persistent logs (`crates/launcher-core/src/lib.rs`):**
+  - `Engine::Classic`: uses `preferred_windowless_java(&spec.program)`, sets `CREATE_NO_WINDOW`, `.stdin(Stdio::null())`, and redirects stdout/stderr to `<game_dir>/logs/is7-classic.log` (with safe `Stdio::null()` fallback).
+  - `Engine::Native`: sets `CREATE_NO_WINDOW` and redirects stdout/stderr to `<game_dir>/logs/is7-native.log` while preserving piped `--session-stdin` for Horizon Launch API `0.1.1`.
+  - Standardized `CREATE_NO_WINDOW` constant and `.stdin(Stdio::null())` across `hardware_tuner.rs` and `native-adapter/src/lib.rs`.
+- **Silent external URL opening (`apps/desktop/src-tauri/src/lib.rs`):** replaced `cmd /C start` with `rundll32.exe url.dll,FileProtocolHandler <url>` + `CREATE_NO_WINDOW` + `Stdio::null()`.
+- **Regression guardrail & unit tests:** added `preferred_windowless_java_uses_javaw_when_available` (`classic-adapter`) and `all_windows_command_spawns_suppress_console_window` (`launcher-core`, scans all production `.rs` files in `crates/` and `apps/desktop/src-tauri/src/`).
+- **Verification:** `fmt=0`, `clippy --workspace --all-targets -D warnings = 0`, `clippy -p ld-client-desktop -D warnings = 0`, **52/52 Rust unit tests PASS**, release `ld-client-desktop.exe` **`11,544,576` bytes** (SHA-256 `850288C365928F6ED7912974DEC3A0CD7335ACA8DB709E9FA9CB0AC712470B24`, PE Magic `0x20B`, Subsystem `2` = `WINDOWS_GUI`), live `EnumWindows` check confirmed **0 visible console/terminal windows** on startup (only `Tauri Window` `IS7MC Client` + internal `Tao Thread Event Target`), cold start **`682 ms`**, idle WS **`33.6 MiB`**.
+
 ## 0.6.0 — 2026-12-21
 
 ### Modrinth-Style VersionModal, Live Mojang Snapshots, 4-Stage Progress Dock & Horizon Auto-Sync

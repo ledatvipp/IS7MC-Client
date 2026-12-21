@@ -188,6 +188,7 @@ $out | ConvertTo-Json -Compress -Depth 4
 
     let fut = tokio::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .stdin(std::process::Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .output();
 
