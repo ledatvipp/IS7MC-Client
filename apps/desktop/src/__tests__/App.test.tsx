@@ -296,6 +296,7 @@ describe("IS7MC Desktop UI", () => {
   it("renders updated eyebrow, 2-column bottom bar without status cell, no micro-meta line, and icon-only Settings", async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText("CHƠI NGAY")).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "IS7MC LAUNCHER" })).toBeInTheDocument();
     expect(screen.getByText("IS7MC NETWORK // LAUNCHER")).toBeInTheDocument();
     expect(screen.queryByText(/03 \/\/ TRẠNG THÁI/)).not.toBeInTheDocument();
     expect(screen.queryByText(/8 chunks · 60 FPS/)).not.toBeInTheDocument();

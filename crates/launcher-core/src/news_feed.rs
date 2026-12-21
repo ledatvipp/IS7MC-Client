@@ -252,7 +252,7 @@ pub fn local_launcher_changelog() -> Vec<NewsEntry> {
             category: "Cập Nhật".to_string(),
             title: "[v0.3.1] Trang Tin Tức & Changelog, AI Điều chỉnh v2, tinh gọn giao diện"
                 .to_string(),
-            author_name: "IS7MC Client".to_string(),
+            author_name: "IS7MC Launcher".to_string(),
             author_avatar: None,
             date_label: "22:00 20/12/2026".to_string(),
             short_date: "20/12/2026".to_string(),
@@ -274,7 +274,7 @@ pub fn local_launcher_changelog() -> Vec<NewsEntry> {
             category: "Cập Nhật".to_string(),
             title: "[v0.3.0] Thiết kế Website-IS7MC, mặc định Minecraft chuẩn & Head Avatar"
                 .to_string(),
-            author_name: "IS7MC Client".to_string(),
+            author_name: "IS7MC Launcher".to_string(),
             author_avatar: None,
             date_label: "21:52 20/12/2026".to_string(),
             short_date: "20/12/2026".to_string(),

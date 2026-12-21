@@ -81,7 +81,7 @@ export function AccountModal({
         if (res.state === "pending" || res.state === "slow-down") {
           setPollStatus(
             lang === "vi"
-              ? "Đã mở trình duyệt — Vui lòng đăng nhập Microsoft để tự động quay lại IS7MC Client..."
+              ? "Đã mở trình duyệt — Vui lòng đăng nhập Microsoft để tự động quay lại IS7MC Launcher..."
               : "Browser opened — Complete Microsoft sign-in to return automatically...",
           );
           schedulePoll(opId);
@@ -133,7 +133,7 @@ export function AccountModal({
       setPollStatus(
         lang === "vi"
           ? "Đã mở trình duyệt — Vui lòng hoàn tất đăng nhập Microsoft, launcher sẽ tự động nhận diện."
-          : "Browser opened — Complete sign-in and IS7MC Client will finish automatically.",
+          : "Browser opened — Complete sign-in and IS7MC Launcher will finish automatically.",
       );
       schedulePoll(session.operation_id);
     } catch (err) {

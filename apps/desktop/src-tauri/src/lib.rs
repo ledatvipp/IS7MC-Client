@@ -310,7 +310,7 @@ fn acquire_single_instance() -> Option<SingleInstanceGuard> {
     }
     // SAFETY: `GetLastError` reads the calling thread's error immediately after `CreateMutexW`.
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        let title: Vec<u16> = "IS7MC Client\0".encode_utf16().collect();
+        let title: Vec<u16> = "IS7MC Launcher\0".encode_utf16().collect();
         // SAFETY: `title` is a valid null-terminated UTF-16 string; hwnd is checked for null.
         let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
         if !hwnd.is_null() {
@@ -412,5 +412,5 @@ pub fn run() {
             show_main_window,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running IS7MC Client");
+        .expect("error while running IS7MC Launcher");
 }

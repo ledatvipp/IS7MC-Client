@@ -436,7 +436,7 @@ export function App() {
             </div>
 
             <div className="hero-rise" style={{ animationDelay: "0.07s" }}>
-              <h1 className="hero-heading">IS7MC CLIENT</h1>
+              <h1 className="hero-heading">IS7MC LAUNCHER</h1>
             </div>
 
             <div className="hero-divider hero-line" style={{ animationDelay: "0.16s" }} aria-hidden="true" />

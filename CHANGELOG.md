@@ -4,6 +4,14 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.7.7 — 2026-12-21
+
+### Rename User-Facing Branding from `IS7MC Client` to `IS7MC Launcher`
+- Updated hero heading (`App.tsx`: `IS7MC LAUNCHER`, `.hero-heading` sized `clamp(38px, 4.35vw, 54px)` in `styles.css` so it stays single-line with clearance beside the promo card), `<title>` & boot preloader (`index.html`), localized VI/EN copy (`i18n.ts`, `AccountModal.tsx`), Tauri product/window title (`tauri.conf.json`) + single-instance Win32 `FindWindowW` matcher (`apps/desktop/src-tauri/src/lib.rs`), Microsoft OAuth callback HTML (`crates/account-core/src/lib.rs`), and news feed author metadata (`crates/launcher-core/src/news_feed.rs`).
+- Preserved technical identifiers (`ld-client-desktop`, `net.is7mc.ldclient`, `IS7MC_MS_CLIENT_ID`, `horizon-client.exe`, GitHub URL) and the user-provided raster PNG logo (`is7mc-logo.png` / `icon.ico`).
+- **Verification:** `pnpm typecheck = 0`, `vitest 6/6 PASS` (added `IS7MC LAUNCHER` heading assertion), `pnpm build = 0`, `cargo fmt --check = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0`, `account-core` `5/5 PASS`, `launcher-core` `12/12 PASS`, release `ld-client-desktop.exe` **`6,263,808` bytes** (SHA-256 `A1026C777816A5BD5AC978434C9362349593A1EC679543485FB1B82883554C7C`).
+- **Captures:** [desktop-preloader-v15-verified.png](docs/QA/runs/m1-20261220/desktop-preloader-v15-verified.png) & [desktop-home-v15-verified.png](docs/QA/runs/m1-20261220/desktop-home-v15-verified.png).
+
 ## 0.7.6 — 2026-12-21
 
 ### Hybrid Windows `.exe` Icon, Upgraded Large Dynamic Island, Auth Shake, `2.45s` 4-Step Preloader & Size Optimization

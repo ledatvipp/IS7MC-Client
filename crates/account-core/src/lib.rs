@@ -397,13 +397,13 @@ fn build_oauth_html_response(ok: bool, title: &str, subtitle: &str) -> String {
         "LỖI ĐĂNG NHẬP"
     };
     let body = format!(
-        "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>IS7MC Client</title>\
+        "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>IS7MC Launcher</title>\
 <style>body{{margin:0;background:#08090D;color:#F8FAFC;font-family:'Segoe UI',system-ui,sans-serif;\
 display:grid;place-items:center;min-height:100vh}}.card{{max-width:440px;padding:32px;border:1px solid #2A2E39;\
 background:#0F1219;border-top:3px solid {accent};text-align:center}}.badge{{display:inline-block;\
 font-size:11px;letter-spacing:.14em;font-weight:700;color:{accent};margin-bottom:12px}}h1{{margin:0 0 10px;\
 font-size:22px}}p{{margin:0;color:#94A3B8;font-size:14px;line-height:1.6}}</style></head>\
-<body><div class=\"card\"><div class=\"badge\">IS7MC CLIENT · {badge}</div><h1>{title}</h1>\
+<body><div class=\"card\"><div class=\"badge\">IS7MC LAUNCHER · {badge}</div><h1>{title}</h1>\
 <p>{subtitle}</p></div></body></html>"
     );
     format!(
@@ -651,7 +651,7 @@ impl AccountBroker {
                     let html = build_oauth_html_response(
                         false,
                         "Phiên xác thực không hợp lệ",
-                        "Mã bảo vệ CSRF không khớp. Vui lòng thử đăng nhập lại từ IS7MC Client.",
+                        "Mã bảo vệ CSRF không khớp. Vui lòng thử đăng nhập lại từ IS7MC Launcher.",
                     );
                     let _ = stream.write_all(html.as_bytes()).await;
                     let _ = stream.shutdown().await;
@@ -662,7 +662,7 @@ impl AccountBroker {
                     let html = build_oauth_html_response(
                         false,
                         "Đăng nhập bị hủy hoặc từ chối",
-                        "Bạn có thể đóng tab này và quay lại IS7MC Client để thử lại.",
+                        "Bạn có thể đóng tab này và quay lại IS7MC Launcher để thử lại.",
                     );
                     let _ = stream.write_all(html.as_bytes()).await;
                     let _ = stream.shutdown().await;
@@ -683,7 +683,7 @@ impl AccountBroker {
                 let html = build_oauth_html_response(
                     true,
                     "Đăng nhập Microsoft thành công!",
-                    "Bạn có thể đóng tab trình duyệt này và quay lại IS7MC Client.",
+                    "Bạn có thể đóng tab trình duyệt này và quay lại IS7MC Launcher.",
                 );
                 let _ = stream.write_all(html.as_bytes()).await;
                 let _ = stream.shutdown().await;
@@ -1675,6 +1675,6 @@ mod tests {
         );
         let html = build_oauth_html_response(true, "OK", "Done");
         assert!(html.starts_with("HTTP/1.1 200 OK"));
-        assert!(html.contains("IS7MC CLIENT"));
+        assert!(html.contains("IS7MC LAUNCHER"));
     }
 }

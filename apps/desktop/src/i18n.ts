@@ -1,7 +1,7 @@
 import type { Language } from "./types";
 
 const VI = {
-  brandTitle: "IS7MC CLIENT",
+  brandTitle: "IS7MC LAUNCHER",
   playNow: "CHƠI NGAY",
   version: "Phiên bản",
   settings: "Cài đặt",
@@ -45,7 +45,7 @@ const VI = {
     "Tự động cài từ Modrinth (kiểm SHA-1): Fabric API, Sodium, Lithium, FerriteCore, ImmediatelyFast, Dynamic FPS, Entity Culling.",
   msTitle: "Đăng nhập Microsoft chính thức",
   msDesc:
-    "Mở trình duyệt hệ thống (OAuth 2.0 + PKCE) — đăng nhập trực tiếp, tự động quay lại IS7MC Client.",
+    "Mở trình duyệt hệ thống (OAuth 2.0 + PKCE) — đăng nhập trực tiếp, tự động quay lại IS7MC Launcher.",
   msStart: "Đăng nhập bằng Microsoft",
   offlineTitle: "Hồ sơ Offline cục bộ",
   offlineWarn:
@@ -154,7 +154,7 @@ const VI = {
 } as const;
 
 const EN: Record<keyof typeof VI, string> = {
-  brandTitle: "IS7MC CLIENT",
+  brandTitle: "IS7MC LAUNCHER",
   playNow: "PLAY NOW",
   version: "Version",
   settings: "Settings",
@@ -198,7 +198,7 @@ const EN: Record<keyof typeof VI, string> = {
     "Auto-installed from Modrinth (SHA-1 verified): Fabric API, Sodium, Lithium, FerriteCore, ImmediatelyFast, Dynamic FPS, Entity Culling.",
   msTitle: "Official Microsoft Sign-In",
   msDesc:
-    "Opens your browser (OAuth 2.0 + PKCE) — sign in directly and return automatically to IS7MC Client.",
+    "Opens your browser (OAuth 2.0 + PKCE) — sign in directly and return automatically to IS7MC Launcher.",
   msStart: "Sign in with Microsoft",
   offlineTitle: "Local Offline Profile",
   offlineWarn:

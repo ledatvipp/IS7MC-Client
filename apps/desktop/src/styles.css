@@ -686,7 +686,7 @@ a:focus-visible {
 .hero-heading {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: clamp(46px, 5vw, 62px);
+  font-size: clamp(38px, 4.35vw, 54px);
   font-weight: 900;
   line-height: 0.95;
   letter-spacing: -0.04em;
