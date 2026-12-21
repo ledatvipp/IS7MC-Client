@@ -87,6 +87,15 @@ class ImeTextMirror(
         suppressing = false
     }
 
+    fun setText(value: String) {
+        val edit = field ?: return
+        suppressing = true
+        edit.setText(value)
+        edit.setSelection(value.length)
+        suppressing = false
+        onTextChanged(value)
+    }
+
     fun detach() {
         val edit = field ?: return
         watcher?.let { edit.removeTextChangedListener(it) }

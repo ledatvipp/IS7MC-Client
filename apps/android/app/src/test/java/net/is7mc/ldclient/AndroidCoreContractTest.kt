@@ -1,5 +1,7 @@
 package net.is7mc.ldclient
 
+import net.is7mc.ldclient.core.AndroidRenderer
+import net.is7mc.ldclient.core.MobileRuntimeConfig
 import net.is7mc.ldclient.core.PvpPresetId
 import net.is7mc.ldclient.core.validateOfflineName
 import net.is7mc.ldclient.engine.TouchButtonId
@@ -58,6 +60,32 @@ class AndroidCoreContractTest {
         val rebuilt = TouchLayout.fromJsonObject(parsed.toJsonObject())
         assertEquals(parsed.preset, rebuilt.preset)
         assertNotNull(defaultTouchLayout(TouchLayoutPreset.LEFT_HANDED).buttons.firstOrNull())
+    }
+
+    @Test
+    fun torchDpadPresetAndPrettyJsonRoundTripWork() {
+        val torch = defaultTouchLayout(TouchLayoutPreset.TORCH_DPAD)
+        assertEquals(TouchLayoutPreset.TORCH_DPAD, torch.preset)
+        assertTrue(torch.buttons.any { it.id == TouchButtonId.VIRTUAL_MOUSE })
+        val reparsed = TouchLayout.fromJsonString(torch.toPrettyJsonString())
+        assertEquals(TouchLayoutPreset.TORCH_DPAD, reparsed.preset)
+    }
+
+    @Test
+    fun mobileRuntimeConfigClampsBoundsAndMapsRenderers() {
+        val raw = org.json.JSONObject()
+            .put("renderer", "VULKAN")
+            .put("resolution_scale", 25)
+            .put("gyro_enabled", true)
+            .put("gyro_sensitivity", 8.0)
+            .put("virtual_mouse_speed", 0.05)
+        val parsed = MobileRuntimeConfig.fromJsonObject(raw)
+        assertEquals(AndroidRenderer.VULKAN, parsed.renderer)
+        assertEquals(50, parsed.resolutionScale)
+        assertTrue(parsed.gyroEnabled)
+        assertEquals(3.0f, parsed.gyroSensitivity, 0.001f)
+        assertEquals(0.4f, parsed.virtualMouseSpeed, 0.001f)
+        assertEquals(AndroidRenderer.AUTO, AndroidRenderer.fromWire("directx"))
     }
 
     @Test

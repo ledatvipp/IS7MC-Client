@@ -1,5 +1,30 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index fa67654a..e4a5752c 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -185,6 +185,7 @@ opt-level = 3
+ [profile.release]
+ lto = "thin"
+ codegen-units = 1
++strip = "symbols"
+ 
+ # Optimized but quick-to-link builds for iteration: cargo build --profile fast
+ [profile.fast]
+diff --git a/crates/horizon-client-render/src/entity.wgsl b/crates/horizon-client-render/src/entity.wgsl
+index 20461c2b..bcea2b9b 100644
+--- a/crates/horizon-client-render/src/entity.wgsl
++++ b/crates/horizon-client-render/src/entity.wgsl
+@@ -61,7 +61,7 @@ fn world_warp_point(p: vec3<f32>) -> vec3<f32> {
+ // the same repeating, linearly filtered sampler as the item glint.
+ @group(0) @binding(7) var glint_armor_tex: texture_2d<f32>;
+ struct Out {
+-    @builtin(position) clip: vec4<f32>,
++    @builtin(position) @invariant clip: vec4<f32>,
+     @location(0) uv: vec2<f32>,
+     @location(1) color: vec4<f32>,
+     // The distances fog reads: .x spherical, .y cylindrical. One vec2 rather than two floats, so that
 diff --git a/crates/horizon-client-render/src/gfx.rs b/crates/horizon-client-render/src/gfx.rs
-index 9c0554b8..e258d7d4 100644
+index cef4659f..675f222a 100644
 --- a/crates/horizon-client-render/src/gfx.rs
 +++ b/crates/horizon-client-render/src/gfx.rs
 @@ -3150,7 +3150,7 @@ pub use device::*;
@@ -47,7 +72,7 @@ index 9c0554b8..e258d7d4 100644
          }
          let sprite_constants = [
              ("SPRITE_ARRAYS", f64::from(sprite_arrays)),
-@@ -8088,7 +8088,7 @@ impl Renderer {
+@@ -8104,7 +8104,7 @@ impl Renderer {
          );
          self.configure_failed = configured.is_err();
          if let Err(e) = configured {
@@ -56,7 +81,7 @@ index 9c0554b8..e258d7d4 100644
              self.frame_gen.refused = true;
              self.surface_refused();
          }
-@@ -16154,7 +16154,7 @@ impl Renderer {
+@@ -16163,7 +16163,7 @@ impl Renderer {
                  && let Some(marker) = self.hdr_marker.take()
              {
                  let _ = std::fs::remove_file(marker);
@@ -153,7 +178,7 @@ index 8a095522..2907f10c 100644
          return BenchmarkReport::default();
      }
 diff --git a/crates/horizon-client-render/src/gfx/mesh_shader.rs b/crates/horizon-client-render/src/gfx/mesh_shader.rs
-index 20a0ed83..ac7dda81 100644
+index fba320a1..ab7fab26 100644
 --- a/crates/horizon-client-render/src/gfx/mesh_shader.rs
 +++ b/crates/horizon-client-render/src/gfx/mesh_shader.rs
 @@ -2036,7 +2036,7 @@ impl MeshTerrain {
@@ -165,8 +190,75 @@ index 20a0ed83..ac7dda81 100644
                   keeping non-mesh terrain pipeline",
                  outcome.recommended_backend.as_str(),
                  info.name,
+diff --git a/crates/horizon-client-render/src/gfx/stars.wgsl b/crates/horizon-client-render/src/gfx/stars.wgsl
+index 10a947aa..13d26ff8 100644
+--- a/crates/horizon-client-render/src/gfx/stars.wgsl
++++ b/crates/horizon-client-render/src/gfx/stars.wgsl
+@@ -9,7 +9,7 @@ struct Stars {
+ }
+ @group(0) @binding(0) var<uniform> stars: Stars;
+ 
+-@vertex fn vs_stars(@location(0) position: vec3<f32>) -> @builtin(position) vec4<f32> {
++@vertex fn vs_stars(@location(0) position: vec3<f32>) -> @builtin(position) @invariant vec4<f32> {
+     return stars.clip_from_sky * vec4(position, 1.0);
+ }
+ 
+diff --git a/crates/horizon-client-render/src/logging.rs b/crates/horizon-client-render/src/logging.rs
+index 97a09dc3..6f20b78a 100644
+--- a/crates/horizon-client-render/src/logging.rs
++++ b/crates/horizon-client-render/src/logging.rs
+@@ -516,6 +516,9 @@ fn ours(target: &str) -> bool {
+ 
+ impl log::Log for Logger {
+     fn enabled(&self, meta: &log::Metadata) -> bool {
++        if meta.target().starts_with("symphonia") {
++            return meta.level() <= log::Level::Warn;
++        }
+         meta.level() <= log::Level::Info
+     }
+ 
+diff --git a/crates/horizon-client-render/src/terrain.wgsl b/crates/horizon-client-render/src/terrain.wgsl
+index 0b25609d..552be465 100644
+--- a/crates/horizon-client-render/src/terrain.wgsl
++++ b/crates/horizon-client-render/src/terrain.wgsl
+@@ -984,7 +984,7 @@ struct NativeModelOut {
+ // clear colour (fog colour) elsewhere; the sunrise/sunset fan blended over
+ // it; the dark disc (y = -4) below the horizon when the camera is low.
+ struct SkyOut {
+-    @builtin(position) clip: vec4<f32>,
++    @builtin(position) @invariant clip: vec4<f32>,
+     @location(0) ndc: vec2<f32>,
+ }
+ @vertex fn vs_sky(@builtin(vertex_index) i: u32) -> SkyOut {
+@@ -1127,7 +1127,7 @@ fn sky_finished(color: vec3<f32>) -> vec4<f32> {
+ // CPU with the sky's unjittered view, and the apex weight (1 at the apex, 0 at
+ // the rim) interpolates exactly the barycentric the per-pixel test computed.
+ struct SunriseOut {
+-    @builtin(position) clip: vec4<f32>,
++    @builtin(position) @invariant clip: vec4<f32>,
+     @location(0) weight: f32,
+ }
+ @vertex fn vs_sunrise(@location(0) clip: vec4<f32>, @location(1) weight: f32) -> SunriseOut {
+diff --git a/crates/horizon-client-render/src/world.rs b/crates/horizon-client-render/src/world.rs
+index 1d34a507..d46df9cf 100644
+--- a/crates/horizon-client-render/src/world.rs
++++ b/crates/horizon-client-render/src/world.rs
+@@ -1301,6 +1301,13 @@ impl World {
+     /// save when its data is loaded; with no data loaded for the position
+     /// the mark is dropped with vanilla's warning instead of queued.
+     pub fn mark_dirty(&mut self, key: (i32, i32)) {
++        // Virtual/plugin-backed inventory menus (Paper/Spigot) use i32::MIN as a sentinel
++        // block coordinate, which shifts to chunk (-134217728, _). Ignore silently without
++        // flooding latest.log, while keeping the vanilla warning for real unloaded chunks.
++        const VIRTUAL_CHUNK_SENTINEL: i32 = i32::MIN >> 4;
++        if key.0 == VIRTUAL_CHUNK_SENTINEL || key.1 == VIRTUAL_CHUNK_SENTINEL {
++            return;
++        }
+         if self.chunks.contains_key(&key) {
+             self.modified.insert(key);
+         } else {
 diff --git a/crates/horizon-client/assets/horizon/lang/en_us.json b/crates/horizon-client/assets/horizon/lang/en_us.json
-index f95d0fca..cdf6c75f 100644
+index d1bba8ae..8e5c2269 100644
 --- a/crates/horizon-client/assets/horizon/lang/en_us.json
 +++ b/crates/horizon-client/assets/horizon/lang/en_us.json
 @@ -5,9 +5,9 @@
@@ -412,7 +504,7 @@ index f95d0fca..cdf6c75f 100644
    "horizon.mods.screen.license": "License: %s",
    "horizon.mods.screen.license.none": "All Rights Reserved",
 diff --git a/crates/horizon-client/assets/horizon/lang/vi_vn.json b/crates/horizon-client/assets/horizon/lang/vi_vn.json
-index 05c8db27..4ac493ab 100644
+index ae9f0f36..78e58188 100644
 --- a/crates/horizon-client/assets/horizon/lang/vi_vn.json
 +++ b/crates/horizon-client/assets/horizon/lang/vi_vn.json
 @@ -10,12 +10,12 @@
@@ -636,6 +728,21 @@ index e4bf9bd7..7eeda7de 100644
                  "GPU counters: Vulkan only"
              ]
          );
+diff --git a/crates/horizon-client/src/game.rs b/crates/horizon-client/src/game.rs
+index 412e852c..2bd50d44 100644
+--- a/crates/horizon-client/src/game.rs
++++ b/crates/horizon-client/src/game.rs
+@@ -5643,7 +5643,9 @@ impl Game<'_> {
+             } else if last {
+                 self.container_edge(key, false, None);
+             }
+-            self.world.mark_dirty((key.0 >> 4, key.2 >> 4));
++            if key.0 != i32::MIN && self.world.loaded(key.0, key.2) {
++                self.world.mark_dirty((key.0 >> 4, key.2 >> 4));
++            }
+         }
+         self.close_ender_chest();
+     }
 diff --git a/crates/horizon-client/src/game/interface/debug_lines.rs b/crates/horizon-client/src/game/interface/debug_lines.rs
 index ec86a607..69f57a40 100644
 --- a/crates/horizon-client/src/game/interface/debug_lines.rs
@@ -671,6 +778,49 @@ index ec86a607..69f57a40 100644
                      }
                  }
                  "tps" => self.debug_tps_line(d),
+diff --git a/crates/horizon-client/src/game/interface/extras.rs b/crates/horizon-client/src/game/interface/extras.rs
+index 57acd838..ec8748fe 100644
+--- a/crates/horizon-client/src/game/interface/extras.rs
++++ b/crates/horizon-client/src/game/interface/extras.rs
+@@ -180,12 +180,34 @@ impl Game<'_> {
+             rgba: self.extras.minimap.image.clone(),
+         });
+     }
+-    /// A mod's zoom in effect (`native_zoom`): (factor, smooth, turning
++    /// A mod's zoom in effect (`native_zoom`), or Horizon's built-in `extras.zoom`
++    /// fallback while `extras.zoom_key` is held in play: (factor, smooth, turning
+     /// scale); none is 1.
+     fn zoom_now(&self) -> (f32, bool, f64) {
+-        self.native_zoom_now().map_or((1.0, true, 1.0), |z| {
+-            (z.factor, z.smooth, f64::from(z.turn))
+-        })
++        if let Some(z) = self.native_zoom_now() {
++            return (z.factor, z.smooth, f64::from(z.turn));
++        }
++        let ex = &self.settings.extras;
++        if !ex.zoom || self.screen != Screen::Playing {
++            return (1.0, true, 1.0);
++        }
++        let held = if let Some(button) = horizon_client::keybinds::mouse_button(&ex.zoom_key) {
++            self.physical_buttons.contains(&button)
++        } else if let Some(code) = horizon_client::keybinds::key_code(&ex.zoom_key) {
++            self.physical_keys.contains(&code)
++        } else {
++            false
++        };
++        if !held {
++            return (1.0, true, 1.0);
++        }
++        let factor = f32::from(ex.zoom_level.clamp(2, 10));
++        let turn = if ex.zoom_sensitivity {
++            1.0 / f64::from(factor)
++        } else {
++            1.0
++        };
++        (factor, ex.zoom_smooth, turn)
+     }
+     /// The field-of-view modifier target, divided by a smooth zoom.
+     pub(super) fn zoomed_fov_target(&self, vanilla: f32) -> f32 {
 diff --git a/crates/horizon-client/src/game/interface/loading_mark.rs b/crates/horizon-client/src/game/interface/loading_mark.rs
 index 6c897e19..98d10b7e 100644
 --- a/crates/horizon-client/src/game/interface/loading_mark.rs
@@ -691,6 +841,19 @@ index 6c897e19..98d10b7e 100644
  
  /// Put Horizon's tile color behind the overlay (black stays when the Monochrome Logo option
  /// is on), and return the mark for a GUI `w` x `h`: on the brand's 16 grid, scaled from the
+diff --git a/crates/horizon-client/src/game/modding/mods/mod.rs b/crates/horizon-client/src/game/modding/mods/mod.rs
+index 71a6c437..0e841e51 100644
+--- a/crates/horizon-client/src/game/modding/mods/mod.rs
++++ b/crates/horizon-client/src/game/modding/mods/mod.rs
+@@ -1111,7 +1111,7 @@ pub(in crate::game) fn resolve_particle_providers(
+                 if namespace == "minecraft"
+                     && horizon_client::particles::ParticleType::from_name(&id).is_none()
+                 {
+-                    log::warn!("Horizon: ignoring {id}: no such vanilla particle in this version");
++                    log::debug!("Horizon: ignoring {id}: no such vanilla particle in this version");
+                     return None;
+                 }
+                 Some(id)
 diff --git a/crates/horizon-client/src/game/runtime/loading_screen.rs b/crates/horizon-client/src/game/runtime/loading_screen.rs
 index 5a984858..d6ff7a75 100644
 --- a/crates/horizon-client/src/game/runtime/loading_screen.rs
@@ -747,11 +910,102 @@ index 94c801ec..6c3bf2c6 100644
          // Wayland names the window by its app id, which the horizon.desktop entry matches.
          #[cfg(target_os = "linux")]
          let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
+diff --git a/crates/horizon-client/src/game/world/server_packs.rs b/crates/horizon-client/src/game/world/server_packs.rs
+index 42dc00ab..357a52d1 100644
+--- a/crates/horizon-client/src/game/world/server_packs.rs
++++ b/crates/horizon-client/src/game/world/server_packs.rs
+@@ -89,6 +89,9 @@ impl ServerPackState {
+         }
+         self.prompt = None;
+         self.notifiers.clear();
++        self.notifiers.shrink_to_fit();
++        self.active.clear();
++        self.active.shrink_to_fit();
+         self.packs.disconnect();
+         true
+     }
+diff --git a/crates/horizon-client/src/lan/data/world.rs b/crates/horizon-client/src/lan/data/world.rs
+index 8ae19fb4..3c07be1f 100644
+--- a/crates/horizon-client/src/lan/data/world.rs
++++ b/crates/horizon-client/src/lan/data/world.rs
+@@ -115,9 +115,38 @@ impl Definitions {
+     }
+ 
+     fn bind_clocks(&mut self, network: bool) -> Result<(), String> {
++        // Pre-26.1 servers (e.g. 1.21.11) sync `minecraft:timeline` entries without a `"clock"`
++        // field because `minecraft:world_clock` was introduced in 26.1. Synthesize the default
++        // overworld clock so timeline parsing and packet handling do not disconnect the player.
++        if network
++            && !self.files.get("timeline").is_some_and(Vec::is_empty)
++            && self
++                .files
++                .get("world_clock")
++                .is_none_or(Vec::is_empty)
++        {
++            self.files
++                .entry("world_clock")
++                .or_default()
++                .push(("minecraft:overworld".to_owned(), serde_json::json!({}), true));
++        }
+         let mut markers = HashSet::new();
+         for (id, file, _) in &self.files["timeline"] {
+-            let mut timeline = Timeline::parse(file).map_err(|e| format!("timeline {id}: {e}"))?;
++            let mut patched;
++            let file_ref = if network && file.get("clock").is_none() {
++                patched = file.clone();
++                if let Some(obj) = patched.as_object_mut() {
++                    obj.insert(
++                        "clock".to_owned(),
++                        Value::String("minecraft:overworld".to_owned()),
++                    );
++                }
++                &patched
++            } else {
++                file
++            };
++            let mut timeline =
++                Timeline::parse(file_ref).map_err(|e| format!("timeline {id}: {e}"))?;
+             timeline.clock = parse_identifier(&timeline.clock)
+                 .ok_or_else(|| format!("timeline {id}: invalid clock"))?;
+             if !self.contains("world_clock", &timeline.clock) {
+@@ -127,7 +156,7 @@ impl Definitions {
+                 ));
+             }
+             // Timeline.validateRegistry: duplicate markers conflict only on the same clock.
+-            for key in file["time_markers"]
++            for key in file_ref["time_markers"]
+                 .as_object()
+                 .into_iter()
+                 .flat_map(|m| m.keys())
+@@ -395,4 +424,23 @@ mod tests {
+             );
+         }
+     }
++
++    #[test]
++    fn received_synthesizes_overworld_clock_for_legacy_timeline_without_clock() {
++        let mut dynamic = horizon_protocol::registry::Dynamic::default();
++        dynamic.registries.insert(
++            "minecraft:timeline".to_owned(),
++            vec![(
++                "minecraft:day".to_owned(),
++                Some(horizon_core::nbt::Tag::compound([
++                    ("period_ticks", horizon_core::nbt::Tag::Int(24000)),
++                    ("tracks", horizon_core::nbt::Tag::compound([])),
++                ])),
++            )],
++        );
++        let defs = Definitions::received(&dynamic).expect("legacy timeline without clock");
++        let day = defs.timelines.get("minecraft:day").expect("day timeline");
++        assert_eq!(day.clock, "minecraft:overworld");
++        assert!(defs.contains("world_clock", "minecraft:overworld"));
++    }
+ }
 diff --git a/crates/horizon-client/src/net.rs b/crates/horizon-client/src/net.rs
-index ee7b665f..54b841dd 100644
+index 006d98d1..09ffd95e 100644
 --- a/crates/horizon-client/src/net.rs
 +++ b/crates/horizon-client/src/net.rs
-@@ -1033,7 +1033,7 @@ fn status(send: &ingress::Producer<Event>, text: &str) {
+@@ -1037,7 +1037,7 @@ fn status(send: &ingress::Producer<Event>, text: &str) {
  }
  
  /// Shown when an online-mode server asks a client without an account to authenticate.
@@ -760,7 +1014,7 @@ index ee7b665f..54b841dd 100644
  
  /// A translation, or the key itself (Language.getOrDefault).
  fn tr(lang: &Language, key: &str) -> String {
-@@ -1234,13 +1234,36 @@ fn older_servers_setting(value: Option<&std::ffi::OsStr>) -> bool {
+@@ -1238,13 +1238,36 @@ fn older_servers_setting(value: Option<&std::ffi::OsStr>) -> bool {
      value.is_none_or(|v| v != "0")
  }
  
@@ -799,9 +1053,9 @@ index ee7b665f..54b841dd 100644
      let (json, _) = match ping(address, Duration::from_secs(5)) {
          Ok(res) => res,
          Err(e) => {
-@@ -6324,4 +6347,20 @@ mod tests {
-         let (id, bytes) = server.recv().unwrap();
-         assert_eq!(play::Serverbound::decode(id, &bytes).unwrap(), tick_end);
+@@ -6750,4 +6773,20 @@ mod tests {
+         );
+         assert!(server_reader.recv().is_err(), "unexpected second reply");
      }
 +
 +    #[test]
@@ -821,10 +1075,26 @@ index ee7b665f..54b841dd 100644
 +    }
  }
 diff --git a/crates/horizon-client/src/server_packs.rs b/crates/horizon-client/src/server_packs.rs
-index adc22f57..3589e155 100644
+index adc22f57..805ed4b2 100644
 --- a/crates/horizon-client/src/server_packs.rs
 +++ b/crates/horizon-client/src/server_packs.rs
-@@ -46,6 +46,81 @@ pub fn valid_url(url: &str) -> bool {
+@@ -39,17 +39,101 @@ impl Prompt {
+     }
+ }
+ 
++/// Trims surrounding whitespace and percent-encodes raw ASCII spaces so URLs
++/// sent by custom pack hosts/plugins don't fail unnecessarily while SSRF checks
++/// remain strict.
++pub fn normalize_pack_url(url: &str) -> String {
++    url.trim().replace(' ', "%20")
++}
++
+ /// `ClientCommonPacketListenerImpl.parseResourcePackUrl`: only http and https.
+ pub fn valid_url(url: &str) -> bool {
+-    url.split_once(':').is_some_and(|(scheme, _)| {
++    let trimmed = url.trim();
++    trimmed.split_once(':').is_some_and(|(scheme, _)| {
+         scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
      })
  }
  
@@ -905,20 +1175,45 @@ index adc22f57..3589e155 100644
 +
  /// `DownloadedPackSource.tryParseSha1Hash`: 40 hex digits, else no check.
  pub fn parse_sha1(hash: &str) -> Option<String> {
-     (hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+-    (hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+-        .then(|| hash.to_ascii_lowercase())
++    let trimmed = hash.trim();
++    (trimmed.len() == 40 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()))
++        .then(|| trimmed.to_ascii_lowercase())
+ }
+ 
+ /// One pack to download (`DownloadQueue.DownloadRequest`).
 diff --git a/crates/horizon-client/src/server_packs/download.rs b/crates/horizon-client/src/server_packs/download.rs
-index efdd8384..e565a0a3 100644
+index efdd8384..e976ae88 100644
 --- a/crates/horizon-client/src/server_packs/download.rs
 +++ b/crates/horizon-client/src/server_packs/download.rs
-@@ -21,6 +21,58 @@ const MAX_KEPT: usize = 20;
+@@ -15,12 +15,76 @@ use std::{
+ 
+ /// `DownloadedPackSource`'s MAX_PACK_SIZE_BYTES (250 MiB).
+ pub const MAX_SIZE: u64 = 262_144_000;
+-/// `DownloadQueue.MAX_KEPT_PACKS`.
+-const MAX_KEPT: usize = 20;
++/// Keep the 8 newest server packs to avoid multi-GB disk bloat on PC/Android.
++const MAX_KEPT: usize = 8;
+ /// Longest wait for a connection, and for any one read from the server. The
  /// queue runs batches on one thread, so a server that accepts the connection
  /// and then goes silent would otherwise hold the pack screen forever.
- const NET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-+/// Security limits for downloaded server resource packs (IS7MC hardening).
+-const NET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
++const NET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
++/// Security limits & download tuning for server resource packs (IS7MC hardening).
 +const MAX_PACK_REDIRECTS: u32 = 5;
-+const MAX_PACK_ENTRIES: usize = 25_000;
-+const MAX_PACK_UNCOMPRESSED_BYTES: u64 = 1_073_741_824; // 1 GiB
-+const MAX_PACK_COMPRESSION_RATIO: u64 = 100;
++const MAX_PACK_ENTRIES: usize = 100_000;
++const MAX_PACK_UNCOMPRESSED_BYTES: u64 = 2_147_483_648; // 2 GiB
++const MAX_PACK_COMPRESSION_RATIO: u64 = 500;
++const MIN_RATIO_CHECK_UNCOMPRESSED_BYTES: u64 = 128 * 1024 * 1024; // 128 MiB
++const DOWNLOAD_BUFFER_BYTES: usize = 64 * 1024;
++const PROGRESS_EMIT_STEP_BYTES: u64 = 256 * 1024;
++const MAX_DOWNLOAD_ATTEMPTS: usize = 3;
++const RETRY_BACKOFF_MS: [u64; 2] = [400, 1200];
++
++fn is_retryable_status(status: u16) -> bool {
++    matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
++}
 +
 +/// Validates a downloaded resource pack ZIP archive against traversal paths, zip bombs,
 +/// excessive entry counts, and non-ZIP masquerading payloads (central-directory check).
@@ -926,6 +1221,9 @@ index efdd8384..e565a0a3 100644
 +    let file = fs::File::open(path).map_err(|e| format!("Cannot open pack archive: {e}"))?;
 +    let mut zip = zip::ZipArchive::new(file)
 +        .map_err(|e| format!("Downloaded resource pack is not a valid ZIP archive: {e}"))?;
++    if zip.is_empty() {
++        return Err("Downloaded resource pack ZIP archive is empty".to_owned());
++    }
 +    if zip.len() > MAX_PACK_ENTRIES {
 +        return Err(format!(
 +            "Resource pack has too many entries ({}, limit {MAX_PACK_ENTRIES})",
@@ -937,9 +1235,7 @@ index efdd8384..e565a0a3 100644
 +        let entry = zip
 +            .by_index_raw(i)
 +            .map_err(|e| format!("Corrupt resource pack ZIP entry #{i}: {e}"))?;
-+        let name = entry
-+            .name()
-+            .map_err(|e| format!("Invalid resource pack ZIP entry name #{i}: {e}"))?;
++        let name = String::from_utf8_lossy(entry.name_raw()).into_owned();
 +        if name.contains('\0')
 +            || name.starts_with('/')
 +            || name.starts_with('\\')
@@ -958,7 +1254,9 @@ index efdd8384..e565a0a3 100644
 +                "Resource pack uncompressed size exceeds limit ({total_uncompressed} > {MAX_PACK_UNCOMPRESSED_BYTES})"
 +            ));
 +        }
-+        if comp > 64 * 1024 && uncomp > comp.saturating_mul(MAX_PACK_COMPRESSION_RATIO) {
++        if uncomp > MIN_RATIO_CHECK_UNCOMPRESSED_BYTES
++            && uncomp > comp.saturating_mul(MAX_PACK_COMPRESSION_RATIO)
++        {
 +            return Err(format!(
 +                "Resource pack entry exceeds compression ratio limit: {name}"
 +            ));
@@ -969,7 +1267,7 @@ index efdd8384..e565a0a3 100644
  
  /// `createDownloadHeaders`: who is downloading, with which game.
  pub fn headers(name: &str, uuid: u128) -> Vec<(&'static str, String)> {
-@@ -200,7 +252,7 @@ pub fn download_file(
+@@ -200,7 +264,7 @@ pub fn download_file(
      max_size: u64,
      progress: &Sender<Progress>,
  ) -> Result<PathBuf, String> {
@@ -978,7 +1276,7 @@ index efdd8384..e565a0a3 100644
  }
  /// `download_file` with the connect and read timeout given.
  fn download_file_within(
-@@ -210,10 +262,17 @@ fn download_file_within(
+@@ -210,10 +274,17 @@ fn download_file_within(
      max_size: u64,
      progress: &Sender<Progress>,
      timeout: std::time::Duration,
@@ -996,61 +1294,187 @@ index efdd8384..e565a0a3 100644
              log::info!("Horizon: returning cached file since actual hash matches requested");
              touch(target);
              return Ok(target.clone());
-@@ -234,15 +293,25 @@ fn download_file_within(
+@@ -234,15 +305,72 @@ fn download_file_within(
              })
              .map_err(|e| format!("Failed to remove existing file {}: {e}", target.display()))?;
      }
-+    if !super::is_safe_remote_pack_url(&request.url, allow_local_hosts) {
+-    let mut call = ureq::AgentBuilder::new()
++    let normalized_url = super::normalize_pack_url(&request.url);
++    if !super::is_safe_remote_pack_url(&normalized_url, allow_local_hosts) {
 +        return Err(format!("Blocked unsafe resource pack URL: {}", request.url));
 +    }
-     let mut call = ureq::AgentBuilder::new()
++    let agent = ureq::AgentBuilder::new()
          .timeout_connect(timeout)
          .timeout_read(timeout)
+-        .build()
+-        .get(&request.url);
+-    for (name, value) in headers {
+-        call = call.set(name, value);
 +        .redirects(MAX_PACK_REDIRECTS)
-         .build()
-         .get(&request.url);
-     for (name, value) in headers {
-         call = call.set(name, value);
-     }
-     let response = call.call().map_err(|e| e.to_string())?;
++        .build();
++    let response = {
++        let mut last_err = String::new();
++        let mut ok_resp = None;
++        for attempt in 0..MAX_DOWNLOAD_ATTEMPTS {
++            let mut call = agent.get(&normalized_url);
++            for (name, value) in headers {
++                call = call.set(name, value);
++            }
++            match call.call() {
++                Ok(resp) => {
++                    ok_resp = Some(resp);
++                    break;
++                }
++                Err(ureq::Error::Status(code, resp)) => {
++                    last_err = format!("HTTP {code} ({})", resp.status_text());
++                    if is_retryable_status(code) && attempt + 1 < MAX_DOWNLOAD_ATTEMPTS {
++                        let delay = RETRY_BACKOFF_MS[attempt.min(RETRY_BACKOFF_MS.len() - 1)];
++                        log::warn!(
++                            "Horizon: transient HTTP {code} downloading pack (attempt {}/{}), retrying in {delay}ms",
++                            attempt + 1,
++                            MAX_DOWNLOAD_ATTEMPTS
++                        );
++                        std::thread::sleep(std::time::Duration::from_millis(delay));
++                        continue;
++                    }
++                    return Err(last_err);
++                }
++                Err(ureq::Error::Transport(t)) => {
++                    last_err = t.to_string();
++                    if attempt + 1 < MAX_DOWNLOAD_ATTEMPTS {
++                        let delay = RETRY_BACKOFF_MS[attempt.min(RETRY_BACKOFF_MS.len() - 1)];
++                        log::warn!(
++                            "Horizon: transport error downloading pack (attempt {}/{}): {last_err}, retrying in {delay}ms",
++                            attempt + 1,
++                            MAX_DOWNLOAD_ATTEMPTS
++                        );
++                        std::thread::sleep(std::time::Duration::from_millis(delay));
++                        continue;
++                    }
++                    return Err(last_err);
++                }
++            }
++        }
++        ok_resp.ok_or_else(|| {
++            if last_err.is_empty() {
++                "Failed to download resource pack".to_owned()
++            } else {
++                last_err
++            }
++        })?
++    };
 +    let final_url = response.get_url().to_owned();
 +    if !super::is_safe_remote_pack_url(&final_url, allow_local_hosts) {
 +        return Err(format!(
 +            "Blocked unsafe resource pack redirect target: {final_url}"
 +        ));
-+    }
+     }
+-    let response = call.call().map_err(|e| e.to_string())?;
      let size = response
          .header("Content-Length")
          .and_then(|v| v.trim().parse::<u64>().ok());
-@@ -264,15 +333,27 @@ fn download_file_within(
-             let actual = save_hashed(&mut input, target, max_size, &mut report)
-                 .map_err(|e| e.to_string())?;
-             if &actual != sha1 {
-+                let _ = fs::remove_file(target);
+@@ -259,32 +387,35 @@ fn download_file_within(
+     let mut report = |written: u64| {
+         let _ = progress.send(Progress::Bytes(written));
+     };
+-    match (&target, &request.sha1) {
+-        (Some(target), Some(sha1)) => {
+-            let actual = save_hashed(&mut input, target, max_size, &mut report)
+-                .map_err(|e| e.to_string())?;
+-            if &actual != sha1 {
++    // Always stream into a unique .tmp file first so partial/corrupt downloads
++    // never poison the cached target file on Windows or Android.
++    let tmp = dir.join(format!("download{:016x}.tmp", rand_suffix()));
++    let result = save_hashed(&mut input, &tmp, max_size, &mut report)
++        .map_err(|e| e.to_string())
++        .and_then(|actual| {
++            if let Some(expected_sha1) = &request.sha1
++                && &actual != expected_sha1
++            {
                  return Err(format!(
-                     "Hash of downloaded file ({actual}) did not match requested ({sha1})"
+-                    "Hash of downloaded file ({actual}) did not match requested ({sha1})"
++                    "Hash of downloaded file ({actual}) did not match requested ({expected_sha1})"
                  ));
              }
+-            Ok(target.clone())
+-        }
+-        _ => {
+-            let tmp = dir.join(format!("download{:016x}.tmp", rand_suffix()));
+-            let result = save_hashed(&mut input, &tmp, max_size, &mut report).and_then(|actual| {
+-                let path = dir.join(&actual);
+-                if matches(&path, &actual) {
+-                    touch(&path);
+-                } else {
+-                    fs::rename(&tmp, &path)?;
 +            if !allow_local_hosts {
-+                if let Err(err) = validate_pack_zip(target) {
-+                    let _ = fs::remove_file(target);
-+                    return Err(err);
-+                }
++                validate_pack_zip(&tmp)?;
 +            }
-             Ok(target.clone())
++            let path = target.clone().unwrap_or_else(|| dir.join(&actual));
++            if matches(&path, &actual) {
++                touch(&path);
++            } else {
++                if path.exists() {
++                    let _ = fs::remove_file(&path);
+                 }
+-                Ok(path)
+-            });
+-            let _ = fs::remove_file(&tmp);
+-            result.map_err(|e| e.to_string())
+-        }
+-    }
++                fs::rename(&tmp, &path).map_err(|e| format!("Failed to move pack into cache: {e}"))?;
++            }
++            Ok(path)
++        });
++    let _ = fs::remove_file(&tmp);
++    result
+ }
+ fn rand_suffix() -> u64 {
+     use std::hash::{BuildHasher, RandomState};
+@@ -299,15 +430,15 @@ fn save_hashed(
+ ) -> io::Result<String> {
+     let mut out = fs::File::create(path)?;
+     let mut hasher = Sha1::new();
+-    let mut buffer = [0u8; 8196];
++    let mut buffer = [0u8; DOWNLOAD_BUFFER_BYTES];
+     let mut read_so_far = 0u64;
++    let mut last_reported = 0u64;
+     loop {
+         let n = input.read(&mut buffer)?;
+         if n == 0 {
+             break;
          }
-         _ => {
-             let tmp = dir.join(format!("download{:016x}.tmp", rand_suffix()));
-             let result = save_hashed(&mut input, &tmp, max_size, &mut report).and_then(|actual| {
-+                if !allow_local_hosts {
-+                    if let Err(err) = validate_pack_zip(&tmp) {
-+                        return Err(io::Error::other(err));
-+                    }
+         read_so_far += n as u64;
+-        progress(read_so_far);
+         if read_so_far > max_size {
+             return Err(io::Error::other(format!(
+                 "Filesize was bigger than maximum allowed (got >= {read_so_far}, limit was {max_size})"
+@@ -315,6 +446,13 @@ fn save_hashed(
+         }
+         out.write_all(&buffer[..n])?;
+         hasher.update(&buffer[..n]);
++        if read_so_far.saturating_sub(last_reported) >= PROGRESS_EMIT_STEP_BYTES {
++            progress(read_so_far);
++            last_reported = read_so_far;
++        }
++    }
++    if read_so_far != last_reported {
++        progress(read_so_far);
+     }
+     Ok(hex(&hasher.finalize()))
+ }
+@@ -335,6 +473,10 @@ pub fn vacuum(dir: &Path, max_files: usize) {
+             if meta.is_dir() {
+                 stack.push(path);
+             } else if meta.is_file() && path.parent() != Some(dir) {
++                if path.extension().is_some_and(|ext| ext == "tmp") {
++                    let _ = fs::remove_file(&path);
++                    continue;
 +                }
-                 let path = dir.join(&actual);
-                 if matches(&path, &actual) {
-                     touch(&path);
-@@ -517,6 +598,7 @@ mod tests {
+                 let time = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+                 files.push((path, time));
+             }
+@@ -517,6 +659,7 @@ mod tests {
              MAX_SIZE,
              &channel().0,
              std::time::Duration::from_millis(300),
@@ -1058,7 +1482,7 @@ index efdd8384..e565a0a3 100644
          );
          assert!(result.is_err());
          assert!(started.elapsed() < std::time::Duration::from_secs(10));
-@@ -597,4 +679,56 @@ mod tests {
+@@ -597,4 +740,94 @@ mod tests {
          assert!(dir.join("log.json").exists());
          fs::remove_dir_all(dir).unwrap();
      }
@@ -1112,6 +1536,44 @@ index efdd8384..e565a0a3 100644
 +        fs::write(&fake_path, b"<html>not a zip</html>").unwrap();
 +        assert!(validate_pack_zip(&fake_path).unwrap_err().contains("not a valid ZIP"));
 +
++        let empty_path = dir.join("empty.zip");
++        {
++            let w = zip::ZipWriter::new(fs::File::create(&empty_path).unwrap());
++            w.finish().unwrap();
++        }
++        assert!(validate_pack_zip(&empty_path).unwrap_err().contains("empty"));
++
++        let dotslash_path = dir.join("dotslash.zip");
++        {
++            let mut w = zip::ZipWriter::new(fs::File::create(&dotslash_path).unwrap());
++            let opts = zip::write::SimpleFileOptions::default();
++            w.start_file("./pack.mcmeta", opts).unwrap();
++            w.write_all(b"{}").unwrap();
++            w.finish().unwrap();
++        }
++        assert!(validate_pack_zip(&dotslash_path).is_ok());
++
++        // URL/SHA-1 normalization & retry helper checks.
++        assert_eq!(
++            super::super::normalize_pack_url("  https://cdn.is7mc.net/my pack.zip  "),
++            "https://cdn.is7mc.net/my%20pack.zip"
++        );
++        assert!(super::super::valid_url("  https://cdn.is7mc.net/p.zip "));
++        assert_eq!(
++            super::super::parse_sha1("  AABBCCDDEEFF00112233445566778899AABBCCDD  "),
++            Some("aabbccddeeff00112233445566778899aabbccdd".to_owned())
++        );
++        assert!(is_retryable_status(429));
++        assert!(is_retryable_status(503));
++        assert!(!is_retryable_status(404));
++
++        // Leftover .tmp files are cleaned by vacuum.
++        let stale_tmp = dir.join("pack-sub/download123.tmp");
++        fs::create_dir_all(stale_tmp.parent().unwrap()).unwrap();
++        fs::write(&stale_tmp, b"partial").unwrap();
++        vacuum(&dir, MAX_KEPT);
++        assert!(!stale_tmp.exists());
++
 +        fs::remove_dir_all(dir).unwrap();
 +    }
  }
@@ -1161,6 +1623,42 @@ index e8a6fd58..9bcaf7a3 100644
      let mut y = ui.h - pad - line;
      let mut drawn = 0;
      'lines: for text in logs.iter().rev() {
+diff --git a/crates/horizon-game/src/main.rs b/crates/horizon-game/src/main.rs
+index 65beff43..1bff75f0 100644
+--- a/crates/horizon-game/src/main.rs
++++ b/crates/horizon-game/src/main.rs
+@@ -6,9 +6,31 @@
+ static GAME_IDENTITY: [u8; horizon_mod_package::game_identity::MARK.len()] =
+     horizon_mod_package::game_identity::MARK;
+ 
++static FALLBACK_ICON_PNG: &[u8] = include_bytes!("../is7mc-icon.png");
++
++const PNG_SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
++const MAX_WINDOW_ICON_BYTES: usize = 512 * 1024;
++
++fn install_window_icon() {
++    if let Some(path) = std::env::var_os("IS7MC_WINDOW_ICON_PNG") {
++        if let Ok(bytes) = std::fs::read(&path) {
++            if bytes.len() <= MAX_WINDOW_ICON_BYTES
++                && bytes.starts_with(PNG_SIG)
++                && horizon_client::window::decode_icon(&bytes).is_some()
++            {
++                let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
++                horizon_game::set_icon_png(leaked);
++                return;
++            }
++        }
++    }
++    horizon_game::set_icon_png(FALLBACK_ICON_PNG);
++}
++
+ fn main() {
+     horizon_guest_stack::run_main(|| {
+         std::hint::black_box(&GAME_IDENTITY);
++        install_window_icon();
+         horizon_game::main();
+     });
+ }
 diff --git a/crates/horizon-threads/src/boot_paint.rs b/crates/horizon-threads/src/boot_paint.rs
 index 41f84202..5bbcfdbd 100644
 --- a/crates/horizon-threads/src/boot_paint.rs
@@ -1203,3 +1701,72 @@ index 41f84202..5bbcfdbd 100644
          let mut y = h - pad;
          let mut drawn = 0;
          'lines: for text in logs.iter().rev() {
+diff --git a/packaging/windows/exe.rs b/packaging/windows/exe.rs
+index bcf3ade3..e2351075 100644
+--- a/packaging/windows/exe.rs
++++ b/packaging/windows/exe.rs
+@@ -12,9 +12,14 @@ pub mod executable_link;
+ /// for other targets than Windows.
+ pub fn resources(bin: &str) {
+     let manifest_dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+-    let ico = manifest_dir
+-        .join("../..")
+-        .join("packaging/icons/horizon.ico");
++    let custom_ico = manifest_dir.join("is7mc-icon.ico");
++    let ico = if custom_ico.is_file() {
++        custom_ico
++    } else {
++        manifest_dir
++            .join("../..")
++            .join("packaging/icons/horizon.ico")
++    };
+     let target_os =
+         std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo must provide the build target OS");
+     println!("cargo:rerun-if-changed={}", ico.display());
+@@ -44,6 +49,26 @@ pub fn resources(bin: &str) {
+             .and_then(|dir| Ok((dir, resource_path(&ico, &target_env)?)))
+         {
+             Ok(paths) => paths,
++            // Stage icon (and optional manifest) into OUT_DIR when the repo path has spaces
++            // and the volume has no 8.3 short paths (e.g. D:\LD Client\...).
++            Err(_) if cfg!(windows) && target_env == "gnu" => {
++                let out_dir = std::path::PathBuf::from(
++                    std::env::var_os("OUT_DIR").expect("Cargo must provide OUT_DIR"),
++                );
++                let staged_ico = out_dir.join("app-icon.ico");
++                std::fs::copy(&ico, &staged_ico)
++                    .expect("copying Windows icon into OUT_DIR for GNU windres");
++                match resource_path(&out_dir, &target_env)
++                    .and_then(|dir| Ok((dir, resource_path(&staged_ico, &target_env)?)))
++                {
++                    Ok(paths) => paths,
++                    Err(e) if std::env::var_os("CI").is_none() => {
++                        println!("cargo:warning=building without Horizon's icon: {e}");
++                        return;
++                    }
++                    Err(e) => panic!("{e}"),
++                }
++            }
+             // #10398: a local GNU build in a folder whose path has a space or a non-ASCII letter,
+             // on a volume without 8.3 names, still builds (the launcher's native mod builds use
+             // that toolchain), without the icon. CI never does.
+@@ -58,8 +83,17 @@ pub fn resources(bin: &str) {
+         if std::env::var_os("CARGO_FEATURE_WINDOWS_SEGMENT_HEAP").is_some() {
+             let manifest = manifest_dir.join("../horizon-client/windows-segment-heap.manifest");
+             println!("cargo:rerun-if-changed={}", manifest.display());
+-            let resource_manifest =
+-                resource_path(&manifest, &target_env).unwrap_or_else(|e| panic!("{e}"));
++            let resource_manifest = match resource_path(&manifest, &target_env) {
++                Ok(p) => p,
++                Err(_) if cfg!(windows) && target_env == "gnu" => {
++                    let staged = std::path::PathBuf::from(&resource_manifest_dir)
++                        .join("windows-segment-heap.manifest");
++                    std::fs::copy(&manifest, &staged)
++                        .expect("copying segment-heap manifest into OUT_DIR");
++                    resource_path(&staged, &target_env).unwrap_or_else(|e| panic!("{e}"))
++                }
++                Err(e) => panic!("{e}"),
++            };
+             resource.set_manifest_file(&resource_manifest);
+         }
+ 

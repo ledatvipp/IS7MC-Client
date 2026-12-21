@@ -2,6 +2,7 @@ package net.is7mc.ldclient.core
 
 import net.is7mc.ldclient.CoreBridge
 import net.is7mc.ldclient.platform.DeviceCapabilities
+import org.json.JSONObject
 
 enum class AppLanguage(val code: String) {
     VI("vi"),
@@ -77,6 +78,71 @@ enum class EngineReadiness(val code: String, val ready: Boolean) {
     M3_CLASSIC_ANDROID_JVM_PENDING("M3_CLASSIC_ANDROID_JVM_PENDING", false),
 }
 
+enum class AndroidRenderer(val wireName: String, val label: String, val noteVi: String, val noteEn: String) {
+    AUTO("auto", "Auto", "Tự chọn theo GPU", "Auto-select by GPU"),
+    VULKAN("vulkan", "Vulkan", "Ưu tiên IS7 Horizon", "Best for IS7 Horizon"),
+    ZINK("zink", "Zink", "OpenGL trên Vulkan", "OpenGL over Vulkan"),
+    GL4ES("gl4es", "GL4ES", "Tương thích rộng", "Broad compatibility"),
+    LTW("ltw", "LTW", "Mobile GL mới", "Modern mobile GL"),
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): AndroidRenderer {
+            val norm = raw?.trim()?.lowercase()
+            return entries.firstOrNull { it.wireName == norm } ?: AUTO
+        }
+    }
+}
+
+data class MobileRuntimeConfig(
+    val renderer: AndroidRenderer = AndroidRenderer.AUTO,
+    val resolutionScale: Int = 85,
+    val gyroEnabled: Boolean = false,
+    val gyroSensitivity: Float = 1.0f,
+    val virtualMouseEnabled: Boolean = true,
+    val virtualMouseSpeed: Float = 1.0f,
+    val swipeUpSprint: Boolean = true,
+    val toggleSneak: Boolean = true,
+    val toggleSprint: Boolean = true,
+    val showPerfHud: Boolean = true,
+) {
+    fun clamped(): MobileRuntimeConfig = copy(
+        resolutionScale = resolutionScale.coerceIn(50, 100),
+        gyroSensitivity = if (gyroSensitivity.isFinite()) gyroSensitivity.coerceIn(0.2f, 3.0f) else 1.0f,
+        virtualMouseSpeed = if (virtualMouseSpeed.isFinite()) virtualMouseSpeed.coerceIn(0.4f, 2.5f) else 1.0f,
+    )
+
+    fun toJsonObject(): JSONObject {
+        val safe = clamped()
+        return JSONObject()
+            .put("renderer", safe.renderer.wireName)
+            .put("resolution_scale", safe.resolutionScale)
+            .put("gyro_enabled", safe.gyroEnabled)
+            .put("gyro_sensitivity", safe.gyroSensitivity.toDouble())
+            .put("virtual_mouse_enabled", safe.virtualMouseEnabled)
+            .put("virtual_mouse_speed", safe.virtualMouseSpeed.toDouble())
+            .put("swipe_up_sprint", safe.swipeUpSprint)
+            .put("toggle_sneak", safe.toggleSneak)
+            .put("toggle_sprint", safe.toggleSprint)
+            .put("show_perf_hud", safe.showPerfHud)
+    }
+
+    companion object {
+        fun fromJsonObject(obj: JSONObject): MobileRuntimeConfig = MobileRuntimeConfig(
+            renderer = AndroidRenderer.fromWire(obj.optString("renderer", "auto")),
+            resolutionScale = obj.optInt("resolution_scale", 85),
+            gyroEnabled = obj.optBoolean("gyro_enabled", false),
+            gyroSensitivity = obj.optDouble("gyro_sensitivity", 1.0).toFloat(),
+            virtualMouseEnabled = obj.optBoolean("virtual_mouse_enabled", true),
+            virtualMouseSpeed = obj.optDouble("virtual_mouse_speed", 1.0).toFloat(),
+            swipeUpSprint = obj.optBoolean("swipe_up_sprint", true),
+            toggleSneak = obj.optBoolean("toggle_sneak", true),
+            toggleSprint = obj.optBoolean("toggle_sprint", true),
+            showPerfHud = obj.optBoolean("show_perf_hud", true),
+        ).clamped()
+    }
+}
+
 data class TouchControlConfig(
     val buttonScale: Float = 1.0f,
     val hudOpacity: Float = 0.72f,
@@ -101,6 +167,7 @@ data class LauncherUiState(
     val versions: List<VersionEntry> = defaultAndroidCatalog(),
     val serverStatus: ServerStatus = ServerStatus(),
     val touchControls: TouchControlConfig = TouchControlConfig(),
+    val mobileConfig: MobileRuntimeConfig = MobileRuntimeConfig(),
     val deviceCapabilities: DeviceCapabilities? = null,
     val activeSheet: SheetRoute = SheetRoute.NONE,
     val statusNotice: String? = null,

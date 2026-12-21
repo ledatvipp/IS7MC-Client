@@ -16,6 +16,7 @@ enum class TouchButtonId(val wireId: String, val label: String) {
     ZOOM("zoom", "ZOOM"),
     PERSPECTIVE("perspective", "F5"),
     DROP("drop", "Q"),
+    VIRTUAL_MOUSE("virtual_mouse", "MOUSE"),
     ;
 
     companion object {
@@ -24,6 +25,7 @@ enum class TouchButtonId(val wireId: String, val label: String) {
 }
 
 enum class TouchLayoutPreset(val wireName: String, val labelVi: String, val labelEn: String) {
+    TORCH_DPAD("torch-dpad", "D-Pad 3×3", "3×3 D-Pad"),
     DEFAULT_PVP("default-pvp", "PvP Mặc Định", "Default PvP"),
     CLAW_4_FINGER("claw-4-finger", "4 Ngón Claw", "4-Finger Claw"),
     LEFT_HANDED("left-handed", "Tay Trái", "Left-Handed"),
@@ -31,7 +33,7 @@ enum class TouchLayoutPreset(val wireName: String, val labelVi: String, val labe
 
     companion object {
         fun fromWire(raw: String?): TouchLayoutPreset =
-            entries.firstOrNull { it.wireName == raw } ?: DEFAULT_PVP
+            entries.firstOrNull { it.wireName == raw } ?: TORCH_DPAD
     }
 }
 
@@ -52,10 +54,10 @@ data class TouchButtonPlacement(
 }
 
 data class TouchLayout(
-    val preset: TouchLayoutPreset = TouchLayoutPreset.DEFAULT_PVP,
+    val preset: TouchLayoutPreset = TouchLayoutPreset.TORCH_DPAD,
     val globalScale: Float = 1.0f,
     val globalOpacity: Float = 0.72f,
-    val buttons: List<TouchButtonPlacement> = defaultTouchLayout(TouchLayoutPreset.DEFAULT_PVP).buttons,
+    val buttons: List<TouchButtonPlacement> = defaultTouchLayout(TouchLayoutPreset.TORCH_DPAD).buttons,
 ) {
     fun clamped(): TouchLayout = copy(
         globalScale = globalScale.coerceIn(0.5f, 2.0f),
@@ -84,12 +86,14 @@ data class TouchLayout(
             .put("buttons", arr)
     }
 
+    fun toPrettyJsonString(): String = toJsonObject().toString(2)
+
     companion object {
         fun fromJsonString(raw: String): TouchLayout {
             return try {
                 fromJsonObject(JSONObject(raw))
             } catch (_: Exception) {
-                defaultTouchLayout(TouchLayoutPreset.DEFAULT_PVP)
+                defaultTouchLayout(TouchLayoutPreset.TORCH_DPAD)
             }
         }
 
@@ -141,8 +145,20 @@ fun defaultTouchLayout(preset: TouchLayoutPreset): TouchLayout {
         TouchButtonPlacement(TouchButtonId.ZOOM, 0.76f, 0.22f, scale = 0.85f),
         TouchButtonPlacement(TouchButtonId.PERSPECTIVE, 0.86f, 0.22f, scale = 0.85f),
         TouchButtonPlacement(TouchButtonId.DROP, 0.66f, 0.72f, scale = 0.8f),
+        TouchButtonPlacement(TouchButtonId.VIRTUAL_MOUSE, 0.94f, 0.22f, scale = 0.85f),
     )
     val adjusted = when (preset) {
+        TouchLayoutPreset.TORCH_DPAD -> base.map { btn ->
+            when (btn.id) {
+                TouchButtonId.MOVE_PAD -> btn.copy(x = 0.13f, y = 0.66f, scale = 1.25f)
+                TouchButtonId.CHAT -> btn.copy(x = 0.93f, y = 0.11f, scale = 0.9f)
+                TouchButtonId.VIRTUAL_MOUSE -> btn.copy(x = 0.83f, y = 0.11f, scale = 0.85f)
+                TouchButtonId.JUMP -> btn.copy(x = 0.82f, y = 0.79f, scale = 1.05f)
+                TouchButtonId.USE -> btn.copy(x = 0.92f, y = 0.74f, scale = 1.1f)
+                TouchButtonId.ATTACK -> btn.copy(x = 0.92f, y = 0.56f, scale = 0.9f)
+                else -> btn
+            }
+        }
         TouchLayoutPreset.DEFAULT_PVP -> base
         TouchLayoutPreset.CLAW_4_FINGER -> base.map { btn ->
             when (btn.id) {

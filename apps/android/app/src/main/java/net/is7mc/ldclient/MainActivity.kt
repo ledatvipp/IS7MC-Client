@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import net.is7mc.ldclient.engine.EngineHostActivity
 import net.is7mc.ldclient.platform.CrashReporter
 import net.is7mc.ldclient.platform.SafeLinks
@@ -22,6 +24,29 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri != null) {
             vm.importResourcePack(uri)
+        }
+    }
+
+    private val importTouchLayout = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            vm.importTouchLayoutJson(uri)
+        }
+    }
+
+    private val exportTouchLayout = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            lifecycleScope.launch {
+                val json = vm.exportTouchLayoutJsonString()
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                        it.write(json)
+                    }
+                }
+            }
         }
     }
 
@@ -42,8 +67,15 @@ class MainActivity : ComponentActivity() {
                     onSelectAccount = vm::selectAccount,
                     onSetLanguage = vm::setLanguage,
                     onSaveTouchControls = vm::saveTouchControls,
+                    onSaveMobileConfig = vm::saveMobileConfig,
                     onOpenHudEditor = {
                         startActivity(EngineHostActivity.createHudEditorIntent(this))
+                    },
+                    onImportTouchLayout = {
+                        importTouchLayout.launch(arrayOf("application/json", "text/plain"))
+                    },
+                    onExportTouchLayout = {
+                        exportTouchLayout.launch("is7mc-touch-layout.json")
                     },
                     onImportResourcePack = {
                         pickResourcePack.launch(arrayOf("application/zip", "application/octet-stream"))

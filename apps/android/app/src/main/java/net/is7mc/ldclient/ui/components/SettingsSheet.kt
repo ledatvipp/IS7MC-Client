@@ -37,8 +37,10 @@ import net.is7mc.ldclient.Is7mcOrange
 import net.is7mc.ldclient.Is7mcSecondary
 import net.is7mc.ldclient.Is7mcSuccess
 import net.is7mc.ldclient.Is7mcText
+import net.is7mc.ldclient.core.AndroidRenderer
 import net.is7mc.ldclient.core.AppLanguage
 import net.is7mc.ldclient.core.LauncherUiState
+import net.is7mc.ldclient.core.MobileRuntimeConfig
 import net.is7mc.ldclient.core.ProfileState
 import net.is7mc.ldclient.core.TouchControlConfig
 import kotlin.math.roundToInt
@@ -51,7 +53,10 @@ fun SettingsSheet(
     onSaveProfile: (ProfileState) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSaveTouchControls: (TouchControlConfig) -> Unit,
+    onSaveMobileConfig: (MobileRuntimeConfig) -> Unit,
     onOpenHudEditor: () -> Unit,
+    onImportTouchLayout: () -> Unit,
+    onExportTouchLayout: () -> Unit,
     onImportResourcePack: () -> Unit,
     onShareDiagnostics: () -> Unit,
     onOpenExternal: (String) -> Unit,
@@ -64,6 +69,7 @@ fun SettingsSheet(
     var btnScale by remember(state.touchControls) { mutableFloatStateOf(state.touchControls.buttonScale) }
     var hudOpacity by remember(state.touchControls) { mutableFloatStateOf(state.touchControls.hudOpacity) }
     var leftHanded by remember(state.touchControls) { mutableStateOf(state.touchControls.leftHanded) }
+    var mobileCfg by remember(state.mobileConfig) { mutableStateOf(state.mobileConfig) }
 
     Column(
         modifier = Modifier
@@ -136,8 +142,52 @@ fun SettingsSheet(
                 )
                 Slider(value = maxFps, onValueChange = { maxFps = it }, valueRange = 30f..144f)
 
+                Text(
+                    text = if (isVi) "Trình đồ họa / Renderer (Android)" else "Graphics Renderer (Android)",
+                    color = Is7mcGold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    AndroidRenderer.entries.take(3).forEach { r ->
+                        FilterChip(
+                            selected = mobileCfg.renderer == r,
+                            onClick = { mobileCfg = mobileCfg.copy(renderer = r) },
+                            label = { Text(r.label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    AndroidRenderer.entries.drop(3).forEach { r ->
+                        FilterChip(
+                            selected = mobileCfg.renderer == r,
+                            onClick = { mobileCfg = mobileCfg.copy(renderer = r) },
+                            label = { Text(r.label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Text(
+                    text = if (isVi) mobileCfg.renderer.noteVi else mobileCfg.renderer.noteEn,
+                    color = Is7mcSecondary,
+                    fontSize = 11.sp,
+                )
+
+                Text(
+                    text = "${if (isVi) "Độ phân giải game (Scale)" else "Resolution scale"}: ${mobileCfg.resolutionScale}%",
+                    color = Is7mcText,
+                    fontSize = 13.sp,
+                )
+                Slider(
+                    value = mobileCfg.resolutionScale.toFloat(),
+                    onValueChange = { mobileCfg = mobileCfg.copy(resolutionScale = it.roundToInt()) },
+                    valueRange = 50f..100f,
+                )
+
                 Button(
                     onClick = {
+                        onSaveMobileConfig(mobileCfg)
                         onSaveProfile(
                             state.profile.copy(
                                 renderDistance = renderDist.roundToInt(),
@@ -179,8 +229,83 @@ fun SettingsSheet(
                     Switch(checked = leftHanded, onCheckedChange = { leftHanded = it })
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(if (isVi) "Vuốt lên (^) tự chạy nhanh" else "Swipe-up auto-sprint", color = Is7mcText, fontSize = 13.sp)
+                    Switch(
+                        checked = mobileCfg.swipeUpSprint,
+                        onCheckedChange = { mobileCfg = mobileCfg.copy(swipeUpSprint = it) },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(if (isVi) "Chế độ chuột ảo (GUI/Rương)" else "Virtual mouse (GUIs/chests)", color = Is7mcText, fontSize = 13.sp)
+                    Switch(
+                        checked = mobileCfg.virtualMouseEnabled,
+                        onCheckedChange = { mobileCfg = mobileCfg.copy(virtualMouseEnabled = it) },
+                    )
+                }
+
+                if (mobileCfg.virtualMouseEnabled) {
+                    Text(
+                        text = "${if (isVi) "Tốc độ chuột ảo" else "Virtual mouse speed"}: ${String.format(java.util.Locale.US, "%.1fx", mobileCfg.virtualMouseSpeed)}",
+                        color = Is7mcSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Slider(
+                        value = mobileCfg.virtualMouseSpeed,
+                        onValueChange = { mobileCfg = mobileCfg.copy(virtualMouseSpeed = it) },
+                        valueRange = 0.4f..2.5f,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(if (isVi) "Ngắm bằng con quay (Gyro)" else "Gyroscope look", color = Is7mcText, fontSize = 13.sp)
+                    Switch(
+                        checked = mobileCfg.gyroEnabled,
+                        onCheckedChange = { mobileCfg = mobileCfg.copy(gyroEnabled = it) },
+                    )
+                }
+
+                if (mobileCfg.gyroEnabled) {
+                    Text(
+                        text = "${if (isVi) "Độ nhạy Gyro" else "Gyro sensitivity"}: ${String.format(java.util.Locale.US, "%.1fx", mobileCfg.gyroSensitivity)}",
+                        color = Is7mcSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Slider(
+                        value = mobileCfg.gyroSensitivity,
+                        onValueChange = { mobileCfg = mobileCfg.copy(gyroSensitivity = it) },
+                        valueRange = 0.2f..3.0f,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(if (isVi) "Hiện FPS & RAM trong game" else "Show in-game FPS & RAM", color = Is7mcText, fontSize = 13.sp)
+                    Switch(
+                        checked = mobileCfg.showPerfHud,
+                        onCheckedChange = { mobileCfg = mobileCfg.copy(showPerfHud = it) },
+                    )
+                }
+
                 Button(
                     onClick = {
+                        onSaveMobileConfig(mobileCfg)
                         onSaveTouchControls(TouchControlConfig(btnScale, hudOpacity, leftHanded))
                         onClose()
                     },
@@ -191,6 +316,28 @@ fun SettingsSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = Is7mcOrange),
                 ) {
                     Text(if (isVi) "Lưu cảm ứng" else "Save touch controls", color = Is7mcBg, fontWeight = FontWeight.Bold)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onImportTouchLayout,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Is7mcBorder),
+                    ) {
+                        Text(if (isVi) "Nhập JSON" else "Import JSON", color = Is7mcText, fontSize = 12.sp)
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onExportTouchLayout,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Is7mcBorder),
+                    ) {
+                        Text(if (isVi) "Xuất JSON" else "Export JSON", color = Is7mcGold, fontSize = 12.sp)
+                    }
                 }
 
                 androidx.compose.material3.OutlinedButton(

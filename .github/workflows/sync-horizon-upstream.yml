@@ -68,14 +68,16 @@ jobs:
         if: steps.check.outputs.update == 'true'
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Verify horizon-game compiles cleanly
+      - name: Verify horizon-game compiles cleanly & server_packs pass
         if: steps.check.outputs.update == 'true'
         shell: bash
         run: |
           cd engines/horizon
+          cargo test --locked --lib -p horizon-client server_packs
           cargo check --locked -p horizon-game
 
       - name: Open or update sync PR
+        id: cpr
         if: steps.check.outputs.update == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
@@ -83,6 +85,15 @@ jobs:
           title: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.latest }}"
           body: |
             Automated daily sync of `engines/horizon` from `${{ steps.check.outputs.pinned }}` to `${{ steps.check.outputs.latest }}`.
-            Re-applied `patches/horizon/is7mc-branding-and-pack-security.patch` with `--3way` and verified `cargo check --locked -p horizon-game`.
+            Re-applied `patches/horizon/is7mc-branding-and-pack-security.patch` with `--3way`, passed `server_packs` unit tests, and verified `cargo check --locked -p horizon-game`.
           commit-message: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.latest }}"
           delete-branch: true
+
+      - name: Enable auto-merge on sync PR
+        if: steps.check.outputs.update == 'true' && steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
+        shell: bash
+        run: |
+          gh pr merge "$PR_NUMBER" --auto --squash || echo "Auto-merge not enabled on repository; PR #$PR_NUMBER ready for review."

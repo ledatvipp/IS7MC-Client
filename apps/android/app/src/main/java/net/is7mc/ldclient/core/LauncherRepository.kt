@@ -37,6 +37,7 @@ class LauncherRepository(context: Context) {
                         initialized = true,
                         bridge = bridgeState,
                         touchControls = loadTouchControls(),
+                        mobileConfig = loadMobileConfig(),
                         deviceCapabilities = deviceCaps,
                     )
                 }
@@ -75,6 +76,7 @@ class LauncherRepository(context: Context) {
                             initialized = true,
                             bridge = current.bridge,
                             touchControls = current.touchControls,
+                            mobileConfig = current.mobileConfig,
                             activeSheet = current.activeSheet,
                         ),
                     )
@@ -174,6 +176,73 @@ class LauncherRepository(context: Context) {
             next
         }
 
+    suspend fun saveMobileConfig(current: LauncherUiState, config: MobileRuntimeConfig): LauncherUiState =
+        withContext(Dispatchers.IO) {
+            var safe = config.clamped()
+            if (current.bridge is CoreBridge.BridgeAvailability.Loaded) {
+                runCatching {
+                    val req = JSONObject()
+                        .put("command", "save_android_mobile_config")
+                        .put("config", safe.toJsonObject())
+                        .toString()
+                    val resp = JSONObject(CoreBridge.dispatchJson(req))
+                    val data = resp.optJSONObject("data")
+                    if (resp.optBoolean("ok", false) && data != null) {
+                        safe = MobileRuntimeConfig.fromJsonObject(data)
+                    }
+                }
+            }
+            val next = current.copy(mobileConfig = safe)
+            saveFallbackState(next)
+            next
+        }
+
+    suspend fun loadTouchLayoutJson(): String = withContext(Dispatchers.IO) {
+        if (CoreBridge.isLoaded()) {
+            runCatching {
+                val resp = JSONObject(
+                    CoreBridge.dispatchJson(JSONObject().put("command", "get_touch_layout").toString()),
+                )
+                val data = resp.optJSONObject("data")
+                if (resp.optBoolean("ok", false) && data != null) {
+                    return@withContext net.is7mc.ldclient.engine.TouchLayout.fromJsonObject(data).toPrettyJsonString()
+                }
+            }
+        }
+        val layoutFile = File(appContext.filesDir, "android-touch-layout.json")
+        if (layoutFile.isFile) {
+            net.is7mc.ldclient.engine.TouchLayout.fromJsonString(layoutFile.readText()).toPrettyJsonString()
+        } else {
+            net.is7mc.ldclient.engine.defaultTouchLayout(
+                net.is7mc.ldclient.engine.TouchLayoutPreset.TORCH_DPAD,
+            ).toPrettyJsonString()
+        }
+    }
+
+    suspend fun importTouchLayoutJson(raw: String): Result<net.is7mc.ldclient.engine.TouchLayout> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val obj = JSONObject(raw)
+                val parsed = net.is7mc.ldclient.engine.TouchLayout.fromJsonObject(obj).clamped()
+                if (CoreBridge.isLoaded()) {
+                    CoreBridge.dispatchJson(
+                        JSONObject()
+                            .put("command", "save_touch_layout")
+                            .put("layout", parsed.toJsonObject())
+                            .toString(),
+                    )
+                }
+                val target = File(appContext.filesDir, "android-touch-layout.json")
+                val tmp = File(appContext.filesDir, "android-touch-layout.json.tmp")
+                tmp.writeText(parsed.toPrettyJsonString())
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                parsed
+            }
+        }
+
     private fun fetchCoreSnapshot(): LauncherUiState? {
         return try {
             val raw = CoreBridge.dispatchJson(JSONObject().put("command", "get_snapshot").toString())
@@ -219,6 +288,32 @@ class LauncherRepository(context: Context) {
             )
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun loadMobileConfig(): MobileRuntimeConfig {
+        if (CoreBridge.isLoaded()) {
+            try {
+                val resp = JSONObject(
+                    CoreBridge.dispatchJson(
+                        JSONObject().put("command", "get_android_mobile_config").toString(),
+                    ),
+                )
+                val data = resp.optJSONObject("data")
+                if (resp.optBoolean("ok", false) && data != null) {
+                    return MobileRuntimeConfig.fromJsonObject(data)
+                }
+            } catch (_: Exception) {
+                // Fall through to app-private fallback file.
+            }
+        }
+        return try {
+            if (!fallbackFile.exists()) return MobileRuntimeConfig()
+            val obj = JSONObject(fallbackFile.readText())
+            val mc = obj.optJSONObject("mobileConfig") ?: return MobileRuntimeConfig()
+            MobileRuntimeConfig.fromJsonObject(mc)
+        } catch (_: Exception) {
+            MobileRuntimeConfig()
         }
     }
 
@@ -287,6 +382,9 @@ class LauncherRepository(context: Context) {
                 } else {
                     TouchControlConfig()
                 },
+                mobileConfig = obj.optJSONObject("mobileConfig")?.let {
+                    MobileRuntimeConfig.fromJsonObject(it)
+                } ?: MobileRuntimeConfig(),
             )
         } catch (_: Exception) {
             LauncherUiState(initialized = true, bridge = bridgeState)
@@ -329,6 +427,7 @@ class LauncherRepository(context: Context) {
                         .put("hudOpacity", state.touchControls.hudOpacity.toDouble())
                         .put("leftHanded", state.touchControls.leftHanded),
                 )
+                .put("mobileConfig", state.mobileConfig.toJsonObject())
             val tmp = File(appContext.filesDir, "${fallbackFile.name}.tmp")
             tmp.writeText(root.toString())
             if (!tmp.renameTo(fallbackFile)) {

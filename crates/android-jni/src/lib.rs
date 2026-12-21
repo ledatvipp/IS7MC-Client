@@ -22,7 +22,102 @@ use uuid::Uuid;
 const MAX_PAYLOAD_BYTES: usize = 256 * 1024;
 const MAX_TOUCH_BUTTONS: usize = 32;
 const TOUCH_LAYOUT_FILE: &str = "android-touch-layout.json";
-const VALID_TOUCH_PRESETS: &[&str] = &["default-pvp", "claw-4-finger", "left-handed"];
+const ANDROID_MOBILE_CONFIG_FILE: &str = "android-mobile-config.json";
+const VALID_TOUCH_PRESETS: &[&str] = &["torch-dpad", "default-pvp", "claw-4-finger", "left-handed"];
+const VALID_ANDROID_RENDERERS: &[&str] = &["auto", "vulkan", "zink", "gl4es", "ltw"];
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct AndroidMobileConfigDto {
+    #[serde(default = "default_renderer")]
+    renderer: String,
+    #[serde(default = "default_resolution_scale")]
+    resolution_scale: u32,
+    #[serde(default)]
+    gyro_enabled: bool,
+    #[serde(default = "default_one")]
+    gyro_sensitivity: f32,
+    #[serde(default = "default_true")]
+    virtual_mouse_enabled: bool,
+    #[serde(default = "default_one")]
+    virtual_mouse_speed: f32,
+    #[serde(default = "default_true")]
+    swipe_up_sprint: bool,
+    #[serde(default = "default_true")]
+    toggle_sneak: bool,
+    #[serde(default = "default_true")]
+    toggle_sprint: bool,
+    #[serde(default = "default_true")]
+    show_perf_hud: bool,
+}
+
+impl Default for AndroidMobileConfigDto {
+    fn default() -> Self {
+        Self {
+            renderer: default_renderer(),
+            resolution_scale: default_resolution_scale(),
+            gyro_enabled: false,
+            gyro_sensitivity: 1.0,
+            virtual_mouse_enabled: true,
+            virtual_mouse_speed: 1.0,
+            swipe_up_sprint: true,
+            toggle_sneak: true,
+            toggle_sprint: true,
+            show_perf_hud: true,
+        }
+    }
+}
+
+fn default_renderer() -> String {
+    "auto".to_string()
+}
+
+fn default_resolution_scale() -> u32 {
+    85
+}
+
+fn sanitize_mobile_config(
+    mut cfg: AndroidMobileConfigDto,
+) -> LauncherResult<AndroidMobileConfigDto> {
+    cfg.renderer = cfg.renderer.trim().to_ascii_lowercase();
+    if !VALID_ANDROID_RENDERERS.contains(&cfg.renderer.as_str()) {
+        return Err(LauncherError::new(
+            ErrorCode::Unknown,
+            "error.invalid_android_renderer",
+            false,
+        ));
+    }
+    cfg.resolution_scale = cfg.resolution_scale.clamp(50, 100);
+    cfg.gyro_sensitivity = if cfg.gyro_sensitivity.is_finite() {
+        cfg.gyro_sensitivity.clamp(0.2, 3.0)
+    } else {
+        1.0
+    };
+    cfg.virtual_mouse_speed = if cfg.virtual_mouse_speed.is_finite() {
+        cfg.virtual_mouse_speed.clamp(0.4, 2.5)
+    } else {
+        1.0
+    };
+    Ok(cfg)
+}
+
+fn write_mobile_config_atomic(
+    data_dir: &std::path::Path,
+    cfg: &AndroidMobileConfigDto,
+) -> LauncherResult<()> {
+    std::fs::create_dir_all(data_dir)
+        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
+    let path = data_dir.join(ANDROID_MOBILE_CONFIG_FILE);
+    let tmp = data_dir.join(format!("{ANDROID_MOBILE_CONFIG_FILE}.tmp"));
+    let body = serde_json::to_string_pretty(cfg)
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false))?;
+    std::fs::write(&tmp, body.as_bytes())
+        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
+    std::fs::rename(&tmp, &path).map_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+        LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
+    })?;
+    Ok(())
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct TouchButtonDto {
@@ -380,6 +475,7 @@ fn dispatch_command(val: &Value) -> String {
             "pvp_presets": VALID_PVP_PRESETS,
             "pvp_modules": VALID_PVP_MODULES,
             "touch_presets": VALID_TOUCH_PRESETS,
+            "mobile_renderers": VALID_ANDROID_RENDERERS,
         })),
         "set_pvp_suite" => {
             let profile_id = match parse_uuid(val, "profile_id") {
@@ -453,6 +549,45 @@ fn dispatch_command(val: &Value) -> String {
                 LauncherError::new(ErrorCode::Unknown, "error.invalid_touch_layout", true)
             })?;
             serde_json::to_value(parsed).map_err(|_| {
+                LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+            })
+        }),
+        "save_android_mobile_config" => {
+            let raw_cfg = val
+                .get("config")
+                .cloned()
+                .unwrap_or(Value::Object(Default::default()));
+            let parsed: AndroidMobileConfigDto = match serde_json::from_value(raw_cfg) {
+                Ok(c) => c,
+                Err(_) => {
+                    return make_error_json(ErrorCode::Unknown, "error.invalid_mobile_config");
+                }
+            };
+            let sanitized = match sanitize_mobile_config(parsed) {
+                Ok(c) => c,
+                Err(e) => return err_to_json(e),
+            };
+            with_host(|_rt, core| {
+                write_mobile_config_atomic(core.layout().root.as_path(), &sanitized)?;
+                serde_json::to_value(&sanitized).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "get_android_mobile_config" => with_host(|_rt, core| {
+            let path = core.layout().root.join(ANDROID_MOBILE_CONFIG_FILE);
+            let cfg = if !path.is_file() {
+                AndroidMobileConfigDto::default()
+            } else {
+                let raw = std::fs::read_to_string(&path).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.mobile_config_read_failed", true)
+                })?;
+                let parsed: AndroidMobileConfigDto = serde_json::from_str(&raw).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.invalid_mobile_config", true)
+                })?;
+                sanitize_mobile_config(parsed)?
+            };
+            serde_json::to_value(cfg).map_err(|_| {
                 LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
             })
         }),
@@ -647,6 +782,16 @@ mod tests {
         );
         assert!(caps["data"]["pvp_presets"].as_array().unwrap().len() >= 4);
         assert!(caps["data"]["pvp_modules"].as_array().unwrap().len() >= 17);
+        assert!(caps["data"]["touch_presets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "torch-dpad"));
+        assert!(caps["data"]["mobile_renderers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "vulkan"));
 
         let latest_snap = call_json(&json!({ "command": "get_snapshot" }));
         let pvp_gen = latest_snap["data"]["generation"].as_u64().unwrap();
@@ -695,6 +840,61 @@ mod tests {
         let touch_get = call_json(&json!({ "command": "get_touch_layout" }));
         assert_eq!(touch_get["ok"], true, "{touch_get}");
         assert_eq!(touch_get["data"]["preset"], "claw-4-finger");
+
+        // Torch 3x3 wireframe D-pad preset round-trips cleanly.
+        let torch_save = call_json(&json!({
+            "command": "save_touch_layout",
+            "layout": {
+                "preset": "torch-dpad",
+                "global_scale": 1.0,
+                "global_opacity": 0.78,
+                "buttons": [
+                    { "id": "virtual_mouse", "x": 0.85, "y": 0.22, "scale": 1.0, "opacity": 0.8, "visible": true }
+                ]
+            }
+        }));
+        assert_eq!(torch_save["ok"], true, "{torch_save}");
+        assert_eq!(torch_save["data"]["preset"], "torch-dpad");
+
+        // Mobile config defaults, renderer validation, and bounds clamping.
+        let default_cfg = call_json(&json!({ "command": "get_android_mobile_config" }));
+        assert_eq!(default_cfg["ok"], true, "{default_cfg}");
+        assert_eq!(default_cfg["data"]["renderer"], "auto");
+        assert_eq!(default_cfg["data"]["resolution_scale"], 85);
+
+        let bad_renderer = call_json(&json!({
+            "command": "save_android_mobile_config",
+            "config": { "renderer": "directx12" }
+        }));
+        assert_eq!(bad_renderer["ok"], false, "{bad_renderer}");
+
+        let saved_cfg = call_json(&json!({
+            "command": "save_android_mobile_config",
+            "config": {
+                "renderer": "VULKAN",
+                "resolution_scale": 25,
+                "gyro_enabled": true,
+                "gyro_sensitivity": 9.5,
+                "virtual_mouse_enabled": true,
+                "virtual_mouse_speed": 0.1,
+                "swipe_up_sprint": true,
+                "toggle_sneak": false,
+                "toggle_sprint": true,
+                "show_perf_hud": true
+            }
+        }));
+        assert_eq!(saved_cfg["ok"], true, "{saved_cfg}");
+        assert_eq!(saved_cfg["data"]["renderer"], "vulkan");
+        assert_eq!(saved_cfg["data"]["resolution_scale"], 50);
+        assert_eq!(saved_cfg["data"]["gyro_enabled"], true);
+        assert_eq!(saved_cfg["data"]["gyro_sensitivity"], 3.0);
+        assert!((saved_cfg["data"]["virtual_mouse_speed"].as_f64().unwrap() - 0.4).abs() < 1e-5);
+        assert_eq!(saved_cfg["data"]["toggle_sneak"], false);
+
+        let reloaded_cfg = call_json(&json!({ "command": "get_android_mobile_config" }));
+        assert_eq!(reloaded_cfg["ok"], true, "{reloaded_cfg}");
+        assert_eq!(reloaded_cfg["data"]["renderer"], "vulkan");
+        assert_eq!(reloaded_cfg["data"]["resolution_scale"], 50);
 
         let diag_denied =
             call_json(&json!({ "command": "export_redacted_diagnostics", "consent": false }));

@@ -46,6 +46,7 @@ import net.is7mc.ldclient.core.AppLanguage
 import net.is7mc.ldclient.core.ClassicFlavor
 import net.is7mc.ldclient.core.EngineKind
 import net.is7mc.ldclient.core.LauncherUiState
+import net.is7mc.ldclient.core.MobileRuntimeConfig
 import net.is7mc.ldclient.core.ProfileState
 import net.is7mc.ldclient.core.SheetRoute
 import net.is7mc.ldclient.core.TouchControlConfig
@@ -63,7 +64,10 @@ fun HomeScreen(
     onSelectAccount: (String) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSaveTouchControls: (TouchControlConfig) -> Unit,
+    onSaveMobileConfig: (MobileRuntimeConfig) -> Unit,
     onOpenHudEditor: () -> Unit,
+    onImportTouchLayout: () -> Unit,
+    onExportTouchLayout: () -> Unit,
     onImportResourcePack: () -> Unit,
     onShareDiagnostics: () -> Unit,
     onOpenExternal: (String) -> Unit,
@@ -324,7 +328,10 @@ fun HomeScreen(
                     onSaveProfile = onSaveProfile,
                     onSetLanguage = onSetLanguage,
                     onSaveTouchControls = onSaveTouchControls,
+                    onSaveMobileConfig = onSaveMobileConfig,
                     onOpenHudEditor = onOpenHudEditor,
+                    onImportTouchLayout = onImportTouchLayout,
+                    onExportTouchLayout = onExportTouchLayout,
                     onImportResourcePack = onImportResourcePack,
                     onShareDiagnostics = onShareDiagnostics,
                     onOpenExternal = onOpenExternal,

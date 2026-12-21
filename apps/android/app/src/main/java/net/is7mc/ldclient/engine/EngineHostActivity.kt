@@ -1,47 +1,103 @@
 package net.is7mc.ldclient.engine
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import net.is7mc.ldclient.CoreBridge
 import net.is7mc.ldclient.Is7mcTheme
+import net.is7mc.ldclient.core.MobileRuntimeConfig
 import net.is7mc.ldclient.platform.ActiveInputSource
 import net.is7mc.ldclient.platform.GamepadInputMapper
+import net.is7mc.ldclient.platform.GyroscopeLookController
 import net.is7mc.ldclient.platform.ImeTextMirror
 import net.is7mc.ldclient.platform.ImmersiveController
 import net.is7mc.ldclient.platform.MouseCaptureController
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 /**
  * Isolated full-screen host Activity for M2 (Horizon Vulkan) and M3 (Classic Android JVM).
- * Also supports `EXTRA_EDIT_HUD_ONLY = true` so users can customize and test the full-screen PvP
- * touch layout right away inside Android Studio without waiting for engine binaries.
+ * Supports `EXTRA_EDIT_HUD_ONLY = true`, 3x3 wireframe D-pad, chat portrait SWAP mode,
+ * virtual mouse mode, gyroscope camera look, live FPS/RAM readout, and SAF layout JSON I/O.
  */
-class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
-    private val lifecycleRegistry = LifecycleRegistry(this)
-    override val lifecycle: Lifecycle
-        get() = lifecycleRegistry
-
+class EngineHostActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var surfaceView: SurfaceView? = null
     private var surfaceAttached: Boolean = false
     private var editHudOnly: Boolean = false
-    private var touchLayout by mutableStateOf(defaultTouchLayout(TouchLayoutPreset.DEFAULT_PVP))
+    private var touchLayout by mutableStateOf(defaultTouchLayout(TouchLayoutPreset.TORCH_DPAD))
+    private var mobileConfig by mutableStateOf(MobileRuntimeConfig())
     private var activeInput by mutableStateOf(ActiveInputSource.TOUCH)
+    private var chatModeOpen by mutableStateOf(false)
+    private var isPortraitChat by mutableStateOf(false)
+    private var virtualMouseActive by mutableStateOf(false)
+    private var telemetryText by mutableStateOf("FPS: --\nRAM: -- GiB")
+
+    private var frameCount = 0
+    private var lastSampleNs = 0L
+    private var samplingActive = false
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!samplingActive) return
+            if (lastSampleNs == 0L) {
+                lastSampleNs = frameTimeNanos
+            }
+            frameCount++
+            val elapsedNs = frameTimeNanos - lastSampleNs
+            if (elapsedNs >= 1_000_000_000L) {
+                val fps = ((frameCount * 1_000_000_000L) / elapsedNs).toInt().coerceAtLeast(0)
+                val rt = Runtime.getRuntime()
+                val usedBytes = (rt.totalMemory() - rt.freeMemory()).coerceAtLeast(0L)
+                val usedGib = usedBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                telemetryText = String.format(Locale.US, "FPS: %d\nRAM: %.2f GiB", fps, usedGib)
+                frameCount = 0
+                lastSampleNs = frameTimeNanos
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private val importLayoutLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()?.let { raw ->
+                val imported = TouchLayout.fromJsonString(raw).clamped()
+                touchLayout = imported
+                persistLayout(imported)
+            }
+        }
+    }
+
+    private val exportLayoutLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    it.write(touchLayout.toPrettyJsonString())
+                }
+            }
+        }
+    }
 
     private val mouseCapture = MouseCaptureController(
         onPointerDelta = { _, _, _, _ ->
@@ -54,13 +110,21 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
         onSubmit = { /* Submit chat line to engine in M2/M3 */ },
     )
 
+    private lateinit var gyroController: GyroscopeLookController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         ImmersiveController.apply(this)
 
         editHudOnly = intent?.getBooleanExtra(EXTRA_EDIT_HUD_ONLY, false) ?: false
         touchLayout = loadPersistedLayout()
+        mobileConfig = loadPersistedMobileConfig()
+
+        gyroController = GyroscopeLookController(this) { _, _ ->
+            // M2/M3: Forward yaw/pitch deltas into engine camera input queue.
+        }.apply {
+            sensitivity = mobileConfig.gyroSensitivity
+        }
 
         val root = FrameLayout(this)
         val surface = SurfaceView(this).apply {
@@ -88,8 +152,27 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
                         onCancel = { finish() },
                         onButtonAction = { id, pressed ->
                             if (pressed && id == TouchButtonId.CHAT && !editHudOnly) {
-                                imeMirror.showKeyboard()
+                                openChatMode()
                             }
+                        },
+                        mobileConfig = mobileConfig,
+                        telemetryText = telemetryText,
+                        chatModeOpen = chatModeOpen,
+                        isPortraitChat = isPortraitChat,
+                        virtualMouseActive = virtualMouseActive,
+                        onToggleChatMode = { open ->
+                            if (open) openChatMode() else closeChatMode()
+                        },
+                        onToggleChatPortraitSwap = { toggleChatPortraitSwap() },
+                        onToggleVirtualMouse = { virtualMouseActive = !virtualMouseActive },
+                        onQuickCommand = { cmd ->
+                            imeMirror.setText("$cmd ")
+                        },
+                        onExportLayoutJson = {
+                            exportLayoutLauncher.launch("is7mc-touch-layout.json")
+                        },
+                        onImportLayoutJson = {
+                            importLayoutLauncher.launch(arrayOf("application/json", "text/plain"))
                         },
                     )
                 }
@@ -99,6 +182,29 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
         setContentView(root)
     }
 
+    private fun openChatMode() {
+        chatModeOpen = true
+        imeMirror.showKeyboard()
+    }
+
+    private fun closeChatMode() {
+        chatModeOpen = false
+        imeMirror.hideKeyboard()
+        if (isPortraitChat) {
+            isPortraitChat = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    private fun toggleChatPortraitSwap() {
+        isPortraitChat = !isPortraitChat
+        requestedOrientation = if (isPortraitChat) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -106,28 +212,29 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-    }
-
     override fun onResume() {
         super.onResume()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         if (!editHudOnly) {
             mouseCapture.requestCapture()
+            if (mobileConfig.gyroEnabled && gyroController.isSupported) {
+                gyroController.sensitivity = mobileConfig.gyroSensitivity
+                gyroController.start()
+            }
+        }
+        if (mobileConfig.showPerfHud && !samplingActive) {
+            samplingActive = true
+            frameCount = 0
+            lastSampleNs = 0L
+            Choreographer.getInstance().postFrameCallback(frameCallback)
         }
     }
 
     override fun onPause() {
+        samplingActive = false
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        gyroController.stop()
         mouseCapture.releaseCapture()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         super.onPause()
-    }
-
-    override fun onStop() {
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        super.onStop()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -167,12 +274,14 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
     }
 
     override fun onDestroy() {
+        samplingActive = false
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        gyroController.stop()
         mouseCapture.detach()
         imeMirror.detach()
         surfaceView?.holder?.removeCallback(this)
         surfaceView = null
         ImmersiveController.restore(this)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
     }
 
@@ -193,8 +302,33 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
             }
         }
         val file = layoutFile()
-        if (!file.isFile) return defaultTouchLayout(TouchLayoutPreset.DEFAULT_PVP)
+        if (!file.isFile) return defaultTouchLayout(TouchLayoutPreset.TORCH_DPAD)
         return TouchLayout.fromJsonString(file.readText())
+    }
+
+    private fun loadPersistedMobileConfig(): MobileRuntimeConfig {
+        if (CoreBridge.isLoaded()) {
+            try {
+                val resp = JSONObject(
+                    CoreBridge.dispatchJson(
+                        JSONObject().put("command", "get_android_mobile_config").toString(),
+                    ),
+                )
+                val data = resp.optJSONObject("data")
+                if (resp.optBoolean("ok", false) && data != null) {
+                    return MobileRuntimeConfig.fromJsonObject(data)
+                }
+            } catch (_: Exception) {
+                // Fall through to app-private fallback file.
+            }
+        }
+        val fallback = File(filesDir, SHELL_STATE_FILE_NAME)
+        if (!fallback.isFile) return MobileRuntimeConfig()
+        return runCatching {
+            val obj = JSONObject(fallback.readText())
+            val mc = obj.optJSONObject("mobileConfig") ?: return MobileRuntimeConfig()
+            MobileRuntimeConfig.fromJsonObject(mc)
+        }.getOrDefault(MobileRuntimeConfig())
     }
 
     private fun persistLayout(layout: TouchLayout) {
@@ -211,7 +345,7 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
         runCatching {
             val target = layoutFile()
             val tmp = File(filesDir, "$LAYOUT_FILE_NAME.tmp")
-            tmp.writeText(safe.toJsonObject().toString())
+            tmp.writeText(safe.toPrettyJsonString())
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
                 tmp.delete()
@@ -222,6 +356,7 @@ class EngineHostActivity : Activity(), SurfaceHolder.Callback, LifecycleOwner {
     companion object {
         const val EXTRA_EDIT_HUD_ONLY = "edit_hud_only"
         const val LAYOUT_FILE_NAME = "android-touch-layout.json"
+        private const val SHELL_STATE_FILE_NAME = "android-shell-state.json"
 
         fun createHudEditorIntent(context: Context): Intent {
             return Intent(context, EngineHostActivity::class.java).apply {

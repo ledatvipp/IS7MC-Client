@@ -246,6 +246,32 @@ pub fn resolve_horizon_pvp_suite(
     gfx.insert("blockEntityCacheCopperGolemStatues", b(extra_culling));
     gfx.insert("shadowCache", b(shaders_iris));
 
+    // RAM & VRAM budget tuning for large server resource packs (verified in Horizon `graphics.rs`).
+    // Vanilla Clean leaves budgets at `0` (Horizon internal auto default).
+    gfx.insert(
+        "textureBudgetMiB",
+        if fps_core { "384" } else { "0" }.to_string(),
+    );
+    gfx.insert(
+        "pbrBudgetMiB",
+        if fps_core && shaders_iris {
+            "256"
+        } else if fps_core {
+            "128"
+        } else {
+            "0"
+        }
+        .to_string(),
+    );
+    gfx.insert(
+        "uploadBudgetKiB",
+        if fps_core { "4096" } else { "0" }.to_string(),
+    );
+    gfx.insert(
+        "chunkUpdates",
+        if fps_core { "12" } else { "0" }.to_string(),
+    );
+
     // Vanilla `options.txt` entries synced alongside `horizon-extras.txt`.
     let mut opt: BTreeMap<&'static str, String> = BTreeMap::new();
     opt.insert("toggleSprint", b(toggle_sprint));
@@ -406,6 +432,26 @@ mod tests {
             Some("false")
         );
         assert_eq!(
+            fps.graphics_entries
+                .get("textureBudgetMiB")
+                .map(String::as_str),
+            Some("384")
+        );
+        assert_eq!(
+            fps.graphics_entries.get("pbrBudgetMiB").map(String::as_str),
+            Some("128")
+        );
+        assert_eq!(
+            fps.graphics_entries
+                .get("uploadBudgetKiB")
+                .map(String::as_str),
+            Some("4096")
+        );
+        assert_eq!(
+            fps.graphics_entries.get("chunkUpdates").map(String::as_str),
+            Some("12")
+        );
+        assert_eq!(
             fps.options_entries.get("particles").map(String::as_str),
             Some("1")
         );
@@ -491,6 +537,28 @@ mod tests {
             pro.extras_entries.get("combatRules").map(String::as_str),
             Some("false")
         );
+        assert_eq!(
+            pro.graphics_entries
+                .get("textureBudgetMiB")
+                .map(String::as_str),
+            Some("384")
+        );
+        assert_eq!(
+            pro.graphics_entries.get("pbrBudgetMiB").map(String::as_str),
+            Some("128")
+        );
+
+        let pro_shaders = resolve_horizon_pvp_suite(
+            "pvp-pro",
+            Some(&["fps-core".to_string(), "shaders-iris".to_string()]),
+        );
+        assert_eq!(
+            pro_shaders
+                .graphics_entries
+                .get("pbrBudgetMiB")
+                .map(String::as_str),
+            Some("256")
+        );
 
         let clean = resolve_horizon_pvp_suite("vanilla-clean", None);
         assert_eq!(
@@ -554,6 +622,34 @@ mod tests {
                 .get("shadowCache")
                 .map(String::as_str),
             Some("false")
+        );
+        assert_eq!(
+            clean
+                .graphics_entries
+                .get("textureBudgetMiB")
+                .map(String::as_str),
+            Some("0")
+        );
+        assert_eq!(
+            clean
+                .graphics_entries
+                .get("pbrBudgetMiB")
+                .map(String::as_str),
+            Some("0")
+        );
+        assert_eq!(
+            clean
+                .graphics_entries
+                .get("uploadBudgetKiB")
+                .map(String::as_str),
+            Some("0")
+        );
+        assert_eq!(
+            clean
+                .graphics_entries
+                .get("chunkUpdates")
+                .map(String::as_str),
+            Some("0")
         );
         assert_eq!(
             clean.options_entries.get("particles").map(String::as_str),
@@ -648,7 +744,7 @@ mod tests {
 
         let applied = apply_horizon_pvp_suite(dir.path(), "pvp-fps", None).unwrap();
         assert!(applied.extras_keys_written > 20);
-        assert_eq!(applied.graphics_keys_written, 16);
+        assert_eq!(applied.graphics_keys_written, 20);
         assert_eq!(applied.options_keys_written, 4);
 
         let extras = std::fs::read_to_string(dir.path().join(HORIZON_EXTRAS_FILE)).unwrap();

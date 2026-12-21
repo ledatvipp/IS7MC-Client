@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import net.is7mc.ldclient.core.AppLanguage
 import net.is7mc.ldclient.core.LauncherRepository
 import net.is7mc.ldclient.core.LauncherUiState
+import net.is7mc.ldclient.core.MobileRuntimeConfig
 import net.is7mc.ldclient.core.ProfileState
 import net.is7mc.ldclient.core.SheetRoute
 import net.is7mc.ldclient.core.TouchControlConfig
@@ -106,6 +107,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun saveTouchControls(config: TouchControlConfig) {
         viewModelScope.launch {
             _uiState.value = repository.saveTouchControls(_uiState.value, config)
+        }
+    }
+
+    fun saveMobileConfig(config: MobileRuntimeConfig) {
+        viewModelScope.launch {
+            _uiState.value = repository.saveMobileConfig(_uiState.value, config)
+        }
+    }
+
+    suspend fun exportTouchLayoutJsonString(): String = repository.loadTouchLayoutJson()
+
+    fun importTouchLayoutJson(uri: Uri) {
+        viewModelScope.launch {
+            val raw = runCatching {
+                getApplication<Application>().contentResolver
+                    .openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (raw.isNullOrBlank()) {
+                _uiState.update {
+                    it.copy(
+                        errorMessage = if (it.language == AppLanguage.VI) {
+                            "Không thể đọc file bố cục JSON."
+                        } else {
+                            "Unable to read layout JSON file."
+                        },
+                    )
+                }
+                return@launch
+            }
+            val result = repository.importTouchLayoutJson(raw)
+            result.onSuccess { layout ->
+                _uiState.update {
+                    it.copy(
+                        statusNotice = if (it.language == AppLanguage.VI) {
+                            "Đã nhập bố cục HUD: ${layout.preset.labelVi}"
+                        } else {
+                            "Imported HUD layout: ${layout.preset.labelEn}"
+                        },
+                        errorMessage = null,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(errorMessage = err.message ?: "File JSON bố cục không hợp lệ.")
+                }
+            }
         }
     }
 
