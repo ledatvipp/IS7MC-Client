@@ -53,6 +53,8 @@ export function App() {
   const [wordIndex, setWordIndex] = useState(0);
   const [wordExiting, setWordExiting] = useState(false);
   const [hasUpdate, setHasUpdate] = useState(false);
+  const [authShakeKey, setAuthShakeKey] = useState(0);
+  const [authShaking, setAuthShaking] = useState(false);
 
   const loadAll = useCallback(async () => {
     const [snap, vers] = await Promise.all([
@@ -68,6 +70,9 @@ export function App() {
     let dismissed = false;
     let removeTimer: number | undefined;
     let dismissTimer: number | undefined;
+    let step2Timer: number | undefined;
+    let step3Timer: number | undefined;
+    let readyTimer: number | undefined;
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -87,19 +92,26 @@ export function App() {
       el.classList.add("is-ready");
       removeTimer = window.setTimeout(() => {
         el.remove();
-      }, reduced ? 0 : 400);
+      }, reduced ? 0 : 420);
     };
 
     const scheduleDismiss = () => {
-      setPreloaderProgress(1, "IS7MC NETWORK // SẴN SÀNG");
       const elapsed = performance.now() - startTs;
-      const minMs = reduced ? 0 : 1150;
-      const wait = Math.max(0, minMs - elapsed);
-      dismissTimer = window.setTimeout(dismissPreloader, wait);
+      const readyAt = reduced ? 0 : 1850;
+      const minMs = reduced ? 0 : 2450;
+      readyTimer = window.setTimeout(() => {
+        setPreloaderProgress(1, "IS7MC NETWORK // SẴN SÀNG");
+      }, Math.max(0, readyAt - elapsed));
+      dismissTimer = window.setTimeout(dismissPreloader, Math.max(0, minMs - elapsed));
     };
 
-    setPreloaderProgress(0.55, "IS7MC NETWORK // ĐANG TẢI CẤU HÌNH...");
-    const safetyTimer = window.setTimeout(dismissPreloader, 3000);
+    step2Timer = window.setTimeout(() => {
+      setPreloaderProgress(0.56, "IS7MC NETWORK // ĐANG TẢI CẤU HÌNH...");
+    }, reduced ? 0 : 580);
+    step3Timer = window.setTimeout(() => {
+      setPreloaderProgress(0.82, "IS7MC NETWORK // ĐANG ĐỒNG BỘ TÀI NGUYÊN...");
+    }, reduced ? 0 : 1250);
+    const safetyTimer = window.setTimeout(dismissPreloader, 4500);
 
     void loadAll().finally(scheduleDismiss);
 
@@ -132,10 +144,19 @@ export function App() {
       if (unlisten) unlisten();
       window.clearTimeout(safetyTimer);
       window.clearTimeout(updateTimer);
+      if (step2Timer !== undefined) window.clearTimeout(step2Timer);
+      if (step3Timer !== undefined) window.clearTimeout(step3Timer);
+      if (readyTimer !== undefined) window.clearTimeout(readyTimer);
       if (dismissTimer !== undefined) window.clearTimeout(dismissTimer);
       if (removeTimer !== undefined) window.clearTimeout(removeTimer);
     };
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!authShaking) return;
+    const timer = window.setTimeout(() => setAuthShaking(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [authShaking, authShakeKey]);
 
   useEffect(() => {
     if (modal !== "none") return;
@@ -208,6 +229,11 @@ export function App() {
 
   const handlePlay = async () => {
     if (!activeProfile || busyPlay) return;
+    if (!activeAccount) {
+      setAuthShakeKey((k) => k + 1);
+      setAuthShaking(true);
+      return;
+    }
     setBusyPlay(true);
     setError(null);
     try {
@@ -278,7 +304,7 @@ export function App() {
         </div>
       </div>
 
-      {/* ── Slim 46px Frameless Title Bar ── */}
+      {/* ── Slim 50px Frameless Title Bar with Centered Dynamic Island IGN ── */}
       <header className="topbar">
         <div className="topbar-brand" data-tauri-drag-region>
           <img src={is7mcLogo} alt="IS7MC" className="brand-logo-img" decoding="async" />
@@ -288,7 +314,7 @@ export function App() {
             className="version-pill-btn"
             onClick={() => setModal("news")}
             title={lang === "vi" ? "Xem tin tức & changelog" : "View news & changelog"}
-            aria-label={`v${snapshot?.launcher_version ?? "0.1.0"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
+            aria-label={`v${snapshot?.launcher_version ?? "0.7.0"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
           >
             <span className="version-pill-dot" aria-hidden="true" />
             <span>v{snapshot?.launcher_version ?? "0.7.0"}</span>
@@ -306,25 +332,73 @@ export function App() {
 
         <div className="topbar-drag" data-tauri-drag-region />
 
-        <div className="topbar-right">
+        {/* Centered iPhone Dynamic Island Player Pill */}
+        <div className="dynamic-island-wrap">
           <button
+            key={authShakeKey > 0 ? `island-${authShakeKey}` : "island"}
             type="button"
-            className="account-btn"
-            onClick={() => setModal("account")}
+            className={`dynamic-island ${activeAccount ? activeAccount.kind : "guest"} ${authShaking ? "shake-alert" : ""}`}
+            onClick={() => {
+              setAuthShaking(false);
+              setModal("account");
+            }}
             aria-label={activeAccount ? activeAccount.display_name : t(lang, "noAccount")}
           >
-            <PlayerHead name={activeAccount?.display_name ?? null} size={24} />
-            <span className="account-name">
-              {activeAccount ? activeAccount.display_name : t(lang, "noAccount")}
+            <span className="di-avatar-wrap">
+              <span className="di-avatar-ring">
+                <PlayerHead name={activeAccount?.display_name ?? null} size={32} />
+              </span>
+              <span
+                className={`di-live-pip ${activeAccount ? activeAccount.kind : authShaking ? "alert" : "guest"}`}
+                aria-hidden="true"
+              />
             </span>
-            {activeAccount && (
-              <span className={`account-kind-dot ${activeAccount.kind}`} aria-hidden="true" />
-            )}
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
+            <span className="di-meta">
+              <span className="di-eyebrow">
+                {activeAccount
+                  ? lang === "vi"
+                    ? "NGƯỜI CHƠI"
+                    : "PLAYER"
+                  : authShaking
+                    ? lang === "vi"
+                      ? "CẦN ĐĂNG NHẬP"
+                      : "SIGN IN REQUIRED"
+                    : lang === "vi"
+                      ? "TÀI KHOẢN"
+                      : "ACCOUNT"}
+              </span>
+              <span className="di-name">
+                {activeAccount
+                  ? activeAccount.display_name
+                  : authShaking
+                    ? lang === "vi"
+                      ? "Chọn tài khoản!"
+                      : "Pick an account!"
+                    : t(lang, "noAccount")}
+              </span>
+            </span>
+            <span className="di-trail">
+              <span
+                className={`di-badge ${activeAccount ? activeAccount.kind : authShaking ? "alert" : "guest"}`}
+              >
+                {activeAccount
+                  ? activeAccount.kind === "microsoft"
+                    ? "MS"
+                    : "OFFLINE"
+                  : lang === "vi"
+                    ? "ĐĂNG NHẬP"
+                    : "SIGN IN"}
+              </span>
+              <span className="di-chevron-pill" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </span>
           </button>
+        </div>
 
+        <div className="topbar-right">
           <div className="win-controls">
             <button
               type="button"
@@ -377,8 +451,9 @@ export function App() {
             {/* Primary Actions: Play + Version (Settings & Folder moved to bottom-right dock) */}
             <div className="hero-actions hero-rise" style={{ animationDelay: "0.3s" }}>
               <button
+                key={authShakeKey > 0 ? `play-${authShakeKey}` : "play"}
                 type="button"
-                className={`btn-ios-play ${snapshot?.running_session_id ? "playing" : ""}`}
+                className={`btn-ios-play ${snapshot?.running_session_id ? "playing" : ""} ${authShaking ? "shake-alert" : ""}`}
                 onClick={() =>
                   snapshot?.running_session_id
                     ? void launcherApi.stopGame(snapshot.running_session_id, true).then(loadAll)

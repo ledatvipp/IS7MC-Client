@@ -34,6 +34,9 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
+    sourcemap: false,
+    assetsInlineLimit: 0,
+    cssMinify: true,
   },
   test: {
     environment: "jsdom",

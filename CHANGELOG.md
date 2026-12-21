@@ -4,6 +4,17 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.7.6 — 2026-12-21
+
+### Hybrid Windows `.exe` Icon, Upgraded Large Dynamic Island, Auth Shake, `2.45s` 4-Step Preloader & Size Optimization
+- **Hybrid Win32 `icon.ico` & Explorer icon cache refresh (`apps/desktop/src-tauri/icons/icon.ico`, `tauri.conf.json`):** rebuilt `icon.ico` (`116,210` bytes) with **32-bit DIB BMP** for `16×16`, `32×32`, `48×48` and compressed PNG for `128×128`, `256×256` from the `IS7MC CLIENT` transparent PNG; removed redundant `128x128@2x.png` (`77,029` bytes) and refreshed Windows Shell icon cache via `SHChangeNotify` + `ie4uinit.exe -show`. Verified both `16×16` and `32×32` icons directly inside the compiled `.exe`.
+- **Upgraded large centered Dynamic Island (`apps/desktop/src/App.tsx`, `styles.css`):** moved account selector from the right edge to a floating OLED-style pill centered in the `58px` topbar (`min-width: 288px`, `height: 48px`, `32px` `PlayerHead` avatar with status live pip, `NGƯỜI CHƠI / TÀI KHOẢN` eyebrow + bold IGN, `MS` / `OFFLINE` / `ĐĂNG NHẬP` badge, rounded chevron pill, top glass sheen, cyan→amber bottom micro-rim, spring hover morph).
+- **Simultaneous auth shake (`App.tsx`, `styles.css`, `App.test.tsx`):** clicking **`CHƠI NGAY`** without an active account triggers `shake-alert` on **both** the Play button and the centered Dynamic Island (`Chọn tài khoản!`) without invoking `beginPlay` or opening an error dialog (`prefers-reduced-motion` aware).
+- **4-step `2.45s` boot preloader (`App.tsx`, `index.html`):** stepped progression (`0.28` → `0.56` at `580ms` → `0.82` at `1250ms` → `1.0` at `1850ms`), holds `2450ms` (`0ms` under reduced motion), fades out (`0.42s`), and removes cleanly (`4500ms` safety cap).
+- **Launcher size optimization:** resized `is7mc-logo.png` (`47,028` → `30,629` bytes), recompressed `backdrop-tutien.jpg` (`149,352` → `78,339` bytes), enabled Vite `sourcemap: false`, `assetsInlineLimit: 0`, and `cssMinify: true` (`index.css` `75.21 kB` / gzip `29.96 kB` → **`54.21 kB` / gzip `10.78 kB`**), and removed unused `tokio/signal` feature (`Cargo.toml`).
+- **Verification:** `pnpm typecheck = 0`, `vitest 6/6 PASS`, `pnpm build = 0`, `fmt = 0`, `clippy -D warnings = 0`, **`57/57` Rust tests PASS** (1 ignored), release `ld-client-desktop.exe` **`6,263,808` bytes** (down from `6,351,872` bytes, **`-88,064` bytes / `-86.0 KiB`** even with the larger Dynamic Island and bundled promo banners; SHA-256 `92977945C42E5C525AA1A3F14A2701E1EB6668836F94770552E536618F387F71`).
+- **Captures:** [exe-icon-16-v14-verified.png](docs/QA/runs/m1-20261220/exe-icon-16-v14-verified.png), [exe-icon-32-v14-verified.png](docs/QA/runs/m1-20261220/exe-icon-32-v14-verified.png), [desktop-preloader-v14-verified.png](docs/QA/runs/m1-20261220/desktop-preloader-v14-verified.png), and [desktop-home-v14-verified.png](docs/QA/runs/m1-20261220/desktop-home-v14-verified.png).
+
 ## 0.7.5 — 2026-12-21
 
 ### Upgraded Boot Preloader Visuals & Smooth 1.15s Timing

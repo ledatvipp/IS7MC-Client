@@ -324,12 +324,31 @@ describe("IS7MC Desktop UI", () => {
     expect(launcherApi.openExternalUrl).toHaveBeenCalledWith("https://www.is7mc.net/");
 
     expect(screen.getAllByText("is7mc.net").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("IS7MC.NET", { exact: true, selector: ".promo-title" })).toBeVisible();
 
     // Clicking any of the 3 window dots collapses the promo banner
     const dots = screen.getAllByRole("button", { name: /Thu nhỏ bảng quảng cáo/i });
     expect(dots.length).toBeGreaterThanOrEqual(3);
     fireEvent.click(dots[0]);
     expect(dots[0]).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shakes Play button and centered Dynamic Island when pressing Play without an account", async () => {
+    const { launcherApi } = await import("../api");
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("CHƠI NGAY")).toBeInTheDocument());
+
+    const playBtn = screen.getByRole("button", { name: /CHƠI NGAY/ });
+    const islandBtn = screen.getByRole("button", { name: /Chưa chọn tài khoản/ });
+    expect(playBtn).not.toHaveClass("shake-alert");
+    expect(islandBtn).not.toHaveClass("shake-alert");
+
+    fireEvent.click(playBtn);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /CHƠI NGAY/ })).toHaveClass("shake-alert"),
+    );
+    expect(screen.getByRole("button", { name: /Chưa chọn tài khoản/ })).toHaveClass("shake-alert");
+    expect(launcherApi.beginPlay).not.toHaveBeenCalled();
   });
 
   it("opens News & Changelog overlay matching Website-IS7MC when clicking version pill", async () => {
