@@ -44,7 +44,7 @@ tokio = { version = "1.42", features = ["rt-multi-thread", "macros", "sync", "ti
 tokio-util = { version = "0.7", features = ["rt"] }
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "stream", "gzip"] }
 futures-util = "0.3"
-sha2 = "0.10"
+sha2 = "0.11"
 sha1 = "0.10"
 hex = "0.4"
 base64 = "0.22"
