@@ -451,6 +451,7 @@ pub fn bundled_fallback_manifest(platform: &PlatformInfo) -> ManifestPayload {
             artifact_ids: vec![],
             certification_id: None,
             reason_code: Some(reason.clone()),
+            is_snapshot: false,
         });
 
         entries.push(CatalogEntry {
@@ -467,6 +468,7 @@ pub fn bundled_fallback_manifest(platform: &PlatformInfo) -> ManifestPayload {
             artifact_ids: vec![],
             certification_id: None,
             reason_code: Some(reason),
+            is_snapshot: false,
         });
     }
 

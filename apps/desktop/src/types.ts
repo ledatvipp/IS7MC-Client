@@ -41,6 +41,7 @@ export interface LauncherProfile {
   resolution_scale?: number | null;
   jvm_preset?: string | null;
   gpu_backend?: string | null;
+  fabric_channel?: "stable" | "latest" | null;
 }
 
 export interface ProfilePatch {
@@ -55,6 +56,7 @@ export interface ProfilePatch {
   resolution_scale?: number;
   jvm_preset?: string;
   gpu_backend?: string;
+  fabric_channel?: "stable" | "latest";
 }
 
 export interface AccountSummary {
@@ -81,6 +83,7 @@ export interface CatalogEntry {
   artifact_ids: string[];
   certification_id?: string | null;
   reason_code?: string | null;
+  is_snapshot?: boolean;
 }
 
 export interface LauncherError {

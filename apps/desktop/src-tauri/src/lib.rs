@@ -25,8 +25,17 @@ async fn get_snapshot(state: State<'_, AppState>) -> Result<LauncherSnapshot, La
 async fn list_versions(
     state: State<'_, AppState>,
     engine: Option<Engine>,
+    include_snapshots: Option<bool>,
+    force_refresh: Option<bool>,
 ) -> Result<Vec<CatalogEntry>, LauncherError> {
-    Ok(state.core.list_versions(engine).await)
+    Ok(state
+        .core
+        .list_versions_live(
+            engine,
+            include_snapshots.unwrap_or(false),
+            force_refresh.unwrap_or(false),
+        )
+        .await)
 }
 
 #[tauri::command]

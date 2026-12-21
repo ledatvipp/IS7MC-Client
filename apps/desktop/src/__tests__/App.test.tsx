@@ -98,6 +98,18 @@ const { mockSnapshot, mockVersions, mockAiRec, mockNews } = vi.hoisted(() => {
       artifact_ids: [],
       reason_code: "UNTESTED",
     },
+    {
+      version: "26w14a",
+      engine: "classic",
+      platform: { os: "windows", arch: "x86_64", driver_class: "unverified" },
+      release_order: 0,
+      java_major: 25,
+      status: "experimental",
+      scopes: ["local"],
+      artifact_ids: [],
+      reason_code: "MOJANG_SNAPSHOT",
+      is_snapshot: true,
+    },
   ];
   const aiRec: AiTuneRecommendation = {
     hardware: {
@@ -297,13 +309,34 @@ describe("IS7MC Desktop UI", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("uses custom version listbox and shows security block warning for 1.21.4", async () => {
+  it("uses Modrinth-style VersionModal with IS7 Rust/Java Classic toggle, snapshots, Fabric channel, and 1.21.4 block", async () => {
+    const { launcherApi } = await import("../api");
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Phiên bản" }));
 
+    // Toggle snapshot checkbox -> calls live listVersions with includeSnapshots = true
+    const snapCheckbox = screen.getByRole("checkbox", { name: /Hiện Snapshot/i });
+    fireEvent.click(snapCheckbox);
+    await waitFor(() =>
+      expect(launcherApi.listVersions).toHaveBeenCalledWith(undefined, true, false),
+    );
+
+    // Open searchable version dropdown and pick 1.21.4 -> shows security warning
+    fireEvent.click(screen.getByRole("button", { name: /1\.21\.11/ }));
+    expect(screen.getByRole("option", { name: /26w14a/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: /1\.21\.4/ }));
     expect(screen.getByText(/tạm khóa chế độ Online IS7MC/i)).toBeInTheDocument();
+
+    // Pick Fabric tối ưu -> reveals Fabric version channel (Ổn định / Mới nhất)
+    fireEvent.click(screen.getByRole("tab", { name: "Fabric tối ưu" }));
+    expect(screen.getByRole("tab", { name: "Ổn định" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Mới nhất" }));
+    expect(screen.getByRole("tab", { name: "Mới nhất" })).toHaveAttribute("aria-selected", "true");
+
+    // Switch to IS7 Rust -> hides Loader & Fabric channel
+    fireEvent.click(screen.getByRole("tab", { name: /IS7 Rust/ }));
+    expect(screen.queryByRole("tab", { name: "Fabric tối ưu" })).not.toBeInTheDocument();
   });
 
   it("runs AI Điều chỉnh v2 with 3 presets, diff preview, and apply-save", async () => {

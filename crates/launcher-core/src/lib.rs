@@ -13,7 +13,7 @@ use chrono::Utc;
 use classic_adapter::{
     build_classic_launch_spec, discover_java_runtimes, discover_official_minecraft_dir,
     fabric_mods::sync_optimized_fabric_mods,
-    installer::{ensure_default_options_txt, install_mojang_version},
+    installer::{ensure_default_options_txt, fetch_mojang_catalog, install_mojang_version},
     java_runtime::ensure_java_runtime,
     list_official_installed_versions, select_java_runtime, DiscoveredJava,
 };
@@ -69,6 +69,8 @@ struct InnerState {
     official_mc_dir: Option<PathBuf>,
     official_versions: Vec<String>,
     cached_hardware: Option<HardwareProfile>,
+    live_classic_catalog: Option<Vec<CatalogEntry>>,
+    last_catalog_refresh: Option<std::time::Instant>,
 }
 
 pub struct LauncherOrchestrator {
@@ -200,6 +202,8 @@ impl LauncherOrchestrator {
                 official_mc_dir,
                 official_versions,
                 cached_hardware: None,
+                live_classic_catalog: None,
+                last_catalog_refresh: None,
             }),
             events_tx,
             platform,
@@ -294,6 +298,116 @@ impl LauncherOrchestrator {
             .filter(|e| engine.is_none_or(|eng| e.engine == eng))
             .cloned()
             .collect()
+    }
+
+    /// Returns live Mojang Classic versions (including snapshots when requested) with a 10-minute
+    /// cache and clean offline fallback to the bundled manifest. Native Horizon stays pinned.
+    pub async fn list_versions_live(
+        &self,
+        engine: Option<Engine>,
+        include_snapshots: bool,
+        force_refresh: bool,
+    ) -> Vec<CatalogEntry> {
+        let wants_classic = engine.is_none_or(|eng| eng == Engine::Classic);
+        let should_fetch = if wants_classic {
+            let st = self.state.lock().await;
+            force_refresh
+                || st.live_classic_catalog.is_none()
+                || st
+                    .last_catalog_refresh
+                    .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(600))
+        } else {
+            false
+        };
+
+        if should_fetch {
+            if let Ok(raw) = fetch_mojang_catalog().await {
+                if !raw.is_empty() {
+                    let mapped: Vec<CatalogEntry> = raw
+                        .into_iter()
+                        .enumerate()
+                        .map(|(idx, v)| {
+                            let is_snapshot = v.version_type == "snapshot";
+                            let java_major = if v.id.starts_with("26.") || v.id.starts_with("26w") {
+                                25
+                            } else {
+                                21
+                            };
+                            let is_1214 = v.id == "1.21.4";
+                            let status = if is_1214 {
+                                SupportStatus::Blocked
+                            } else if is_snapshot {
+                                SupportStatus::Experimental
+                            } else {
+                                SupportStatus::PendingTest
+                            };
+                            let scopes = if is_1214 || is_snapshot {
+                                vec![LaunchScope::Local]
+                            } else {
+                                vec![
+                                    LaunchScope::Local,
+                                    LaunchScope::OnlineIS7MC,
+                                    LaunchScope::OnlineOther,
+                                ]
+                            };
+                            let reason = if is_1214 {
+                                Some("VIAVERSION_1_21_4_SECURITY".to_string())
+                            } else if is_snapshot {
+                                Some("MOJANG_SNAPSHOT".to_string())
+                            } else {
+                                Some("M0_PENDING_STAGING_QA".to_string())
+                            };
+                            CatalogEntry {
+                                version: v.id,
+                                engine: Engine::Classic,
+                                platform: self.platform.clone(),
+                                release_order: idx as u32,
+                                java_major: Some(java_major),
+                                engine_build: None,
+                                resource_build: None,
+                                target_protocol: None,
+                                status,
+                                scopes,
+                                artifact_ids: vec![],
+                                certification_id: None,
+                                reason_code: reason,
+                                is_snapshot,
+                            }
+                        })
+                        .collect();
+                    let mut st = self.state.lock().await;
+                    st.live_classic_catalog = Some(mapped);
+                    st.last_catalog_refresh = Some(std::time::Instant::now());
+                }
+            }
+        }
+
+        let st = self.state.lock().await;
+        let mut out = Vec::new();
+        if engine.is_none_or(|eng| eng == Engine::Native) {
+            out.extend(
+                st.manifest
+                    .entries
+                    .iter()
+                    .filter(|e| e.engine == Engine::Native)
+                    .cloned(),
+            );
+        }
+        if wants_classic {
+            let source = st
+                .live_classic_catalog
+                .as_deref()
+                .unwrap_or(&st.manifest.entries);
+            out.extend(
+                source
+                    .iter()
+                    .filter(|e| {
+                        e.engine == Engine::Classic && (include_snapshots || !e.is_snapshot)
+                    })
+                    .cloned(),
+            );
+        }
+        out
     }
 
     pub async fn save_profile(
@@ -441,6 +555,15 @@ impl LauncherOrchestrator {
             &profile.target_version,
             &self.platform,
         )
+        .or_else(|| {
+            if profile.engine == Engine::Classic {
+                st.live_classic_catalog
+                    .as_ref()
+                    .and_then(|list| list.iter().find(|e| e.version == profile.target_version))
+            } else {
+                None
+            }
+        })
         .ok_or_else(|| {
             LauncherError::new(
                 ErrorCode::VersionUnsupported,
@@ -808,10 +931,12 @@ impl LauncherOrchestrator {
             Engine::Classic => {
                 // 1. Install / verify Mojang version + libraries + natives + assets + optional Fabric.
                 let this_prog = Arc::clone(self);
+                let fabric_channel = profile.fabric_channel.as_deref().unwrap_or("stable");
                 let installed = install_mojang_version(
                     &mc_root,
                     &profile.target_version,
                     profile.flavor,
+                    fabric_channel,
                     false,
                     &cancel,
                     move |phase, cur, total| {
@@ -1010,6 +1135,7 @@ impl LauncherOrchestrator {
                         &mc_root,
                         HORIZON_RESOURCE_BUILD,
                         ClassicFlavor::Vanilla,
+                        "stable",
                         true,
                         &cancel,
                         move |phase, cur, total| {

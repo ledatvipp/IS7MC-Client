@@ -137,8 +137,20 @@ export function App() {
     engine: Engine,
     version: string,
     flavor: ClassicFlavor,
+    fabricChannel: "stable" | "latest",
   ) => {
-    await handleSaveProfile({ engine, target_version: version, flavor });
+    await handleSaveProfile({
+      engine,
+      target_version: version,
+      flavor,
+      fabric_channel: fabricChannel,
+    });
+  };
+
+  const handleRefreshVersions = async (includeSnapshots: boolean, forceRefresh: boolean) => {
+    const fresh = await launcherApi.listVersions(undefined, includeSnapshots, forceRefresh);
+    setVersions(fresh);
+    return fresh;
   };
 
   const handlePlay = async () => {
@@ -183,7 +195,7 @@ export function App() {
 
   const flavorShort =
     activeProfile?.engine === "native"
-      ? "Horizon Rust"
+      ? "IS7 Rust"
       : activeProfile?.flavor === "optimized-fabric"
         ? "Fabric"
         : "Vanilla";
@@ -372,42 +384,103 @@ export function App() {
               </button>
             </div>
 
-            {/* Live Progress Bar (shown only while downloading/preparing/launching) */}
+            {/* Upgraded 4-Stage Smooth Launch Progress Dock */}
             {snapshot?.active_operation &&
               !snapshot.active_operation.terminal &&
-              snapshot.active_operation.state !== "playing" && (
-                <div className="op-progress-wrap">
-                  <div className="op-progress-top">
-                    <span className="op-progress-label">
-                      {t(lang, snapshot.active_operation.message_key)}
-                    </span>
-                    <button
-                      type="button"
-                      className="op-cancel-btn"
-                      onClick={() =>
-                        void launcherApi.cancelOperation(snapshot.active_operation!.operation_id)
-                      }
-                    >
-                      {t(lang, "cancel")}
-                    </button>
+              snapshot.active_operation.state !== "playing" &&
+              (() => {
+                const op = snapshot.active_operation;
+                const isNative = activeProfile?.engine === "native";
+                const stages = isNative
+                  ? [
+                      { id: "java", label: "Java 25" },
+                      { id: "files", label: "26.4.1" },
+                      { id: "prep", label: t(lang, "stageHorizon") },
+                      { id: "launch", label: t(lang, "stageLaunch") },
+                    ]
+                  : [
+                      { id: "files", label: t(lang, "stageFiles") },
+                      { id: "mods", label: t(lang, "stageMods") },
+                      { id: "java", label: t(lang, "stageJava") },
+                      { id: "launch", label: t(lang, "stageLaunch") },
+                    ];
+                const stageIndex = isNative
+                  ? op.phase === "downloading_java"
+                    ? 0
+                    : op.phase === "downloading_client" ||
+                        op.phase === "downloading_server" ||
+                        op.phase === "downloading_libraries" ||
+                        op.phase === "downloading_assets"
+                      ? 1
+                      : op.phase === "preparing_horizon"
+                        ? 2
+                        : op.phase === "launching"
+                          ? 3
+                          : 0
+                  : op.phase === "downloading_mods"
+                    ? 1
+                    : op.phase === "downloading_java"
+                      ? 2
+                      : op.phase === "launching"
+                        ? 3
+                        : 0;
+                const indeterminate =
+                  op.phase === "preparing" ||
+                  op.phase === "downloading_manifest" ||
+                  op.phase === "resolving_fabric" ||
+                  op.phase === "launching";
+                const total = Math.max(1, op.bytes_total);
+                const frac = Math.min(1, Math.max(0, op.bytes_received / total));
+                const pct = Math.round(frac * 100);
+                return (
+                  <div className="op-progress-wrap" role="status" aria-live="polite">
+                    <div className="op-progress-top">
+                      <div className="op-progress-status">
+                        <span className="op-pulse-dot" aria-hidden="true" />
+                        <span className="op-progress-label">{t(lang, op.message_key)}</span>
+                      </div>
+                      <div className="op-progress-right">
+                        {!indeterminate && (
+                          <span className="op-progress-metric">
+                            {pct}%
+                            {op.bytes_total > 1 ? ` · ${op.bytes_received}/${op.bytes_total}` : ""}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="op-cancel-btn"
+                          onClick={() => void launcherApi.cancelOperation(op.operation_id)}
+                        >
+                          {t(lang, "cancel")}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="op-progress-track">
+                      <div
+                        className={`op-progress-fill ${indeterminate ? "indeterminate" : ""}`}
+                        style={
+                          indeterminate
+                            ? undefined
+                            : { transform: `scaleX(${Math.max(0.03, frac)})` }
+                        }
+                      />
+                    </div>
+                    <div className="op-stages" aria-hidden="true">
+                      {stages.map((st, idx) => (
+                        <span
+                          key={st.id}
+                          className={`op-stage ${
+                            idx < stageIndex ? "done" : idx === stageIndex ? "active" : ""
+                          }`}
+                        >
+                          <span className="op-stage-dot" />
+                          {st.label}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <div className="op-progress-track">
-                    <div
-                      className="op-progress-fill"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.round(
-                            (snapshot.active_operation.bytes_received /
-                              Math.max(1, snapshot.active_operation.bytes_total)) *
-                              100,
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
+                );
+              })()}
           </section>
 
           {/* Right Column: Elevated Matte Obsidian Showcase Deck */}
@@ -502,6 +575,7 @@ export function App() {
           lang={lang}
           profile={activeProfile}
           versions={versions}
+          onRefreshVersions={handleRefreshVersions}
           onApply={handleApplyVersion}
           onClose={() => setModal("none")}
         />

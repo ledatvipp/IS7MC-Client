@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 — 2026-12-21
+
+### Modrinth-Style VersionModal, Live Mojang Snapshots, 4-Stage Progress Dock & Horizon Auto-Sync
+- **Automated Horizon upstream merge (`scripts/sync-horizon-upstream.ps1`, `.github/workflows/sync-horizon-upstream.yml`):** daily CI workflow & local script (`-DryRun`, `-Build`, `-Strip`) that fetches `horizon-rust/horizon` `main`, applies `patches/horizon/is7mc-branding-and-pack-security.patch` with `--3way`, keeps **Horizon Rust** (LGPL-3.0) as the core of `IS7 Rust`, updates `upstream-pins.json`, and opens a PR automatically (tested `-DryRun` exit `0`).
+- **Live Mojang catalog, Snapshots & Fabric channel (`crates/launcher-contracts`, `crates/classic-adapter`, `crates/launcher-core`, `apps/desktop/src-tauri`):**
+  - Added `is_snapshot` to `CatalogEntry` and `fabric_channel` (`"stable"` | `"latest"`) to `LauncherProfile` / `ProfilePatch`.
+  - Added `fetch_mojang_catalog()` & `filter_mojang_catalog_from_1_21_4()` reading official `version_manifest_v2.json` (10-minute cache, offline fallback to bundled manifest).
+  - Updated `install_mojang_version` to respect `fabric_channel` (`"stable"` vs `"latest"`).
+  - Keeps `1.21.4` online IS7MC strictly `SECURITY_BLOCKED`.
+- **Redesigned `VersionModal` (Modrinth layout in IS7MC Website obsidian/amber theme):** identity emblem preview card, simple **`IS7 Rust`** vs **`Java Classic`** engine selector, **`Hiện Snapshot`** checkbox + live Mojang refresh button, searchable version dropdown, **`Vanilla` | `Fabric tối ưu`** loader bar, and **`Ổn định` | `Mới nhất`** Fabric channel bar.
+- **4-Stage Smooth Launch Progress Dock (`App.tsx`, `styles.css`):** live pulsing amber indicator, exact `% · cur/total` readout, 4-step stage tracker (`Tệp game` → `Mod` → `Java` → `Mở game` / `Java 25` → `26.4.1` → `Horizon` → `Mở game`), `7px` GPU-composited `transform: scaleX` track with shimmer & indeterminate mode (`prefers-reduced-motion` aware).
+- **Verification:** `sync-horizon-upstream.ps1 -DryRun` exit `0`, `fmt=0`, `clippy -D warnings = 0` (**0 warnings**), **50/50 Rust unit tests PASS**, `pnpm typecheck = 0`, `vitest 5/5 PASS` (updated for new `VersionModal`), `pnpm build = 0`, release `ld-client-desktop.exe` **`11,538,944` bytes** (SHA-256 `FD3A326C4176AA0B02982AA7C7A7BCD91635466BBE2DE9970D203998B791BFEE`), cold start **`1,619 ms`**, idle WS **`33.5 MiB`**, capture at `docs/QA/runs/m1-20261220/desktop-home-v7-verified.png`.
+
 ## 0.5.1 — 2026-12-21
 
 ### Complete In-Game `IS7MC` Branding & Clean Splash Layout

@@ -237,6 +237,8 @@ pub struct LauncherProfile {
     pub jvm_preset: Option<String>,
     #[serde(default)]
     pub gpu_backend: Option<String>,
+    #[serde(default)]
+    pub fabric_channel: Option<String>,
 }
 
 impl Default for LauncherProfile {
@@ -258,6 +260,7 @@ impl Default for LauncherProfile {
             resolution_scale: Some(100),
             jvm_preset: Some("balanced".to_string()),
             gpu_backend: Some("auto".to_string()),
+            fabric_channel: Some("stable".to_string()),
         }
     }
 }
@@ -276,6 +279,7 @@ pub struct ProfilePatch {
     pub resolution_scale: Option<u8>,
     pub jvm_preset: Option<String>,
     pub gpu_backend: Option<String>,
+    pub fabric_channel: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -425,6 +429,8 @@ pub struct CatalogEntry {
     pub certification_id: Option<String>,
     #[serde(default)]
     pub reason_code: Option<String>,
+    #[serde(default)]
+    pub is_snapshot: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -783,6 +789,16 @@ pub fn apply_profile_patch(
             ));
         }
         next.gpu_backend = Some(backend.clone());
+    }
+    if let Some(ref channel) = patch.fabric_channel {
+        if !matches!(channel.as_str(), "stable" | "latest") {
+            return Err(LauncherError::new(
+                ErrorCode::Unknown,
+                "error.invalid_fabric_channel",
+                true,
+            ));
+        }
+        next.fabric_channel = Some(channel.clone());
     }
     // Engine/flavor invariant: Native never runs Fabric Java mods.
     if next.engine == Engine::Native && next.flavor != ClassicFlavor::Vanilla {

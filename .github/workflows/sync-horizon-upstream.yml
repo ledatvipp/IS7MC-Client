@@ -1,0 +1,88 @@
+name: Sync Horizon Upstream
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-horizon:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check upstream Horizon main
+        id: check
+        shell: bash
+        run: |
+          cd engines/horizon
+          git fetch origin main
+          LATEST=$(git rev-parse origin/main)
+          LATEST_DATE=$(git show -s --format=%cI "$LATEST")
+          PINNED=$(python3 -c 'import json; d=json.load(open("../../upstream-pins.json")); print(next(x["commit_sha"] for x in d["pinned"] if x["id"]=="horizon-upstream"))')
+          echo "pinned=$PINNED" >> "$GITHUB_OUTPUT"
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "latest_date=$LATEST_DATE" >> "$GITHUB_OUTPUT"
+          if [ "$PINNED" = "$LATEST" ]; then
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            echo "Already up to date with horizon-rust/horizon ($LATEST)"
+          else
+            echo "update=true" >> "$GITHUB_OUTPUT"
+            echo "New upstream Horizon commit available: $PINNED -> $LATEST"
+          fi
+
+      - name: Apply IS7MC fork patch onto new upstream
+        if: steps.check.outputs.update == 'true'
+        shell: bash
+        run: |
+          cd engines/horizon
+          git checkout -B is7mc-fork "${{ steps.check.outputs.latest }}"
+          git apply --3way "../../patches/horizon/is7mc-branding-and-pack-security.patch"
+          git diff "${{ steps.check.outputs.latest }}" --output="../../patches/horizon/is7mc-branding-and-pack-security.patch"
+
+      - name: Update upstream-pins.json
+        if: steps.check.outputs.update == 'true'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("upstream-pins.json")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          for item in d["pinned"]:
+              if item["id"] == "horizon-upstream":
+                  item["upstream_base_from"] = "${{ steps.check.outputs.pinned }}"
+                  item["commit_sha"] = "${{ steps.check.outputs.latest }}"
+                  item["commit_date"] = "${{ steps.check.outputs.latest_date }}"
+          p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Install Rust toolchain
+        if: steps.check.outputs.update == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify horizon-game compiles cleanly
+        if: steps.check.outputs.update == 'true'
+        shell: bash
+        run: |
+          cd engines/horizon
+          cargo check --locked -p horizon-game
+
+      - name: Open or update sync PR
+        if: steps.check.outputs.update == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/sync-horizon-upstream
+          title: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.latest }}"
+          body: |
+            Automated daily sync of `engines/horizon` from `${{ steps.check.outputs.pinned }}` to `${{ steps.check.outputs.latest }}`.
+            Re-applied `patches/horizon/is7mc-branding-and-pack-security.patch` with `--3way` and verified `cargo check --locked -p horizon-game`.
+          commit-message: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.latest }}"
+          delete-branch: true

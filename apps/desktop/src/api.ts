@@ -28,8 +28,16 @@ export interface SaveProfileResult {
 
 export const launcherApi = {
   getSnapshot: () => invoke<LauncherSnapshot>("get_snapshot"),
-  listVersions: (engine?: Engine) =>
-    invoke<CatalogEntry[]>("list_versions", { engine: engine ?? null }),
+  listVersions: (
+    engine?: Engine,
+    includeSnapshots?: boolean,
+    forceRefresh?: boolean,
+  ) =>
+    invoke<CatalogEntry[]>("list_versions", {
+      engine: engine ?? null,
+      includeSnapshots: includeSnapshots ?? false,
+      forceRefresh: forceRefresh ?? false,
+    }),
   saveProfile: (
     profileId: string,
     patch: ProfilePatch,

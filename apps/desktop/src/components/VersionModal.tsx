@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import is7mcLogo from "../assets/is7mc-logo.png";
 import { t } from "../i18n";
 import type {
   CatalogEntry,
@@ -8,36 +9,132 @@ import type {
   LauncherProfile,
 } from "../types";
 
+type FabricChannel = "stable" | "latest";
+
 interface VersionModalProps {
   lang: Language;
   profile: LauncherProfile;
   versions: CatalogEntry[];
-  onApply: (engine: Engine, version: string, flavor: ClassicFlavor) => Promise<void>;
+  onRefreshVersions?: (includeSnapshots: boolean, forceRefresh: boolean) => Promise<CatalogEntry[]>;
+  onApply: (
+    engine: Engine,
+    version: string,
+    flavor: ClassicFlavor,
+    fabricChannel: FabricChannel,
+  ) => Promise<void>;
   onClose: () => void;
+}
+
+function formatBadge(item: CatalogEntry, lang: Language): { label: string; cls: string } {
+  if (item.status === "blocked") {
+    return { label: lang === "vi" ? "Khóa bảo mật" : "Blocked", cls: "blocked" };
+  }
+  if (item.is_snapshot) {
+    return { label: "Snapshot", cls: "snapshot" };
+  }
+  if (item.version === "1.21.11") {
+    return { label: lang === "vi" ? "Khuyên dùng" : "Recommended", cls: "recommended" };
+  }
+  return { label: lang === "vi" ? "Ổn định" : "Release", cls: "release" };
 }
 
 export function VersionModal({
   lang,
   profile,
   versions,
+  onRefreshVersions,
   onApply,
   onClose,
 }: VersionModalProps) {
   const [engine, setEngine] = useState<Engine>(profile.engine);
   const [version, setVersion] = useState<string>(profile.target_version);
   const [flavor, setFlavor] = useState<ClassicFlavor>(profile.flavor);
-  const [saving, setSaving] = useState(false);
+  const [fabricChannel, setFabricChannel] = useState<FabricChannel>(
+    profile.fabric_channel === "latest" ? "latest" : "stable",
+  );
+  const [showSnapshots, setShowSnapshots] = useState<boolean>(false);
+  const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
+  const [search, setSearch] = useState<string>("");
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [localVersions, setLocalVersions] = useState<CatalogEntry[]>(versions);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setLocalVersions(versions);
+  }, [versions]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (dropdownOpen) {
+          setDropdownOpen(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [dropdownOpen, onClose]);
 
-  const filtered = versions.filter((v) => v.engine === engine);
-  const selectedEntry = filtered.find((v) => v.version === version) ?? filtered[0];
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onOutside);
+    return () => window.removeEventListener("mousedown", onOutside);
+  }, [dropdownOpen]);
+
+  const handleRefresh = async (nextSnapshots: boolean, force: boolean) => {
+    if (!onRefreshVersions) return;
+    setRefreshing(true);
+    try {
+      const fresh = await onRefreshVersions(nextSnapshots, force);
+      setLocalVersions(fresh);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleToggleSnapshots = (checked: boolean) => {
+    setShowSnapshots(checked);
+    void handleRefresh(checked, false);
+  };
+
+  const filteredByEngine = useMemo(() => {
+    return localVersions.filter(
+      (v) =>
+        v.engine === engine &&
+        (engine === "native" || showSnapshots || !v.is_snapshot),
+    );
+  }, [localVersions, engine, showSnapshots]);
+
+  const selectedEntry =
+    filteredByEngine.find((v) => v.version === version) ?? filteredByEngine[0];
+
+  const searchedVersions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return filteredByEngine;
+    return filteredByEngine.filter((v) => v.version.toLowerCase().includes(q));
+  }, [filteredByEngine, search]);
+
+  const previewTitle =
+    engine === "native"
+      ? `IS7 Rust · ${selectedEntry?.version ?? version}`
+      : `${flavor === "optimized-fabric" ? "Fabric" : "Vanilla"} ${selectedEntry?.version ?? version}`;
+
+  const previewSub =
+    engine === "native"
+      ? t(lang, "nativeDesc")
+      : flavor === "optimized-fabric"
+        ? lang === "vi"
+          ? `Java Classic · Fabric (${fabricChannel === "latest" ? "Mới nhất" : "Ổn định"}) · 7 mod tối ưu`
+          : `Java Classic · Fabric (${fabricChannel}) · 7 optimization mods`
+        : t(lang, "classicDesc");
 
   const handleApply = async () => {
     setSaving(true);
@@ -46,6 +143,7 @@ export function VersionModal({
         engine,
         selectedEntry?.version ?? version,
         engine === "native" ? "vanilla" : flavor,
+        fabricChannel,
       );
       onClose();
     } finally {
@@ -61,17 +159,19 @@ export function VersionModal({
       aria-label={t(lang, "version")}
       onClick={onClose}
     >
-      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card vm-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-top-accent" aria-hidden="true" />
         <div className="modal-header">
           <div>
-            <span className="modal-kicker">01 // ENGINE &amp; RELEASE</span>
+            <span className="modal-kicker">IS7MC // {lang === "vi" ? "CHỌN PHIÊN BẢN" : "SELECT VERSION"}</span>
             <h2 className="modal-title">{t(lang, "version")}</h2>
-            <p className="modal-subtitle">
-              {engine === "native" ? t(lang, "nativeDesc") : t(lang, "classicDesc")}
-            </p>
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            aria-label={t(lang, "close")}
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -79,85 +179,178 @@ export function VersionModal({
           </button>
         </div>
 
-        <div className="modal-body">
-          <div className="segmented" role="tablist" aria-label="Engine">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={engine === "native"}
-              className={`seg-btn ${engine === "native" ? "active" : ""}`}
-              onClick={() => setEngine("native")}
-            >
-              Native · Horizon Rust
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={engine === "classic"}
-              className={`seg-btn ${engine === "classic" ? "active" : ""}`}
-              onClick={() => setEngine("classic")}
-            >
-              Classic · Minecraft Java
-            </button>
+        <div className="modal-body vm-body">
+          {/* Modrinth-style Identity Preview Row (IS7MC Obsidian & Amber) */}
+          <div className="vm-identity">
+            <div className={`vm-emblem ${engine}`}>
+              <img src={is7mcLogo} alt="IS7MC" className="vm-emblem-img" />
+            </div>
+            <div className="vm-identity-copy">
+              <div className="vm-identity-title">{previewTitle}</div>
+              <div className="vm-identity-sub">{previewSub}</div>
+            </div>
           </div>
 
-          {engine === "native" && (
-            <div className="inline-note">{t(lang, "enginePinNote")}</div>
-          )}
+          {/* 01 // Engine Switch (Simple: IS7 Rust vs Java Classic) */}
+          <div className="field-group">
+            <span className="field-label">01 // {lang === "vi" ? "ĐỘNG CƠ" : "ENGINE"}</span>
+            <div className="segmented vm-seg" role="tablist" aria-label="Engine">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={engine === "native"}
+                className={`seg-btn ${engine === "native" ? "active" : ""}`}
+                onClick={() => {
+                  setEngine("native");
+                  setDropdownOpen(false);
+                }}
+              >
+                <span className="vm-tab-main">IS7 Rust</span>
+                <span className="vm-tab-sub">{lang === "vi" ? "Nhanh & Nhẹ" : "Fast & Light"}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={engine === "classic"}
+                className={`seg-btn ${engine === "classic" ? "active" : ""}`}
+                onClick={() => {
+                  setEngine("classic");
+                  setDropdownOpen(false);
+                }}
+              >
+                <span className="vm-tab-main">Java Classic</span>
+                <span className="vm-tab-sub">{lang === "vi" ? "Chuẩn & Mod" : "Exact & Mods"}</span>
+              </button>
+            </div>
+            {engine === "native" && (
+              <div className="inline-note">{t(lang, "enginePinNote")}</div>
+            )}
+          </div>
 
-          <div className="version-list" role="listbox" aria-label={t(lang, "version")}>
-            {filtered.map((item) => {
-              const isSelected = (selectedEntry?.version ?? version) === item.version;
-              const isRecommended = item.version === "1.21.11";
-              return (
-                <button
-                  type="button"
-                  key={`${item.engine}-${item.version}`}
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`version-item ${isSelected ? "selected" : ""}`}
-                  onClick={() => setVersion(item.version)}
+          {/* 02 // Game Version Dropdown (Modrinth-style + Search + Show Snapshots) */}
+          <div className="field-group" ref={dropdownRef}>
+            <div className="vm-label-row">
+              <span className="field-label">02 // {lang === "vi" ? "PHIÊN BẢN GAME" : "GAME VERSION"}</span>
+              {engine === "classic" && (
+                <div className="vm-label-tools">
+                  <label className="vm-check">
+                    <input
+                      type="checkbox"
+                      checked={showSnapshots}
+                      onChange={(e) => handleToggleSnapshots(e.target.checked)}
+                    />
+                    <span>{t(lang, "showSnapshots")}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="vm-refresh-btn"
+                    onClick={() => void handleRefresh(showSnapshots, true)}
+                    disabled={refreshing}
+                    title={t(lang, "refreshVersions")}
+                    aria-label={t(lang, "refreshVersions")}
+                  >
+                    <svg
+                      className={refreshing ? "vm-spin" : undefined}
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                    >
+                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                      <polyline points="21 3 21 9 15 9" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="vm-dropdown-anchor">
+              <button
+                type="button"
+                className={`vm-dropdown-btn ${dropdownOpen ? "open" : ""}`}
+                aria-haspopup="listbox"
+                aria-expanded={dropdownOpen}
+                onClick={() => setDropdownOpen((o) => !o)}
+              >
+                <span className="vm-dropdown-left">
+                  <span className="vm-dropdown-ver">{selectedEntry?.version ?? version}</span>
+                  {selectedEntry && (
+                    <span className={`status-badge ${formatBadge(selectedEntry, lang).cls}`}>
+                      {formatBadge(selectedEntry, lang).label}
+                    </span>
+                  )}
+                </span>
+                <svg
+                  className={`vm-chevron ${dropdownOpen ? "rot" : ""}`}
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
                 >
-                  <div className="version-item-main">
-                    <span className="version-id">{item.version}</span>
-                    <span className="version-meta">
-                      {item.java_major
-                        ? `Java ${item.java_major}`
-                        : `Pin ${item.resource_build ?? "26.4.1"}`}
-                      {item.target_protocol ? ` · proto ${item.target_protocol}` : ""}
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    {isRecommended && (
-                      <span className="status-badge recommended">
-                        {lang === "vi" ? "Khuyên dùng" : "Recommended"}
-                      </span>
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              {dropdownOpen && (
+                <div className="vm-popover">
+                  <input
+                    type="text"
+                    className="vm-search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={t(lang, "versionSearchPlaceholder")}
+                    autoFocus
+                  />
+                  <div className="version-list vm-list" role="listbox" aria-label={t(lang, "version")}>
+                    {searchedVersions.map((item) => {
+                      const isSelected = (selectedEntry?.version ?? version) === item.version;
+                      const badge = formatBadge(item, lang);
+                      return (
+                        <button
+                          type="button"
+                          key={`${item.engine}-${item.version}`}
+                          role="option"
+                          aria-selected={isSelected}
+                          className={`version-item ${isSelected ? "selected" : ""}`}
+                          onClick={() => {
+                            setVersion(item.version);
+                            setDropdownOpen(false);
+                          }}
+                        >
+                          <div className="version-item-main">
+                            <span className="version-id">{item.version}</span>
+                            {item.java_major && (
+                              <span className="version-meta">Java {item.java_major}</span>
+                            )}
+                          </div>
+                          <span className={`status-badge ${badge.cls}`}>{badge.label}</span>
+                        </button>
+                      );
+                    })}
+                    {searchedVersions.length === 0 && (
+                      <div className="vm-empty">
+                        {lang === "vi" ? "Không tìm thấy phiên bản phù hợp." : "No matching version."}
+                      </div>
                     )}
-                    <span className={`status-badge ${item.status}`}>
-                      {item.status === "blocked"
-                        ? lang === "vi"
-                          ? "Khóa bảo mật"
-                          : "Blocked"
-                        : item.status === "pending-test"
-                          ? lang === "vi"
-                            ? "Chờ QA"
-                            : "Pending QA"
-                          : item.status}
-                    </span>
                   </div>
-                </button>
-              );
-            })}
+                </div>
+              )}
+            </div>
+
+            {selectedEntry?.status === "blocked" && (
+              <div className="inline-note warn">{t(lang, "securityBlocked1214")}</div>
+            )}
           </div>
 
-          {selectedEntry?.status === "blocked" && (
-            <div className="inline-note warn">{t(lang, "securityBlocked1214")}</div>
-          )}
-
+          {/* 03 // Loader (Java Classic only) */}
           {engine === "classic" && (
             <div className="field-group">
-              <span className="field-label">02 // PROFILE</span>
-              <div className="segmented" role="tablist">
+              <span className="field-label">03 // LOADER</span>
+              <div className="segmented" role="tablist" aria-label="Loader">
                 <button
                   type="button"
                   role="tab"
@@ -177,18 +370,48 @@ export function VersionModal({
                   Fabric tối ưu
                 </button>
               </div>
-              {flavor === "optimized-fabric" && (
-                <div className="inline-note">{t(lang, "flavorFabricAutoNote")}</div>
-              )}
+            </div>
+          )}
+
+          {/* 04 // Fabric Channel (when Fabric tối ưu is active) */}
+          {engine === "classic" && flavor === "optimized-fabric" && (
+            <div className="field-group">
+              <span className="field-label">{t(lang, "fabricChannelLabel")}</span>
+              <div className="segmented" role="tablist" aria-label="Fabric channel">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={fabricChannel === "stable"}
+                  className={`seg-btn ${fabricChannel === "stable" ? "active" : ""}`}
+                  onClick={() => setFabricChannel("stable")}
+                >
+                  {t(lang, "fabricStable")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={fabricChannel === "latest"}
+                  className={`seg-btn ${fabricChannel === "latest" ? "active" : ""}`}
+                  onClick={() => setFabricChannel("latest")}
+                >
+                  {t(lang, "fabricLatest")}
+                </button>
+              </div>
+              <div className="inline-note">{t(lang, "fabricModSummary")}</div>
             </div>
           )}
         </div>
 
         <div className="modal-footer">
           <button type="button" className="btn-ghost" onClick={onClose}>
-            {t(lang, "cancel")}
+            ← {t(lang, "versionBack")}
           </button>
-          <button type="button" className="btn-primary" onClick={() => void handleApply()} disabled={saving}>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => void handleApply()}
+            disabled={saving}
+          >
             {t(lang, "apply")}
           </button>
         </div>

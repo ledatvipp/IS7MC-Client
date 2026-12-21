@@ -46,8 +46,69 @@ struct VersionManifest {
 #[derive(Debug, Deserialize)]
 struct ManifestEntry {
     id: String,
+    #[serde(rename = "type", default)]
+    version_type: String,
+    #[serde(rename = "releaseTime", default)]
+    release_time: String,
     url: String,
     sha1: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MojangCatalogVersion {
+    pub id: String,
+    pub version_type: String,
+    pub release_time: String,
+}
+
+const MIN_RELEASE_TIME_1_21_4: &str = "2024-12-03T00:00:00+00:00";
+
+/// Filters official Mojang manifest entries to `release` and `snapshot` versions from 1.21.4 onward,
+/// preserving Mojang's exact chronological order (newest first).
+pub fn filter_mojang_catalog_from_1_21_4(
+    entries: &[MojangCatalogVersion],
+) -> Vec<MojangCatalogVersion> {
+    entries
+        .iter()
+        .filter(|e| {
+            matches!(e.version_type.as_str(), "release" | "snapshot")
+                && e.release_time.as_str() >= MIN_RELEASE_TIME_1_21_4
+        })
+        .cloned()
+        .collect()
+}
+
+/// Fetches live official Mojang `version_manifest_v2.json` (8s timeout) and returns
+/// all `release` and `snapshot` versions from `1.21.4` onward.
+pub async fn fetch_mojang_catalog() -> LauncherResult<Vec<MojangCatalogVersion>> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .user_agent(concat!("IS7MC-Client/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| {
+            LauncherError::new(ErrorCode::NetworkTimeout, "error.http_client_failed", true)
+        })?;
+    let resp = client.get(MOJANG_MANIFEST_URL).send().await.map_err(|_| {
+        LauncherError::new(
+            ErrorCode::ServerUnreachable,
+            "error.mojang_manifest_failed",
+            true,
+        )
+    })?;
+    let manifest: VersionManifest = resp
+        .json()
+        .await
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.mojang_manifest_bad", true))?;
+    let mapped: Vec<MojangCatalogVersion> = manifest
+        .versions
+        .into_iter()
+        .map(|v| MojangCatalogVersion {
+            id: v.id,
+            version_type: v.version_type,
+            release_time: v.release_time,
+        })
+        .collect();
+    Ok(filter_mojang_catalog_from_1_21_4(&mapped))
 }
 
 #[derive(Debug, Deserialize)]
@@ -294,6 +355,7 @@ pub async fn install_mojang_version<F>(
     mc_root: &Path,
     target_version: &str,
     flavor: ClassicFlavor,
+    fabric_channel: &str,
     include_server_jar: bool,
     cancel: &CancellationToken,
     on_progress: F,
@@ -464,17 +526,21 @@ where
         let loaders: Vec<FabricLoaderEntry> = loaders_resp.json().await.map_err(|_| {
             LauncherError::new(ErrorCode::Unknown, "error.fabric_meta_invalid", true)
         })?;
-        let chosen = loaders
-            .iter()
-            .find(|l| l.loader.stable)
-            .or_else(|| loaders.first())
-            .ok_or_else(|| {
-                LauncherError::new(
-                    ErrorCode::VersionUnsupported,
-                    "error.fabric_version_missing",
-                    false,
-                )
-            })?;
+        let chosen = if fabric_channel == "latest" {
+            loaders.first()
+        } else {
+            loaders
+                .iter()
+                .find(|l| l.loader.stable)
+                .or_else(|| loaders.first())
+        }
+        .ok_or_else(|| {
+            LauncherError::new(
+                ErrorCode::VersionUnsupported,
+                "error.fabric_version_missing",
+                false,
+            )
+        })?;
         let prof_url = format!(
             "{FABRIC_META_BASE}/{target_version}/{}/profile/json",
             chosen.loader.version
@@ -666,5 +732,39 @@ mod tests {
         ensure_default_options_txt(dir.path(), 8, 60, GraphicsPreset::Low);
         let kept = std::fs::read_to_string(dir.path().join("options.txt")).unwrap();
         assert_eq!(kept, "renderDistance:20\n");
+    }
+
+    #[test]
+    fn filters_mojang_manifest_releases_and_snapshots_from_1_21_4() {
+        let entries = vec![
+            MojangCatalogVersion {
+                id: "26w14a".to_string(),
+                version_type: "snapshot".to_string(),
+                release_time: "2026-04-01T12:00:00+00:00".to_string(),
+            },
+            MojangCatalogVersion {
+                id: "26.4.1".to_string(),
+                version_type: "release".to_string(),
+                release_time: "2026-11-12T10:00:00+00:00".to_string(),
+            },
+            MojangCatalogVersion {
+                id: "1.21.4".to_string(),
+                version_type: "release".to_string(),
+                release_time: "2024-12-03T10:00:00+00:00".to_string(),
+            },
+            MojangCatalogVersion {
+                id: "1.21.3".to_string(),
+                version_type: "release".to_string(),
+                release_time: "2024-10-23T10:00:00+00:00".to_string(),
+            },
+            MojangCatalogVersion {
+                id: "b1.7.3".to_string(),
+                version_type: "old_beta".to_string(),
+                release_time: "2011-07-08T10:00:00+00:00".to_string(),
+            },
+        ];
+        let out = filter_mojang_catalog_from_1_21_4(&entries);
+        let ids: Vec<&str> = out.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["26w14a", "26.4.1", "1.21.4"]);
     }
 }
