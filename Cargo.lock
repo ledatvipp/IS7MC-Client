@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "account-core"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "hex",
  "launcher-contracts",
@@ -54,10 +54,17 @@ dependencies = [
 
 [[package]]
 name = "android-jni"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
+ "account-core",
+ "content-store",
  "launcher-contracts",
+ "launcher-core",
+ "serde",
  "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -386,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "classic-adapter"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "futures-util",
  "hex",
@@ -453,7 +460,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "content-store"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "fs2",
@@ -737,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "diagnostics"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "launcher-contracts",
@@ -1879,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-contracts"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1890,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-core"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "account-core",
  "chrono",
@@ -1916,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "ld-client-desktop"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "launcher-contracts",
  "launcher-core",
@@ -2018,9 +2025,9 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "manifest-core"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "ed25519-dalek",
  "launcher-contracts",
@@ -2128,11 +2135,12 @@ dependencies = [
 
 [[package]]
 name = "native-adapter"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "launcher-contracts",
  "manifest-core",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
