@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2 — 2026-12-21
+
+### Bottom-Right Dock Utilities, No Maximize Button & `www.is7mc.net`
+- Moved icon-only **Settings (`⚙️`)** and **Open Folder (`📁`)** buttons into the bottom-right dock beside compact `01 //` and `02 //` telemetry cells (`App.tsx`, `styles.css`), restoring generous spacing for **`CHƠI NGAY`** and **`Phiên bản`**.
+- Removed the **Maximize** button from the custom frameless title bar (keeping **Minimize** & **Close** only) and set `"maximizable": false` in `apps/desktop/src-tauri/tauri.conf.json`.
+- Updated the **Website / Trang chủ** button URL to **`https://www.is7mc.net/`** (`promoConfig.ts`) and added `https://www.is7mc.net/` to the `open_external_url` allowlist (`apps/desktop/src-tauri/src/lib.rs`).
+- **Verification:** `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`, `fmt = 0`, `clippy -D warnings = 0`, **56/56 Rust tests PASS**, release `ld-client-desktop.exe` **`5,869,056` bytes** (SHA-256 `0FD80EA396D95025D48CF159C9D2B488296535B838B4186AA73B1E3456E7F39B`), PE Subsystem `2` (`WINDOWS_GUI`), **0 visible console windows**, cold start **`657 ms`**, idle WS **`30.5 MiB`**, live capture at `docs/QA/runs/m1-20261220/desktop-home-v10-verified.png`.
+
 ## 0.7.1 — 2026-12-21
 
 ### Open Game Folder Button

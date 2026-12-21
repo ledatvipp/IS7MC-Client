@@ -30,6 +30,6 @@ export const PROMO_BANNER: PromoBannerConfig = {
   subtitleVi: "SkyBlock · Survival · Tu Tiên · BoxPvP · Java & Bedrock",
   subtitleEn: "SkyBlock · Survival · Cultivation · BoxPvP · Java & Bedrock",
   serverIp: "is7mc.net",
-  websiteUrl: "https://is7mc.net/",
+  websiteUrl: "https://www.is7mc.net/",
   discordUrl: "https://discord.com/invite/is7mc",
 };

@@ -300,13 +300,29 @@ describe("IS7MC Desktop UI", () => {
     expect(screen.queryByText(/03 \/\/ TRẠNG THÁI/)).not.toBeInTheDocument();
     expect(screen.queryByText(/8 chunks · 60 FPS/)).not.toBeInTheDocument();
 
+    // Window controls: Minimize & Close present, Maximize removed
+    expect(screen.getByRole("button", { name: "Minimize" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Maximize" })).not.toBeInTheDocument();
+
+    // Settings & Folder buttons sit in the bottom-right footer dock
+    const footer = document.querySelector("footer");
+    expect(footer).not.toBeNull();
     const settingsBtn = screen.getByRole("button", { name: "Cài đặt" });
     expect(settingsBtn.textContent?.trim()).toBe("");
+    expect(footer?.contains(settingsBtn)).toBe(true);
     const folderBtn = screen.getByRole("button", { name: "Mở thư mục game" });
     expect(folderBtn.textContent?.trim()).toBe("");
+    expect(footer?.contains(folderBtn)).toBe(true);
+
     fireEvent.click(folderBtn);
     const { launcherApi } = await import("../api");
     expect(launcherApi.openInstanceFolder).toHaveBeenCalledWith("p1");
+
+    // Website button opens https://www.is7mc.net/
+    fireEvent.click(screen.getByRole("button", { name: "Trang chủ" }));
+    expect(launcherApi.openExternalUrl).toHaveBeenCalledWith("https://www.is7mc.net/");
+
     expect(screen.getAllByText("is7mc.net").length).toBeGreaterThanOrEqual(1);
 
     // Clicking any of the 3 window dots collapses the promo banner

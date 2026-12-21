@@ -292,16 +292,6 @@ export function App() {
             </button>
             <button
               type="button"
-              className="win-btn"
-              aria-label="Maximize"
-              onClick={() => void getCurrentWindow().toggleMaximize()}
-            >
-              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25">
-                <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
-              </svg>
-            </button>
-            <button
-              type="button"
               className="win-btn close"
               aria-label="Close"
               onClick={() => void getCurrentWindow().close()}
@@ -338,7 +328,7 @@ export function App() {
               </p>
             </div>
 
-            {/* Primary 3-Action Row: Matte Anodized Play + Version + Icon-Only Settings */}
+            {/* Primary Actions: Play + Version (Settings & Folder moved to bottom-right dock) */}
             <div className="hero-actions hero-rise" style={{ animationDelay: "0.3s" }}>
               <button
                 type="button"
@@ -383,31 +373,6 @@ export function App() {
                   <span className="btn-ios-version-title">{t(lang, "version")}</span>
                   <span className="btn-ios-version-sub">{engineLabel}</span>
                 </span>
-              </button>
-
-              <button
-                type="button"
-                className="btn-ios-settings"
-                onClick={() => setModal("settings")}
-                aria-label={t(lang, "settings")}
-                title={t(lang, "settings")}
-              >
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="3.2" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.3.13.63.2.96.2H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1z" />
-                </svg>
-              </button>
-
-              <button
-                type="button"
-                className="btn-ios-settings btn-ios-folder"
-                onClick={() => void launcherApi.openInstanceFolder(activeProfile?.profile_id)}
-                aria-label={t(lang, "openFolder")}
-                title={t(lang, "openFolder")}
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 7.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5Z" />
-                </svg>
               </button>
             </div>
 
@@ -522,68 +487,97 @@ export function App() {
           </section>
         </div>
 
-        {/* ── Bottom 2-Column Architectural Bar (03 // TRẠNG THÁI removed) ── */}
-        <footer className="telemetry-bar hero-rise" style={{ animationDelay: "0.38s" }}>
-          {/* 01 // Server Address */}
-          <button
-            type="button"
-            className="telemetry-cell solar-spotlight-card interactive"
-            onClick={() => void handleCopyIp()}
-            onMouseMove={handleSpotlight}
-            aria-label={lang === "vi" ? "Sao chép IP máy chủ IS7MC" : "Copy IS7MC server IP"}
-          >
-            <div className="telemetry-left">
-              <span className="telemetry-icon amber" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                  <rect x="2" y="3" width="20" height="7" rx="1.5" />
-                  <rect x="2" y="14" width="20" height="7" rx="1.5" />
-                  <line x1="6" y1="6.5" x2="6.01" y2="6.5" />
-                  <line x1="6" y1="17.5" x2="6.01" y2="17.5" />
-                </svg>
-              </span>
-              <div className="telemetry-copy">
-                <span className="telemetry-kicker">
-                  01 // {lang === "vi" ? "ĐỊA CHỈ MÁY CHỦ" : "SERVER ADDRESS"}
-                </span>
-                <span className="telemetry-value amber">{status?.host ?? "is7mc.net"}</span>
-              </div>
-            </div>
-            <span className={`telemetry-chip amber ${copiedIp ? "copied" : ""}`}>
-              {copiedIp
-                ? lang === "vi"
-                  ? "ĐÃ CHÉP"
-                  : "COPIED"
-                : lang === "vi"
-                  ? "CHÉP IP"
-                  : "COPY IP"}
-            </span>
-          </button>
-
-          {/* 02 // Active Engine & Version */}
-          <div className="telemetry-cell solar-spotlight-card" onMouseMove={handleSpotlight}>
-            <div className="telemetry-left">
-              <span className="telemetry-icon cyan" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                  <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                  <path d="M2 17l10 5 10-5" />
-                  <path d="M2 12l10 5 10-5" />
-                </svg>
-              </span>
-              <div className="telemetry-copy">
-                <span className="telemetry-kicker">
-                  02 // {lang === "vi" ? "ENGINE & PHIÊN BẢN" : "ENGINE & VERSION"}
-                </span>
-                <span className="telemetry-value">
-                  {engineLabel} <small>{flavorShort}</small>
-                </span>
-              </div>
-            </div>
+        {/* ── Bottom Dock: Compact 01/02 Telemetry Bar + Settings & Folder Utilities ── */}
+        <footer className="bottom-dock hero-rise" style={{ animationDelay: "0.38s" }}>
+          <div className="telemetry-bar">
+            {/* 01 // Server Address */}
             <button
               type="button"
-              className="telemetry-chip cyan action"
-              onClick={() => setModal("version")}
+              className="telemetry-cell solar-spotlight-card interactive"
+              onClick={() => void handleCopyIp()}
+              onMouseMove={handleSpotlight}
+              aria-label={lang === "vi" ? "Sao chép IP máy chủ IS7MC" : "Copy IS7MC server IP"}
             >
-              {lang === "vi" ? "ĐỔI" : "CHANGE"}
+              <div className="telemetry-left">
+                <span className="telemetry-icon amber" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                    <rect x="2" y="3" width="20" height="7" rx="1.5" />
+                    <rect x="2" y="14" width="20" height="7" rx="1.5" />
+                    <line x1="6" y1="6.5" x2="6.01" y2="6.5" />
+                    <line x1="6" y1="17.5" x2="6.01" y2="17.5" />
+                  </svg>
+                </span>
+                <div className="telemetry-copy">
+                  <span className="telemetry-kicker">
+                    01 // {lang === "vi" ? "ĐỊA CHỈ MÁY CHỦ" : "SERVER ADDRESS"}
+                  </span>
+                  <span className="telemetry-value amber">{status?.host ?? "is7mc.net"}</span>
+                </div>
+              </div>
+              <span className={`telemetry-chip amber ${copiedIp ? "copied" : ""}`}>
+                {copiedIp
+                  ? lang === "vi"
+                    ? "ĐÃ CHÉP"
+                    : "COPIED"
+                  : lang === "vi"
+                    ? "CHÉP IP"
+                    : "COPY IP"}
+              </span>
+            </button>
+
+            {/* 02 // Active Engine & Version */}
+            <div className="telemetry-cell solar-spotlight-card" onMouseMove={handleSpotlight}>
+              <div className="telemetry-left">
+                <span className="telemetry-icon cyan" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                    <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                    <path d="M2 17l10 5 10-5" />
+                    <path d="M2 12l10 5 10-5" />
+                  </svg>
+                </span>
+                <div className="telemetry-copy">
+                  <span className="telemetry-kicker">
+                    02 // {lang === "vi" ? "ENGINE & PHIÊN BẢN" : "ENGINE & VERSION"}
+                  </span>
+                  <span className="telemetry-value">
+                    {engineLabel} <small>{flavorShort}</small>
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="telemetry-chip cyan action"
+                onClick={() => setModal("version")}
+              >
+                {lang === "vi" ? "ĐỔI" : "CHANGE"}
+              </button>
+            </div>
+          </div>
+
+          <div className="bottom-utility-actions">
+            <button
+              type="button"
+              className="bottom-util-btn"
+              onClick={() => setModal("settings")}
+              aria-label={t(lang, "settings")}
+              title={t(lang, "settings")}
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.3.13.63.2.96.2H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1z" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              className="bottom-util-btn folder"
+              onClick={() => void launcherApi.openInstanceFolder(activeProfile?.profile_id)}
+              aria-label={t(lang, "openFolder")}
+              title={t(lang, "openFolder")}
+            >
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 7.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5Z" />
+              </svg>
             </button>
           </div>
         </footer>

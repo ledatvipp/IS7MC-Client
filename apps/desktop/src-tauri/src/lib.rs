@@ -211,6 +211,7 @@ async fn open_external_url(url: String) -> Result<(), LauncherError> {
         || url.starts_with("https://microsoft.com/link")
         || url.starts_with("https://login.microsoftonline.com/")
         || url.starts_with("https://is7mc.net/")
+        || url.starts_with("https://www.is7mc.net/")
         || url.starts_with("https://discord.com/")
         || url.starts_with("https://github.com/ledatvipp/IS7MC-Client")
         || url.starts_with("https://aka.ms/mce-reviewappid")

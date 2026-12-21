@@ -454,7 +454,7 @@ a:focus-visible {
 .hero-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: nowrap;
 }
 
@@ -464,10 +464,10 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  height: 58px;
-  min-width: 204px;
-  padding: 0 24px;
+  gap: 11px;
+  height: 60px;
+  min-width: 236px;
+  padding: 0 30px;
   border-radius: 14px;
   border: 1px solid rgba(253, 224, 71, 0.45);
   background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 50%, #f97316 100%);
@@ -511,7 +511,7 @@ a:focus-visible {
 
 .btn-ios-play-label {
   font-family: var(--font-sans);
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 900;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -521,9 +521,9 @@ a:focus-visible {
 .btn-ios-version {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  height: 58px;
-  padding: 0 14px;
+  gap: 10px;
+  height: 60px;
+  padding: 0 16px;
   border-radius: 14px;
   border: 1px solid rgba(245, 158, 11, 0.24);
   background: #0a0d16;
@@ -1035,10 +1035,18 @@ a:focus-visible {
   background: linear-gradient(90deg, var(--amber-bright), #fb923c, var(--cyan));
 }
 
-/* ── Bottom 2-Column Architectural Bar (03 // TRẠNG THÁI removed) ── */
+/* ── Bottom Dock: Compact 01/02 Bar + Bottom-Right Utility Icons ── */
+
+.bottom-dock {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
 
 .telemetry-bar {
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
@@ -1047,6 +1055,50 @@ a:focus-visible {
   background: rgba(245, 158, 11, 0.16);
   border: 1px solid rgba(245, 158, 11, 0.24);
   box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.9);
+}
+
+.bottom-utility-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.bottom-util-btn {
+  width: 60px;
+  min-height: 60px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.24);
+  background: #080b13;
+  color: #e2e8f0;
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.9);
+  transition: transform 0.18s var(--ease-out), border-color 0.18s, background 0.18s, color 0.18s;
+}
+
+.bottom-util-btn svg {
+  transition: transform 0.35s var(--ease-out);
+}
+
+.bottom-util-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(251, 191, 36, 0.55);
+  background: #101524;
+  color: var(--amber-bright);
+}
+
+.bottom-util-btn:hover svg {
+  transform: rotate(35deg);
+}
+
+.bottom-util-btn.folder:hover svg {
+  transform: translateY(-1px);
+}
+
+.bottom-util-btn:active {
+  transform: scale(0.96);
 }
 
 .solar-spotlight-card {
@@ -1081,7 +1133,7 @@ a:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 20px;
+  padding: 12px 16px;
   background: #080b13;
   text-align: left;
   min-width: 0;
