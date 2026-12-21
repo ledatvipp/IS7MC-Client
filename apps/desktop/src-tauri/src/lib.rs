@@ -238,6 +238,28 @@ async fn open_external_url(url: String) -> Result<(), LauncherError> {
     Ok(())
 }
 
+#[tauri::command]
+async fn open_instance_folder(
+    state: State<'_, AppState>,
+    profile_id: Option<Uuid>,
+) -> Result<String, LauncherError> {
+    let dir = state.core.resolve_instance_game_dir(profile_id).await?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("explorer.exe")
+            .arg(&dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
+    Ok(dir.to_string_lossy().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let core =
@@ -285,6 +307,7 @@ pub fn run() {
             poll_microsoft_login,
             stop_game,
             open_external_url,
+            open_instance_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running IS7MC Client");

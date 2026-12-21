@@ -270,6 +270,7 @@ vi.mock("../api", () => ({
     pollMicrosoftLogin: vi.fn(),
     stopGame: vi.fn(),
     openExternalUrl: vi.fn(),
+    openInstanceFolder: vi.fn().mockResolvedValue("D:\\LD Client\\.build-cache\\app-data\\instances\\p1"),
     beginPlay: vi.fn(),
     cancelOperation: vi.fn(),
     repairInstance: vi.fn(),
@@ -301,6 +302,11 @@ describe("IS7MC Desktop UI", () => {
 
     const settingsBtn = screen.getByRole("button", { name: "Cài đặt" });
     expect(settingsBtn.textContent?.trim()).toBe("");
+    const folderBtn = screen.getByRole("button", { name: "Mở thư mục game" });
+    expect(folderBtn.textContent?.trim()).toBe("");
+    fireEvent.click(folderBtn);
+    const { launcherApi } = await import("../api");
+    expect(launcherApi.openInstanceFolder).toHaveBeenCalledWith("p1");
     expect(screen.getAllByText("is7mc.net").length).toBeGreaterThanOrEqual(1);
 
     // Clicking any of the 3 window dots collapses the promo banner

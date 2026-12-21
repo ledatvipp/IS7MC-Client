@@ -454,7 +454,7 @@ a:focus-visible {
 .hero-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: nowrap;
 }
 
@@ -464,10 +464,10 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 11px;
-  height: 60px;
-  min-width: 236px;
-  padding: 0 30px;
+  gap: 10px;
+  height: 58px;
+  min-width: 204px;
+  padding: 0 24px;
   border-radius: 14px;
   border: 1px solid rgba(253, 224, 71, 0.45);
   background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 50%, #f97316 100%);
@@ -511,7 +511,7 @@ a:focus-visible {
 
 .btn-ios-play-label {
   font-family: var(--font-sans);
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 900;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -521,9 +521,9 @@ a:focus-visible {
 .btn-ios-version {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  height: 60px;
-  padding: 0 16px;
+  gap: 9px;
+  height: 58px;
+  padding: 0 14px;
   border-radius: 14px;
   border: 1px solid rgba(245, 158, 11, 0.24);
   background: #0a0d16;
@@ -569,8 +569,8 @@ a:focus-visible {
 }
 
 .btn-ios-settings {
-  width: 60px;
-  height: 60px;
+  width: 54px;
+  height: 58px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -594,6 +594,10 @@ a:focus-visible {
 
 .btn-ios-settings:hover svg {
   transform: rotate(35deg);
+}
+
+.btn-ios-folder:hover svg {
+  transform: translateY(-1px);
 }
 
 .btn-ios-settings:active {

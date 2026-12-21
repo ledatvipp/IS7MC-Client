@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 — 2026-12-21
+
+### Open Game Folder Button
+- Added safe backend resolver `LauncherOrchestrator::resolve_instance_game_dir()` (`crates/launcher-core/src/lib.rs`) ensuring the active instance directory exists strictly inside `layout.root` (never accepts arbitrary paths from UI).
+- Added Tauri command `open_instance_folder` (`apps/desktop/src-tauri/src/lib.rs`) opening the instance directory via `explorer.exe` with `CREATE_NO_WINDOW` + `Stdio::null()`.
+- Added icon-only **Folder** button (`Mở thư mục game` / `Open game folder`) beside Settings in `App.tsx`, balanced all 4 hero action controls cleanly on a single row (`styles.css`), and added frontend + Rust assertions.
+- **Verification:** `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`, `fmt = 0`, `clippy -D warnings = 0`, **56/56 Rust tests PASS**, release `ld-client-desktop.exe` **`5,869,056` bytes** (SHA-256 `7E962E59411D491E3817EEE952AB407744D71C3166F59327CE0FE44EA6F17834`), PE Subsystem `2` (`WINDOWS_GUI`), **0 visible console windows**, cold start **`380 ms`**, idle WS **`33.2 MiB`**, live captures at `docs/QA/runs/m1-20261220/desktop-home-v9-verified.png` and `docs/QA/runs/m1-20261220/account-modal-pkce-verified.png`.
+
 ## 0.7.0 — 2026-12-21
 
 ### `is7mc.net`, Redesigned `VersionModal`, Collapsible Server Promo Banner, 5.59 MiB Size Optimization, Browser PKCE OAuth, Horizon Protocol Pin & GitHub Public Auto-Updater

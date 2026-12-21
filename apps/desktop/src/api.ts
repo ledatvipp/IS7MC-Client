@@ -69,6 +69,8 @@ export const launcherApi = {
     invoke<void>("stop_game", { sessionId, confirm }),
   openExternalUrl: (url: string) =>
     invoke<void>("open_external_url", { url }),
+  openInstanceFolder: (profileId?: string) =>
+    invoke<string>("open_instance_folder", { profileId: profileId ?? null }),
   beginPlay: (profileId: string, scope: LaunchScope) =>
     invoke<OperationEvent>("begin_play", { profileId, scope }),
   cancelOperation: (operationId: string) =>

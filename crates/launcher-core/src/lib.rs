@@ -1667,6 +1667,27 @@ impl LauncherOrchestrator {
         news_feed::fetch_news_feed().await
     }
 
+    /// Resolves and ensures the active (or specified) instance game directory inside `layout.root`.
+    /// Never accepts an arbitrary filesystem path from the UI.
+    pub async fn resolve_instance_game_dir(
+        &self,
+        profile_id: Option<Uuid>,
+    ) -> LauncherResult<PathBuf> {
+        let game_dir_id = {
+            let st = self.state.lock().await;
+            let pid = profile_id.unwrap_or(st.settings.active_profile_id);
+            st.profiles
+                .iter()
+                .find(|p| p.profile_id == pid)
+                .or_else(|| st.profiles.first())
+                .map(|p| p.game_dir_id)
+                .ok_or_else(|| {
+                    LauncherError::new(ErrorCode::Unknown, "error.profile_not_found", false)
+                })?
+        };
+        self.layout.ensure_instance_dirs(game_dir_id)
+    }
+
     pub fn data_root(&self) -> PathBuf {
         self.layout.root.clone()
     }
@@ -1736,6 +1757,11 @@ mod tests {
         // Export diagnostics requires consent.
         assert!(orch.export_diagnostics(false).await.is_err());
         assert!(orch.export_diagnostics(true).await.is_ok());
+
+        // Resolve instance game dir creates folders strictly under layout.root.
+        let resolved = orch.resolve_instance_game_dir(None).await.unwrap();
+        assert!(resolved.starts_with(dir.path()));
+        assert!(resolved.is_dir());
     }
 
     #[test]
