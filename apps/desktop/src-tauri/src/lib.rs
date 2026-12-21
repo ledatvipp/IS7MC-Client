@@ -243,6 +243,16 @@ async fn open_external_url(url: String) -> Result<(), LauncherError> {
             .creation_flags(CREATE_NO_WINDOW)
             .spawn();
     }
+    #[cfg(target_os = "linux")]
+    {
+        use std::process::Stdio;
+        let _ = std::process::Command::new("xdg-open")
+            .arg(&url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
     Ok(())
 }
 
@@ -263,6 +273,16 @@ async fn open_instance_folder(
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::process::Stdio;
+        let _ = std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn();
     }
     Ok(dir.to_string_lossy().to_string())

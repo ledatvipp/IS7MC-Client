@@ -4,6 +4,19 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.8.1 — 2026-12-21
+
+### Linux x64 Support, CI Verification & Dual-Platform GitHub Releases
+- **Linux runtime (`apps/desktop/src-tauri/src/lib.rs`, `crates/content-store/src/lib.rs`, `crates/launcher-core/src/hardware_tuner.rs`):**
+  - Added `xdg-open` handlers for `open_external_url` and `open_instance_folder` on Linux (`#[cfg(target_os = "linux")]`).
+  - Added XDG data directory resolution (`$XDG_DATA_HOME/is7mc-launcher` → `~/.local/share/is7mc-launcher`).
+  - Added `/proc/meminfo` RAM detection (`MemTotal` / `MemAvailable`) for AI Điều chỉnh on Linux.
+- **Linux auto-updater (`crates/launcher-core/src/updater.rs`):** added `LINUX_RELEASE_ASSET_NAME` (`ld-client-desktop-linux-x86_64`), OS-aware `platform_release_asset_name()`, `0o755` executable mode after atomic swap on Unix, and dual-platform checksum test coverage.
+- **GitHub Actions CI & Release (`.github/workflows/ci.yml`, `.github/workflows/release.yml`):**
+  - Added `verify-linux` job (`ubuntu-22.04` with Tauri 2 WebKitGTK dependencies).
+  - Upgraded `release.yml` to build **Windows x64** (`ld-client-desktop.exe`) and **Linux x64** (`ld-client-desktop-linux-x86_64` + `ld-client-desktop-linux-x86_64.tar.gz` containing `.desktop` entry, icon, and setup notes) in parallel with unified `SHA256SUMS.txt` and extracted `CHANGELOG.md` notes.
+- **Verification:** `pnpm typecheck = 0`, `vitest 6/6 PASS`, `pnpm build = 0`, `cargo fmt --all = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0`, Rust workspace tests **PASS** (1 ignored), release `ld-client-desktop.exe` **`6,324,224` bytes (`6.03 MiB`)** (SHA-256 `F6F81BE3E57207B812468A7DA5CEA5D083A0FA16F7FFDD8176B6E54440CFA3FF`).
+
 ## 0.8.0 — 2026-12-21
 
 ### Production Download Reliability, Deep GitHub Integration, Live Auto-Updating Changelog & IS7 Horizon Runtime Fixes

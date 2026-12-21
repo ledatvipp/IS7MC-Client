@@ -1852,6 +1852,13 @@ mod tests {
             let lines: Vec<&str> = prod.lines().collect();
             for (idx, line) in lines.iter().enumerate() {
                 if line.contains("Command::new(") {
+                    let prev_start = idx.saturating_sub(12);
+                    let prev_window = lines[prev_start..idx].join("\n");
+                    if prev_window.contains("#[cfg(target_os = \"linux\")]")
+                        || prev_window.contains("#[cfg(unix)]")
+                    {
+                        continue;
+                    }
                     let end = (idx + 25).min(lines.len());
                     let window = lines[idx..end].join("\n");
                     let suppresses = window.contains("creation_flags(")

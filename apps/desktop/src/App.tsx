@@ -314,10 +314,10 @@ export function App() {
             className="version-pill-btn"
             onClick={() => setModal("news")}
             title={lang === "vi" ? "Xem tin tức & changelog" : "View news & changelog"}
-            aria-label={`v${snapshot?.launcher_version ?? "0.8.0"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
+            aria-label={`v${snapshot?.launcher_version ?? "0.8.1"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
           >
             <span className="version-pill-dot" aria-hidden="true" />
-            <span>v{snapshot?.launcher_version ?? "0.8.0"}</span>
+            <span>v{snapshot?.launcher_version ?? "0.8.1"}</span>
             <span className={`version-pill-tag ${hasUpdate ? "has-update" : ""}`}>
               {hasUpdate
                 ? lang === "vi"

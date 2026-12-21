@@ -59,6 +59,10 @@ impl DataLayout {
             exe
         } else if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             PathBuf::from(local).join("IS7MC-Client")
+        } else if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+            PathBuf::from(xdg).join("is7mc-launcher")
+        } else if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            PathBuf::from(home).join(".local/share/is7mc-launcher")
         } else {
             PathBuf::from(".ld-client-data")
         };

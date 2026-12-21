@@ -1,4 +1,4 @@
-name: Release Windows x64
+name: Release Windows & Linux x64
 
 on:
   push:
@@ -47,25 +47,149 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace --exclude ld-client-desktop
 
-      - name: Build release binary
+      - name: Build Windows release binary
         run: cargo build --release -p ld-client-desktop
 
-      - name: Package artifacts, checksums, and changelog notes
+      - name: Stage Windows artifact
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
-          Copy-Item "target/release/ld-client-desktop.exe" "dist-release/ld-client-desktop.exe"
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          Copy-Item "target/release/ld-client-desktop.exe" "dist-windows/ld-client-desktop.exe"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist-windows/*
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Tauri 2 Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            pkg-config \
+            build-essential
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Install frontend dependencies & build
+        working-directory: apps/desktop
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+          pnpm build
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Run Rust workspace checks
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace --exclude ld-client-desktop
+
+      - name: Build Linux release binary
+        run: cargo build --release -p ld-client-desktop
+
+      - name: Stage Linux binaries & tar.gz bundle
+        shell: bash
+        run: |
+          mkdir -p dist-linux pkg-linux
+          cp target/release/ld-client-desktop dist-linux/ld-client-desktop-linux-x86_64
+          chmod +x dist-linux/ld-client-desktop-linux-x86_64
+
+          cp dist-linux/ld-client-desktop-linux-x86_64 pkg-linux/ld-client-desktop-linux-x86_64
+          cp apps/desktop/src-tauri/icons/128x128.png pkg-linux/icon.png
+          cat > pkg-linux/is7mc-launcher.desktop <<'EOF'
+          [Desktop Entry]
+          Name=IS7MC Launcher
+          Comment=IS7MC Network Minecraft Launcher
+          Exec=ld-client-desktop-linux-x86_64
+          Icon=icon
+          Terminal=false
+          Type=Application
+          Categories=Game;
+          EOF
+          cat > pkg-linux/README-LINUX.txt <<'EOF'
+          IS7MC Launcher — Linux x64
+          ==========================
+          1. chmod +x ld-client-desktop-linux-x86_64
+          2. ./ld-client-desktop-linux-x86_64
+
+          Required system libraries (Ubuntu/Debian):
+            sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 librsvg2-2
+          Data directory:
+            $XDG_DATA_HOME/is7mc-launcher (default: ~/.local/share/is7mc-launcher)
+          EOF
+          tar -czf dist-linux/ld-client-desktop-linux-x86_64.tar.gz -C pkg-linux .
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist-linux/*
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: dist-release
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: dist-release
+
+      - name: Generate unified SHA256SUMS.txt & release notes
+        shell: pwsh
+        run: |
           Copy-Item "CHANGELOG.md" "dist-release/CHANGELOG.md"
+          $targets = @(
+            "ld-client-desktop.exe",
+            "ld-client-desktop-linux-x86_64",
+            "ld-client-desktop-linux-x86_64.tar.gz"
+          )
           $sums = @()
-          $launcherHash = (Get-FileHash "dist-release/ld-client-desktop.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-          $sums += "$launcherHash  ld-client-desktop.exe"
-          if (Test-Path "dist-release/horizon-client.exe") {
-            $engineHash = (Get-FileHash "dist-release/horizon-client.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-            $sums += "$engineHash  horizon-client.exe"
+          foreach ($file in $targets) {
+            $full = Join-Path "dist-release" $file
+            if (Test-Path $full) {
+              $hash = (Get-FileHash $full -Algorithm SHA256).Hash.ToLowerInvariant()
+              $sums += "$hash  $file"
+            }
           }
           $sums | Set-Content -Encoding ascii "dist-release/SHA256SUMS.txt"
 
-          # Extract matching version section from CHANGELOG.md when releasing from a tag.
           $tag = "${{ github.ref_name }}"
           $ver = $tag.TrimStart("v", "V")
           $bodyPath = "dist-release/RELEASE_NOTES.md"
@@ -81,6 +205,8 @@ jobs:
         with:
           files: |
             dist-release/ld-client-desktop.exe
+            dist-release/ld-client-desktop-linux-x86_64
+            dist-release/ld-client-desktop-linux-x86_64.tar.gz
             dist-release/SHA256SUMS.txt
             dist-release/CHANGELOG.md
           body_path: dist-release/RELEASE_NOTES.md

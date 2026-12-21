@@ -65,7 +65,32 @@ fn detect_ram_mib() -> (u64, Option<u64>) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn detect_ram_mib() -> (u64, Option<u64>) {
+    let Ok(raw) = std::fs::read_to_string("/proc/meminfo") else {
+        return (8192, None);
+    };
+    let mut total_kib = None;
+    let mut avail_kib = None;
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            total_kib = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse::<u64>().ok());
+        } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
+            avail_kib = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse::<u64>().ok());
+        }
+    }
+    let total_mib = total_kib.map(|k| k / 1024).unwrap_or(8192);
+    let avail_mib = avail_kib.map(|k| k / 1024);
+    (total_mib, avail_mib)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn detect_ram_mib() -> (u64, Option<u64>) {
     (8192, None)
 }

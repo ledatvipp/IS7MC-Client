@@ -19,13 +19,39 @@ use tokio::io::AsyncWriteExt;
 
 pub const GITHUB_UPDATE_REPO: &str = "ledatvipp/IS7MC-Client";
 pub const WINDOWS_RELEASE_ASSET_NAME: &str = "ld-client-desktop.exe";
-pub const HORIZON_RELEASE_ASSET_NAME: &str = "horizon-client.exe";
+pub const LINUX_RELEASE_ASSET_NAME: &str = "ld-client-desktop-linux-x86_64";
+pub const HORIZON_RELEASE_ASSET_NAME: &str = if cfg!(windows) {
+    "horizon-client.exe"
+} else {
+    "horizon-client"
+};
 pub const SHA256_SUMS_ASSET_NAME: &str = "SHA256SUMS.txt";
 const MAX_UPDATE_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_ENGINE_UPDATE_BYTES: u64 = 150 * 1024 * 1024;
 const MAX_SUMS_BYTES: usize = 64 * 1024;
 const UPDATE_MAX_ATTEMPTS: u32 = 3;
 const UPDATE_BACKOFF_MS: [u64; 3] = [300, 900, 1800];
+
+/// Returns the expected GitHub Release binary asset name for the current OS.
+pub fn platform_release_asset_name() -> &'static str {
+    if cfg!(windows) {
+        WINDOWS_RELEASE_ASSET_NAME
+    } else if cfg!(target_os = "linux") {
+        LINUX_RELEASE_ASSET_NAME
+    } else {
+        WINDOWS_RELEASE_ASSET_NAME
+    }
+}
+
+#[cfg(unix)]
+fn mark_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(meta) = std::fs::metadata(path) {
+        let mut perms = meta.permissions();
+        perms.set_mode(0o755);
+        let _ = std::fs::set_permissions(path, perms);
+    }
+}
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -331,10 +357,11 @@ pub async fn check_github_release(
         };
     }
 
+    let asset_name = platform_release_asset_name();
     let exe_asset = release
         .assets
         .iter()
-        .find(|a| a.name.eq_ignore_ascii_case(WINDOWS_RELEASE_ASSET_NAME));
+        .find(|a| a.name.eq_ignore_ascii_case(asset_name));
     let sums_asset = release
         .assets
         .iter()
@@ -356,9 +383,7 @@ pub async fn check_github_release(
                     if let Ok(sum_bytes) = sum_resp.bytes().await {
                         if sum_bytes.len() <= MAX_SUMS_BYTES {
                             let text = String::from_utf8_lossy(&sum_bytes);
-                            if let Some(digest) =
-                                parse_sha256_sums(&text, WINDOWS_RELEASE_ASSET_NAME)
-                            {
+                            if let Some(digest) = parse_sha256_sums(&text, asset_name) {
                                 download_url = Some(exe.browser_download_url.clone());
                                 sha256 = Some(digest);
                             }
@@ -503,6 +528,8 @@ pub async fn apply_github_update(layout: &DataLayout, offer: &UpdateOffer) -> La
         ));
     }
     let _ = std::fs::remove_file(&part_path);
+    #[cfg(unix)]
+    mark_executable(&current_exe);
 
     let mut cmd = std::process::Command::new(&current_exe);
     cmd.env("IS7MC_UPDATE_HANDOFF", "1")
@@ -611,6 +638,8 @@ async fn maybe_update_horizon_engine(
         }
         let _ = std::fs::remove_file(&part_path);
     }
+    #[cfg(unix)]
+    mark_executable(&target_exe);
     Ok(())
 }
 
@@ -630,11 +659,18 @@ mod tests {
 
     #[test]
     fn parses_sha256_sums_and_rejects_bad_lines() {
-        let digest = "a".repeat(64);
-        let sample = format!("# comment\n{digest}  ld-client-desktop.exe\n1234  short.exe\n");
+        let win_digest = "a".repeat(64);
+        let linux_digest = "b".repeat(64);
+        let sample = format!(
+            "# comment\n{win_digest}  ld-client-desktop.exe\n{linux_digest}  ld-client-desktop-linux-x86_64\n1234  short.exe\n"
+        );
         assert_eq!(
             parse_sha256_sums(&sample, WINDOWS_RELEASE_ASSET_NAME),
-            Some(digest)
+            Some(win_digest)
+        );
+        assert_eq!(
+            parse_sha256_sums(&sample, LINUX_RELEASE_ASSET_NAME),
+            Some(linux_digest)
         );
         assert_eq!(parse_sha256_sums(&sample, "missing.exe"), None);
     }
