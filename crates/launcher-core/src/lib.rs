@@ -1300,6 +1300,11 @@ impl LauncherOrchestrator {
                     None
                 };
                 let session_json = session.to_horizon_session_json();
+                let offline_name = if session_json.is_none() {
+                    Some(session.player_name.as_str())
+                } else {
+                    None
+                };
                 let spec = native_adapter::build_native_launch_spec(
                     &self.layout.engines_dir(),
                     &resources_dir,
@@ -1308,6 +1313,7 @@ impl LauncherOrchestrator {
                     server_host,
                     server_host.map(|_| DEFAULT_SERVER_PORT),
                     session_json,
+                    offline_name,
                     profile.gpu_backend.as_deref(),
                 )?;
 

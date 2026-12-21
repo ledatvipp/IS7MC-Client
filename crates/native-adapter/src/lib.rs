@@ -253,9 +253,11 @@ pub struct NativeLaunchSpec {
 
 /// Builds a hardened Horizon child process specification aligned to Launch API 0.1.1:
 /// - NEVER passes `--control` or `--control-socket`
-/// - Explicitly strips `HORIZON_CONTROL` and `HORIZON_MCP_SOCKET` from child environment
+/// - Explicitly strips `HORIZON_CONTROL`, `HORIZON_MCP_SOCKET`, and `HORIZON_SESSION_FILE`
 /// - Passes Microsoft session strictly over `--session-stdin`, never on CLI argv
-/// - Uses `--developer-single-player` for local offline runs (no online impersonation)
+/// - Passes `--name <offline_player_name>` (and `HORIZON_PLAYER_NAME`) for Offline profiles without
+///   `--developer-single-player`, allowing singleplayer, LAN, and offline-mode servers while never
+///   inheriting a Microsoft session (online-mode servers still refuse offline profiles)
 #[allow(clippy::too_many_arguments)]
 pub fn build_native_launch_spec(
     engines_dir: &Path,
@@ -265,6 +267,7 @@ pub fn build_native_launch_spec(
     server_host: Option<&str>,
     server_port: Option<u16>,
     session_json: Option<String>,
+    offline_player_name: Option<&str>,
     gpu_backend: Option<&str>,
 ) -> LauncherResult<NativeLaunchSpec> {
     let target_protocol = protocol_for_release(target_version).ok_or_else(|| {
@@ -307,6 +310,11 @@ pub fn build_native_launch_spec(
         "720".to_string(),
     ];
 
+    let mut env_set = BTreeMap::new();
+    env_set.insert(
+        "HORIZON_HOME".to_string(),
+        game_home.to_string_lossy().to_string(),
+    );
     if session_json.is_some() {
         args.push("--session-stdin".to_string());
         if let Some(host) = server_host {
@@ -314,15 +322,12 @@ pub fn build_native_launch_spec(
             args.push("--quickPlayMultiplayer".to_string());
             args.push(format!("{host}:{port}"));
         }
-    } else {
-        args.push("--developer-single-player".to_string());
+    } else if let Some(name) = offline_player_name.map(str::trim).filter(|n| !n.is_empty()) {
+        args.push("--name".to_string());
+        args.push(name.to_string());
+        env_set.insert("HORIZON_PLAYER_NAME".to_string(), name.to_string());
     }
 
-    let mut env_set = BTreeMap::new();
-    env_set.insert(
-        "HORIZON_HOME".to_string(),
-        game_home.to_string_lossy().to_string(),
-    );
     if let Some(backend) = gpu_backend {
         if matches!(backend, "vulkan" | "dx12") {
             env_set.insert("WGPU_BACKEND".to_string(), backend.to_string());
@@ -340,6 +345,7 @@ pub fn build_native_launch_spec(
     let env_remove = vec![
         "HORIZON_CONTROL".to_string(),
         "HORIZON_MCP_SOCKET".to_string(),
+        "HORIZON_SESSION_FILE".to_string(),
     ];
 
     Ok(NativeLaunchSpec {
@@ -402,6 +408,7 @@ mod tests {
                 r#"{"name":"Alex","uuid":"069a79f444e94726a5befca90e38aaf5","access_token":"tok"}"#
                     .to_string(),
             ),
+            None,
             Some("vulkan"),
         )
         .unwrap();
@@ -425,6 +432,9 @@ mod tests {
         assert!(online
             .env_remove
             .contains(&"HORIZON_MCP_SOCKET".to_string()));
+        assert!(online
+            .env_remove
+            .contains(&"HORIZON_SESSION_FILE".to_string()));
         assert!(!online.args.iter().any(|a| a.contains("control")));
         assert!(!online.args.iter().any(|a| a.contains("access_token")));
 
@@ -436,13 +446,22 @@ mod tests {
             None,
             None,
             None,
+            Some("zonecluck"),
             Some("auto"),
         )
         .unwrap();
-        assert!(local
+        assert!(!local
             .args
             .contains(&"--developer-single-player".to_string()));
         assert!(!local.args.contains(&"--session-stdin".to_string()));
+        assert!(local.args.windows(2).any(|w| w == ["--name", "zonecluck"]));
+        assert_eq!(
+            local.env_set.get("HORIZON_PLAYER_NAME").map(String::as_str),
+            Some("zonecluck")
+        );
+        assert!(local
+            .env_remove
+            .contains(&"HORIZON_SESSION_FILE".to_string()));
         assert!(!local.env_set.contains_key("WGPU_BACKEND"));
 
         assert_eq!(

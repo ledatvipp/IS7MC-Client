@@ -4,6 +4,13 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.7.9 — 2026-12-21
+
+### Fix Horizon `"Offline developer session: single-player only."` Error
+- **Root cause:** `crates/native-adapter/src/lib.rs` passed `--developer-single-player` whenever launching without a Microsoft session, which causes Horizon (`developer_launch.rs`) to block all LAN and offline-mode multiplayer joins.
+- **Fix (`crates/native-adapter/src/lib.rs`, `crates/launcher-core/src/lib.rs`):** stopped passing `--developer-single-player` for Offline profiles, added `offline_player_name` passing `--name <name>` and `HORIZON_PLAYER_NAME`, and explicitly stripped `HORIZON_SESSION_FILE` from child env (preserving strict separation from Microsoft accounts; online-mode-only servers still reject offline joins).
+- **Verification:** `cargo fmt --check = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0`, `native-adapter` `3/3 PASS`, `launcher-core` `12/12 PASS`, release `ld-client-desktop.exe` **`6,264,832` bytes** (SHA-256 `10E767EE29753C04BA54F833337F1D242376C940C71888373A92D501A32BDE16`).
+
 ## 0.7.8 — 2026-12-21
 
 ### Remove Redundant Footer Close Button in Account Modal
