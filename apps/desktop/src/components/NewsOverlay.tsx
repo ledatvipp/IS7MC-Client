@@ -68,7 +68,15 @@ export function NewsOverlay({
 
   useEffect(() => {
     void load();
-  }, [load]);
+    // Silently pre-check GitHub Releases so the update button is ready immediately.
+    void onCheckUpdate()
+      .then((offer) => {
+        if (offer.available) {
+          setPendingOffer(offer);
+        }
+      })
+      .catch(() => {});
+  }, [load, onCheckUpdate]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -207,28 +215,71 @@ export function NewsOverlay({
               </div>
 
               <div className="news-channel-nav">
-                {active?.url && (
-                  <a
-                    href={active.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                {active?.url &&
+                  (onOpenExternal ? (
+                    <button
+                      type="button"
+                      className="news-discord-link"
+                      onClick={() => void onOpenExternal(active.url!)}
+                    >
+                      <span>
+                        {active.source === "is7mc-discord"
+                          ? lang === "vi"
+                            ? "Mở trên Discord"
+                            : "Open Discord"
+                          : active.source === "github-release" ||
+                              active.source === "github-changelog"
+                            ? lang === "vi"
+                              ? "Mở trên GitHub"
+                              : "Open GitHub"
+                            : lang === "vi"
+                              ? "Mở trang tin"
+                              : "Open Web"}
+                      </span>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        <polyline points="15 3 21 3 21 9" />
+                        <line x1="10" y1="14" x2="21" y2="3" />
+                      </svg>
+                    </button>
+                  ) : (
+                    <a
+                      href={active.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="news-discord-link"
+                    >
+                      <span>
+                        {active.source === "is7mc-discord"
+                          ? lang === "vi"
+                            ? "Mở trên Discord"
+                            : "Open Discord"
+                          : active.source === "github-release" ||
+                              active.source === "github-changelog"
+                            ? lang === "vi"
+                              ? "Mở trên GitHub"
+                              : "Open GitHub"
+                            : lang === "vi"
+                              ? "Mở trang tin"
+                              : "Open Web"}
+                      </span>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        <polyline points="15 3 21 3 21 9" />
+                        <line x1="10" y1="14" x2="21" y2="3" />
+                      </svg>
+                    </a>
+                  ))}
+                {onOpenExternal && (
+                  <button
+                    type="button"
                     className="news-discord-link"
+                    onClick={() =>
+                      void onOpenExternal("https://github.com/ledatvipp/IS7MC-Client/releases")
+                    }
                   >
-                    <span>
-                      {active.source === "is7mc-discord"
-                        ? lang === "vi"
-                          ? "Mở trên Discord"
-                          : "Open Discord"
-                        : lang === "vi"
-                          ? "Mở trang tin"
-                          : "Open Web"}
-                    </span>
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                      <polyline points="15 3 21 3 21 9" />
-                      <line x1="10" y1="14" x2="21" y2="3" />
-                    </svg>
-                  </a>
+                    <span>GitHub</span>
+                  </button>
                 )}
                 <button
                   type="button"

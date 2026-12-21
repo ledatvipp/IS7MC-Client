@@ -383,6 +383,9 @@ describe("IS7MC Desktop UI", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Offline" }));
     expect(screen.getByPlaceholderText(/Tên người chơi/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Không giả danh tài khoản Microsoft/i),
+    ).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

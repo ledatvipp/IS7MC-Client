@@ -1,8 +1,13 @@
 {
   "name": "ld-client-desktop",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
+  "homepage": "https://www.is7mc.net",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ledatvipp/IS7MC-Client.git"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

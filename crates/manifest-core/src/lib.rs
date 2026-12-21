@@ -26,6 +26,7 @@ pub const DEFAULT_ALLOWED_ORIGINS: &[&str] = &[
     "https://releases.is7mc.net",
     "https://api.github.com",
     "https://github.com",
+    "https://raw.githubusercontent.com",
     "https://objects.githubusercontent.com",
     "https://release-assets.githubusercontent.com",
 ];

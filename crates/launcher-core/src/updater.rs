@@ -12,16 +12,20 @@ use chrono::Utc;
 use content_store::DataLayout;
 use futures_util::StreamExt;
 use launcher_contracts::{ErrorCode, LauncherError, LauncherResult, UpdateOffer};
-use manifest_core::{validate_allowed_https_url, DEFAULT_ALLOWED_ORIGINS};
+use manifest_core::{validate_allowed_https_url, DEFAULT_ALLOWED_ORIGINS, HORIZON_ENGINE_BUILD};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 pub const GITHUB_UPDATE_REPO: &str = "ledatvipp/IS7MC-Client";
 pub const WINDOWS_RELEASE_ASSET_NAME: &str = "ld-client-desktop.exe";
+pub const HORIZON_RELEASE_ASSET_NAME: &str = "horizon-client.exe";
 pub const SHA256_SUMS_ASSET_NAME: &str = "SHA256SUMS.txt";
 const MAX_UPDATE_BYTES: u64 = 100 * 1024 * 1024;
+const MAX_ENGINE_UPDATE_BYTES: u64 = 150 * 1024 * 1024;
 const MAX_SUMS_BYTES: usize = 64 * 1024;
+const UPDATE_MAX_ATTEMPTS: u32 = 3;
+const UPDATE_BACKOFF_MS: [u64; 3] = [300, 900, 1800];
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -95,12 +99,166 @@ pub fn parse_sha256_sums(contents: &str, asset_name: &str) -> Option<String> {
 
 fn build_client() -> LauncherResult<reqwest::Client> {
     reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent(concat!("IS7MC-Client/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .user_agent(concat!("IS7MC-Launcher/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| {
             LauncherError::new(ErrorCode::NetworkTimeout, "error.http_client_failed", true)
         })
+}
+
+async fn get_with_retry(
+    client: &reqwest::Client,
+    url: &str,
+    accept: Option<&str>,
+) -> Option<reqwest::Response> {
+    for attempt in 0..UPDATE_MAX_ATTEMPTS {
+        let mut req = client.get(url);
+        if let Some(a) = accept {
+            req = req.header("Accept", a);
+        }
+        match req.send().await {
+            Ok(resp)
+                if (resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    || resp.status().is_server_error())
+                    && attempt + 1 < UPDATE_MAX_ATTEMPTS =>
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    UPDATE_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            Ok(resp) => return Some(resp),
+            Err(_) if attempt + 1 < UPDATE_MAX_ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    UPDATE_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+async fn download_verified_asset(
+    client: &reqwest::Client,
+    url: &str,
+    expected_sha256: &str,
+    max_bytes: u64,
+    part_path: &Path,
+) -> LauncherResult<()> {
+    validate_allowed_https_url(url, DEFAULT_ALLOWED_ORIGINS)?;
+    let mut last_err = LauncherError::new(
+        ErrorCode::NetworkTimeout,
+        "error.update_download_failed",
+        true,
+    );
+    for attempt in 0..UPDATE_MAX_ATTEMPTS {
+        let resp = match client.get(url).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r)
+                if (r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    || r.status().is_server_error())
+                    && attempt + 1 < UPDATE_MAX_ATTEMPTS =>
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    UPDATE_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+                continue;
+            }
+            Ok(_) => {
+                return Err(LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.update_download_failed",
+                    true,
+                ));
+            }
+            Err(_) => {
+                last_err = LauncherError::new(
+                    ErrorCode::NetworkTimeout,
+                    "error.update_download_failed",
+                    true,
+                );
+                if attempt + 1 < UPDATE_MAX_ATTEMPTS {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        UPDATE_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        };
+
+        let mut file = tokio::fs::File::create(part_path).await.map_err(|_| {
+            LauncherError::new(ErrorCode::DiskFull, "error.update_write_failed", true)
+        })?;
+        let mut hasher = Sha256::new();
+        let mut total: u64 = 0;
+        let mut stream = resp.bytes_stream();
+        let mut stream_failed = false;
+        while let Some(chunk) = stream.next().await {
+            let Ok(bytes) = chunk else {
+                stream_failed = true;
+                break;
+            };
+            total = total.saturating_add(bytes.len() as u64);
+            if total > max_bytes {
+                drop(file);
+                let _ = std::fs::remove_file(part_path);
+                return Err(LauncherError::new(
+                    ErrorCode::ArchiveUnsafe,
+                    "error.update_size_exceeded",
+                    false,
+                ));
+            }
+            hasher.update(&bytes);
+            if file.write_all(&bytes).await.is_err() {
+                drop(file);
+                let _ = std::fs::remove_file(part_path);
+                return Err(LauncherError::new(
+                    ErrorCode::DiskFull,
+                    "error.update_write_failed",
+                    true,
+                ));
+            }
+        }
+        if stream_failed {
+            drop(file);
+            let _ = std::fs::remove_file(part_path);
+            if attempt + 1 < UPDATE_MAX_ATTEMPTS {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    UPDATE_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            continue;
+        }
+        let _ = file.flush().await;
+        drop(file);
+
+        let actual_sha = hex::encode(hasher.finalize());
+        if actual_sha != expected_sha256 {
+            let _ = std::fs::remove_file(part_path);
+            last_err = LauncherError::new(
+                ErrorCode::ChecksumMismatch,
+                "error.update_checksum_mismatch",
+                true,
+            );
+            if attempt + 1 < UPDATE_MAX_ATTEMPTS {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    UPDATE_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            continue;
+        }
+        return Ok(());
+    }
+    Err(last_err)
 }
 
 /// Checks GitHub Releases (`ledatvipp/IS7MC-Client`) for a newer verified release.
@@ -131,11 +289,7 @@ pub async fn check_github_release(
     let Ok(client) = build_client() else {
         return base_offer("update.up_to_date_or_offline");
     };
-    let Ok(resp) = client
-        .get(&api_url)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
+    let Some(resp) = get_with_retry(&client, &api_url, Some("application/vnd.github+json")).await
     else {
         return base_offer("update.up_to_date_or_offline");
     };
@@ -196,7 +350,8 @@ pub async fn check_github_release(
             && validate_allowed_https_url(&sums.browser_download_url, DEFAULT_ALLOWED_ORIGINS)
                 .is_ok()
         {
-            if let Ok(sum_resp) = client.get(&sums.browser_download_url).send().await {
+            if let Some(sum_resp) = get_with_retry(&client, &sums.browser_download_url, None).await
+            {
                 if sum_resp.status().is_success() {
                     if let Ok(sum_bytes) = sum_resp.bytes().await {
                         if sum_bytes.len() <= MAX_SUMS_BYTES {
@@ -301,69 +456,18 @@ pub async fn apply_github_update(layout: &DataLayout, offer: &UpdateOffer) -> La
     let part_path = updates_dir.join(format!("ld-client-desktop-{safe_ver}.exe.part"));
 
     let client = build_client()?;
-    let resp = client.get(download_url).send().await.map_err(|_| {
-        LauncherError::new(
-            ErrorCode::NetworkTimeout,
-            "error.update_download_failed",
-            true,
-        )
-    })?;
-    if !resp.status().is_success() {
-        return Err(LauncherError::new(
-            ErrorCode::ServerUnreachable,
-            "error.update_download_failed",
-            true,
-        ));
-    }
+    download_verified_asset(
+        &client,
+        download_url,
+        &expected_sha,
+        MAX_UPDATE_BYTES,
+        &part_path,
+    )
+    .await?;
 
-    let mut file = tokio::fs::File::create(&part_path)
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.update_write_failed", true))?;
-    let mut hasher = Sha256::new();
-    let mut total: u64 = 0;
-    let mut stream = resp.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let bytes = chunk.map_err(|_| {
-            let _ = std::fs::remove_file(&part_path);
-            LauncherError::new(
-                ErrorCode::NetworkTimeout,
-                "error.update_download_failed",
-                true,
-            )
-        })?;
-        total = total.saturating_add(bytes.len() as u64);
-        if total > MAX_UPDATE_BYTES {
-            drop(file);
-            let _ = std::fs::remove_file(&part_path);
-            return Err(LauncherError::new(
-                ErrorCode::ArchiveUnsafe,
-                "error.update_size_exceeded",
-                false,
-            ));
-        }
-        hasher.update(&bytes);
-        if file.write_all(&bytes).await.is_err() {
-            drop(file);
-            let _ = std::fs::remove_file(&part_path);
-            return Err(LauncherError::new(
-                ErrorCode::DiskFull,
-                "error.update_write_failed",
-                true,
-            ));
-        }
-    }
-    let _ = file.flush().await;
-    drop(file);
-
-    let actual_sha = hex::encode(hasher.finalize());
-    if actual_sha != expected_sha {
-        let _ = std::fs::remove_file(&part_path);
-        return Err(LauncherError::new(
-            ErrorCode::ChecksumMismatch,
-            "error.update_checksum_mismatch",
-            true,
-        ));
-    }
+    // Optional atomic engine update: if the same GitHub release ships horizon-client.exe + SHA256SUMS.txt,
+    // verify and swap it into the managed engine directory with backup/rollback.
+    let _ = maybe_update_horizon_engine(&client, layout, target_ver).await;
 
     let current_exe = std::env::current_exe()
         .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.update_swap_failed", true))?;
@@ -401,7 +505,8 @@ pub async fn apply_github_update(layout: &DataLayout, offer: &UpdateOffer) -> La
     let _ = std::fs::remove_file(&part_path);
 
     let mut cmd = std::process::Command::new(&current_exe);
-    cmd.stdin(std::process::Stdio::null())
+    cmd.env("IS7MC_UPDATE_HANDOFF", "1")
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -410,6 +515,102 @@ pub async fn apply_github_update(layout: &DataLayout, offer: &UpdateOffer) -> La
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let _ = cmd.spawn();
+    Ok(())
+}
+
+async fn maybe_update_horizon_engine(
+    client: &reqwest::Client,
+    layout: &DataLayout,
+    target_ver: &str,
+) -> LauncherResult<()> {
+    let repo = resolved_repo();
+    let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let Some(resp) = get_with_retry(client, &api_url, Some("application/vnd.github+json")).await
+    else {
+        return Ok(());
+    };
+    if !resp.status().is_success() {
+        return Ok(());
+    }
+    let Ok(release) = resp.json::<GithubRelease>().await else {
+        return Ok(());
+    };
+    let Some(engine_asset) = release
+        .assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case(HORIZON_RELEASE_ASSET_NAME))
+    else {
+        return Ok(());
+    };
+    let Some(sums_asset) = release
+        .assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case(SHA256_SUMS_ASSET_NAME))
+    else {
+        return Ok(());
+    };
+    if engine_asset.size > MAX_ENGINE_UPDATE_BYTES {
+        return Ok(());
+    }
+    validate_allowed_https_url(&sums_asset.browser_download_url, DEFAULT_ALLOWED_ORIGINS)?;
+    let Some(sum_resp) = get_with_retry(client, &sums_asset.browser_download_url, None).await
+    else {
+        return Ok(());
+    };
+    if !sum_resp.status().is_success() {
+        return Ok(());
+    }
+    let Ok(sum_bytes) = sum_resp.bytes().await else {
+        return Ok(());
+    };
+    if sum_bytes.len() > MAX_SUMS_BYTES {
+        return Ok(());
+    }
+    let text = String::from_utf8_lossy(&sum_bytes);
+    let Some(expected_sha) = parse_sha256_sums(&text, HORIZON_RELEASE_ASSET_NAME) else {
+        return Ok(());
+    };
+
+    let safe_ver: String = target_ver
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .collect();
+    let part_path = layout
+        .root
+        .join("updates")
+        .join(format!("horizon-client-{safe_ver}.exe.part"));
+    download_verified_asset(
+        client,
+        &engine_asset.browser_download_url,
+        &expected_sha,
+        MAX_ENGINE_UPDATE_BYTES,
+        &part_path,
+    )
+    .await?;
+
+    let engine_dir = layout.engines_dir().join(HORIZON_ENGINE_BUILD);
+    std::fs::create_dir_all(&engine_dir)
+        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.update_dir_failed", true))?;
+    let target_exe = engine_dir.join(HORIZON_RELEASE_ASSET_NAME);
+    let backup_exe = engine_dir.join("horizon-client.exe.bak");
+    if target_exe.is_file() {
+        let _ = std::fs::remove_file(&backup_exe);
+        let _ = std::fs::rename(&target_exe, &backup_exe);
+    }
+    if std::fs::rename(&part_path, &target_exe).is_err() {
+        if std::fs::copy(&part_path, &target_exe).is_err() {
+            if backup_exe.is_file() {
+                let _ = std::fs::rename(&backup_exe, &target_exe);
+            }
+            let _ = std::fs::remove_file(&part_path);
+            return Err(LauncherError::new(
+                ErrorCode::DiskFull,
+                "error.update_swap_failed",
+                true,
+            ));
+        }
+        let _ = std::fs::remove_file(&part_path);
+    }
     Ok(())
 }
 

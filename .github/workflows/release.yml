@@ -38,23 +38,42 @@ jobs:
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Run Rust workspace checks
         run: |
           cargo fmt --all -- --check
-          cargo clippy --workspace --exclude ld-client-desktop --all-targets -- -D warnings
+          cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace --exclude ld-client-desktop
 
       - name: Build release binary
         run: cargo build --release -p ld-client-desktop
 
-      - name: Generate SHA256SUMS.txt
+      - name: Package artifacts, checksums, and changelog notes
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-release | Out-Null
           Copy-Item "target/release/ld-client-desktop.exe" "dist-release/ld-client-desktop.exe"
-          $hash = (Get-FileHash "dist-release/ld-client-desktop.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  ld-client-desktop.exe" | Set-Content -Encoding ascii "dist-release/SHA256SUMS.txt"
+          Copy-Item "CHANGELOG.md" "dist-release/CHANGELOG.md"
+          $sums = @()
+          $launcherHash = (Get-FileHash "dist-release/ld-client-desktop.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sums += "$launcherHash  ld-client-desktop.exe"
+          if (Test-Path "dist-release/horizon-client.exe") {
+            $engineHash = (Get-FileHash "dist-release/horizon-client.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sums += "$engineHash  horizon-client.exe"
+          }
+          $sums | Set-Content -Encoding ascii "dist-release/SHA256SUMS.txt"
+
+          # Extract matching version section from CHANGELOG.md when releasing from a tag.
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart("v", "V")
+          $bodyPath = "dist-release/RELEASE_NOTES.md"
+          $changelog = Get-Content "CHANGELOG.md" -Raw
+          $pattern = "(?ms)^##\s+$([regex]::Escape($ver))\b.*?(?=^##\s+|\z)"
+          if ($changelog -match $pattern) {
+            $matches[0].Trim() | Set-Content -Encoding utf8 $bodyPath
+          }
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -63,4 +82,6 @@ jobs:
           files: |
             dist-release/ld-client-desktop.exe
             dist-release/SHA256SUMS.txt
+            dist-release/CHANGELOG.md
+          body_path: dist-release/RELEASE_NOTES.md
           generate_release_notes: true

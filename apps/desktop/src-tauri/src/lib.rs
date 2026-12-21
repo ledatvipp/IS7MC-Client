@@ -153,10 +153,17 @@ async fn check_update(state: State<'_, AppState>) -> Result<UpdateOffer, Launche
 
 #[tauri::command]
 async fn apply_launcher_update(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     offer: UpdateOffer,
 ) -> Result<(), LauncherError> {
-    state.core.apply_launcher_update(offer).await
+    state.core.apply_launcher_update(offer).await?;
+    // Allow IPC reply to reach WebView before exiting so the relaunched binary acquires the mutex.
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        app.exit(0);
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -303,13 +310,27 @@ fn acquire_single_instance() -> Option<SingleInstanceGuard> {
     let mutex_name: Vec<u16> = "Local\\IS7MC_LD_CLIENT_SINGLE_INSTANCE\0"
         .encode_utf16()
         .collect();
-    // SAFETY: `mutex_name` is a valid null-terminated UTF-16 string and outlives the call.
-    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr()) };
-    if handle.is_null() {
-        return Some(SingleInstanceGuard(std::ptr::null_mut()));
-    }
-    // SAFETY: `GetLastError` reads the calling thread's error immediately after `CreateMutexW`.
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+    let is_handoff = std::env::var("IS7MC_UPDATE_HANDOFF").ok().as_deref() == Some("1");
+    let max_attempts = if is_handoff { 30 } else { 1 };
+
+    for attempt in 0..max_attempts {
+        // SAFETY: `mutex_name` is a valid null-terminated UTF-16 string and outlives the call.
+        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr()) };
+        if handle.is_null() {
+            return Some(SingleInstanceGuard(std::ptr::null_mut()));
+        }
+        // SAFETY: `GetLastError` reads the calling thread's error immediately after `CreateMutexW`.
+        if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+            return Some(SingleInstanceGuard(handle));
+        }
+        if is_handoff && attempt + 1 < max_attempts {
+            // SAFETY: `handle` is a valid handle returned by `CreateMutexW`.
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(handle);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            continue;
+        }
         let title: Vec<u16> = "IS7MC Launcher\0".encode_utf16().collect();
         // SAFETY: `title` is a valid null-terminated UTF-16 string; hwnd is checked for null.
         let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
@@ -326,7 +347,7 @@ fn acquire_single_instance() -> Option<SingleInstanceGuard> {
         }
         return None;
     }
-    Some(SingleInstanceGuard(handle))
+    None
 }
 
 #[cfg(windows)]

@@ -1305,6 +1305,7 @@ impl LauncherOrchestrator {
                 } else {
                     None
                 };
+                let window_icon = find_minecraft_window_icon(&self.layout.root.join("minecraft"));
                 let spec = native_adapter::build_native_launch_spec(
                     &self.layout.engines_dir(),
                     &resources_dir,
@@ -1314,6 +1315,7 @@ impl LauncherOrchestrator {
                     server_host.map(|_| DEFAULT_SERVER_PORT),
                     session_json,
                     offline_name,
+                    window_icon.as_deref(),
                     profile.gpu_backend.as_deref(),
                 )?;
 
@@ -1670,7 +1672,7 @@ impl LauncherOrchestrator {
     }
 
     pub async fn get_news_feed(&self) -> NewsFeed {
-        news_feed::fetch_news_feed().await
+        news_feed::fetch_news_feed(Some(&self.layout.manifests_dir())).await
     }
 
     /// Resolves and ensures the active (or specified) instance game directory inside `layout.root`.
@@ -1697,6 +1699,53 @@ impl LauncherOrchestrator {
     pub fn data_root(&self) -> PathBuf {
         self.layout.root.clone()
     }
+}
+
+fn find_minecraft_window_icon(minecraft_dir: &Path) -> Option<PathBuf> {
+    let indexes_dir = minecraft_dir.join("assets").join("indexes");
+    let mut index_files: Vec<PathBuf> = std::fs::read_dir(&indexes_dir)
+        .ok()?
+        .filter_map(|e| e.ok().map(|entry| entry.path()))
+        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+        .collect();
+    // Prefer newest index name (e.g., 36.json before 29.json).
+    index_files.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+
+    const CANDIDATES: [&str; 4] = [
+        "icons/icon_128x128.png",
+        "icons/icon_48x48.png",
+        "icons/icon_32x32.png",
+        "icons/icon_256x256.png",
+    ];
+    let objects_dir = minecraft_dir.join("assets").join("objects");
+    for idx_path in index_files {
+        let Ok(raw) = std::fs::read_to_string(&idx_path) else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            continue;
+        };
+        let Some(objs) = val.get("objects").and_then(|v| v.as_object()) else {
+            continue;
+        };
+        for key in CANDIDATES {
+            let Some(hash) = objs
+                .get(key)
+                .and_then(|v| v.get("hash"))
+                .and_then(|h| h.as_str())
+            else {
+                continue;
+            };
+            if hash.len() < 2 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                continue;
+            }
+            let obj_path = objects_dir.join(&hash[..2]).join(hash);
+            if obj_path.is_file() {
+                return Some(obj_path);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -1818,5 +1867,28 @@ mod tests {
             violations.is_empty(),
             "Found Command::new spawns without CREATE_NO_WINDOW: {violations:?}"
         );
+    }
+
+    #[test]
+    fn resolves_local_minecraft_window_icon_from_asset_index() {
+        let tmp = std::env::temp_dir().join(format!("is7mc-mc-icon-test-{}", std::process::id()));
+        let indexes = tmp.join("assets/indexes");
+        let objects = tmp.join("assets/objects/ab");
+        std::fs::create_dir_all(&indexes).unwrap();
+        std::fs::create_dir_all(&objects).unwrap();
+
+        let hash = "abcdef0123456789";
+        let icon_path = objects.join(hash);
+        std::fs::write(&icon_path, b"\x89PNG\r\n\x1a\n").unwrap();
+        std::fs::write(
+            indexes.join("36.json"),
+            format!(r#"{{"objects":{{"icons/icon_128x128.png":{{"hash":"{hash}","size":8}}}}}}"#),
+        )
+        .unwrap();
+
+        let resolved = find_minecraft_window_icon(&tmp);
+        assert_eq!(resolved.as_deref(), Some(icon_path.as_path()));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

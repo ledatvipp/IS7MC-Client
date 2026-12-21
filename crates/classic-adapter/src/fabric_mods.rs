@@ -22,7 +22,14 @@ const MODRINTH_CDN_PREFIX: &str = "https://cdn.modrinth.com/";
 const MANAGED_MANIFEST_FILE: &str = ".is7mc-managed-mods.json";
 const MANAGED_MANIFEST_SCHEMA: u32 = 1;
 const MOD_CONCURRENCY: usize = 4;
-const USER_AGENT: &str = "IS7MC-Client/0.4.0 (https://is7mc.net)";
+const USER_AGENT: &str = concat!(
+    "IS7MC-Launcher/",
+    env!("CARGO_PKG_VERSION"),
+    " (https://is7mc.net)"
+);
+const MOD_DOWNLOAD_MAX_ATTEMPTS: u32 = 3;
+const MOD_DOWNLOAD_BACKOFF_MS: [u64; 3] = [300, 900, 1800];
+static MOD_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug)]
 pub struct CuratedModSpec {
@@ -267,6 +274,8 @@ async fn download_mod_to_cache(
     cache_root: &Path,
     item: &ResolvedModFile,
 ) -> LauncherResult<PathBuf> {
+    use tokio::io::AsyncWriteExt;
+
     if !item.url.starts_with(MODRINTH_CDN_PREFIX) || !is_safe_mod_filename(&item.filename) {
         return Err(LauncherError::new(
             ErrorCode::SignatureInvalid,
@@ -283,35 +292,120 @@ async fn download_mod_to_cache(
             LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
         })?;
     }
-    let resp = client.get(&item.url).send().await.map_err(|_| {
-        LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true)
-    })?;
-    if !resp.status().is_success() {
-        return Err(LauncherError::new(
-            ErrorCode::ServerUnreachable,
-            "error.download_failed",
-            true,
-        ));
+
+    let mut last_err =
+        LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true);
+
+    for attempt in 0..MOD_DOWNLOAD_MAX_ATTEMPTS {
+        let resp = match client.get(&item.url).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r)
+                if (r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    || r.status().is_server_error())
+                    && attempt + 1 < MOD_DOWNLOAD_MAX_ATTEMPTS =>
+            {
+                tokio::time::sleep(Duration::from_millis(
+                    MOD_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+                continue;
+            }
+            Ok(_) => {
+                return Err(LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.download_failed",
+                    true,
+                ));
+            }
+            Err(_) => {
+                last_err =
+                    LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true);
+                if attempt + 1 < MOD_DOWNLOAD_MAX_ATTEMPTS {
+                    tokio::time::sleep(Duration::from_millis(
+                        MOD_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        };
+
+        let seq = MOD_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = cached_path.with_file_name(format!("{}.part-{seq}", item.filename));
+        let mut file = tokio::fs::File::create(&tmp).await.map_err(|_| {
+            LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
+        })?;
+        let mut hasher = Sha1::new();
+        let mut stream = resp.bytes_stream();
+        let mut stream_err = false;
+        while let Some(chunk) = stream.next().await {
+            match chunk {
+                Ok(bytes) => {
+                    hasher.update(&bytes);
+                    if file.write_all(&bytes).await.is_err() {
+                        drop(file);
+                        let _ = tokio::fs::remove_file(&tmp).await;
+                        return Err(LauncherError::new(
+                            ErrorCode::DiskFull,
+                            "error.disk_write_failed",
+                            true,
+                        ));
+                    }
+                }
+                Err(_) => {
+                    stream_err = true;
+                    break;
+                }
+            }
+        }
+        if stream_err {
+            drop(file);
+            let _ = tokio::fs::remove_file(&tmp).await;
+            last_err = LauncherError::new(ErrorCode::NetworkTimeout, "error.download_failed", true);
+            if attempt + 1 < MOD_DOWNLOAD_MAX_ATTEMPTS {
+                tokio::time::sleep(Duration::from_millis(
+                    MOD_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            continue;
+        }
+        if file.flush().await.is_err() {
+            drop(file);
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(LauncherError::new(
+                ErrorCode::DiskFull,
+                "error.disk_write_failed",
+                true,
+            ));
+        }
+        drop(file);
+
+        let actual = hex::encode(hasher.finalize());
+        if !actual.eq_ignore_ascii_case(&item.sha1) {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            last_err =
+                LauncherError::new(ErrorCode::ChecksumMismatch, "error.checksum_mismatch", true);
+            if attempt + 1 < MOD_DOWNLOAD_MAX_ATTEMPTS {
+                tokio::time::sleep(Duration::from_millis(
+                    MOD_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            continue;
+        }
+
+        if tokio::fs::rename(&tmp, &cached_path).await.is_err() {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(LauncherError::new(
+                ErrorCode::DiskFull,
+                "error.disk_write_failed",
+                true,
+            ));
+        }
+        return Ok(cached_path);
     }
-    let bytes = resp.bytes().await.map_err(|_| {
-        LauncherError::new(ErrorCode::NetworkTimeout, "error.download_failed", true)
-    })?;
-    let actual = hex::encode(Sha1::digest(&bytes));
-    if !actual.eq_ignore_ascii_case(&item.sha1) {
-        return Err(LauncherError::new(
-            ErrorCode::ChecksumMismatch,
-            "error.checksum_mismatch",
-            true,
-        ));
-    }
-    let tmp = cached_path.with_extension("part");
-    tokio::fs::write(&tmp, &bytes)
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
-    tokio::fs::rename(&tmp, &cached_path)
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
-    Ok(cached_path)
+    Err(last_err)
 }
 
 async fn sync_file_to_mods_dir(
@@ -361,7 +455,8 @@ where
     on_progress(0, total_steps);
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(30))
         .user_agent(USER_AGENT)
         .build()
         .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.http_init", false))?;

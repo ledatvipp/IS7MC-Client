@@ -4,6 +4,30 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.8.0 — 2026-12-21
+
+### Production Download Reliability, Deep GitHub Integration, Live Auto-Updating Changelog & IS7 Horizon Runtime Fixes
+- **Hardened streaming download engine (`crates/classic-adapter/src/installer.rs`, `fabric_mods.rs`):** upgraded Mojang & Modrinth downloads to incremental streaming SHA-1 hashing into unique `.part-*` temp files, **3 retry attempts with exponential backoff** (`300ms` / `900ms` / `1800ms`) on transient network errors, HTTP `429`/`5xx`, or checksum mismatch, cleanup on failure, atomic rename retries for transient Windows AV locks, and `connect_timeout(10s)` + `read_timeout(30s)`.
+- **Auto-updating launcher & engine with clean single-instance handoff (`crates/launcher-core/src/updater.rs`, `apps/desktop/src-tauri/src/lib.rs`):**
+  - Added retry/backoff for GitHub Releases API, `SHA256SUMS.txt`, and streamed asset downloads.
+  - Supports optional atomic SHA-256-verified updates for `horizon-client.exe` alongside `ld-client-desktop.exe` (with backup + rollback on failure).
+  - Added `IS7MC_UPDATE_HANDOFF=1` mutex wait + delayed `app.exit(0)` so relaunched updates cleanly acquire the Win32 single-instance lock.
+- **Auto-updating live Changelog & News Feed (`crates/launcher-core/src/news_feed.rs`, `manifest-core/src/lib.rs`, `launcher-core/src/lib.rs`):**
+  - Concurrently fetches live Discord announcements (`is7mc.net/api/discord/messages`), **GitHub Releases**, and live **`CHANGELOG.md`** (`raw.githubusercontent.com/ledatvipp/IS7MC-Client/main/CHANGELOG.md`), deduplicates by version, caches atomically to `news-cache.json` for offline access, and falls back to bundled v0.8.0 entries.
+- **Deep GitHub repository hooks (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/ISSUE_TEMPLATE/`, `Cargo.toml`, `package.json`, `NewsOverlay.tsx`, `ErrorModal.tsx`, `SettingsModal.tsx`):**
+  - Added Windows CI workflow on `main` (frontend typecheck/test/build + `cargo fmt/clippy/test`), upgraded Release workflow to attach `CHANGELOG.md` and auto-extract matching version notes from `CHANGELOG.md`, and added `bug_report.yml` & `feature_request.yml` issue templates.
+  - Wired **auto update check** on opening News Overlay, **Mở trên GitHub** & **GitHub** buttons, **Báo lỗi GitHub** in `ErrorModal` (error code only, zero secrets), and **Cập nhật ngay** / **GitHub Repo** / **Báo lỗi** in `SettingsModal`.
+- **UI cleanup (`AccountModal.tsx`, `i18n.ts`, `App.test.tsx`):** removed the redundant Offline warning banner (`Chỉ dùng cho singleplayer / LAN / server offline-mode cho phép...`).
+- **IS7 Horizon runtime & taskbar icon fixes (`engines/horizon`, `crates/content-store/src/servers_dat.rs`, `crates/native-adapter/src/lib.rs`, `crates/launcher-core/src/lib.rs`):**
+  - Fixed `timeline minecraft:day: no clock` disconnect on `1.21.11` servers by synthesizing the default `minecraft:overworld` clock when missing (`lan/data/world.rs`).
+  - Relaxed server resource pack ZIP guard limits (`100k` entries, `2 GiB`, ratio `500` above `64 MiB`, `from_utf8_lossy` filenames while still blocking traversal), bumped timeout `30s` → `60s`, and added `acceptTextures: 1` to seeded `servers.dat` entries.
+  - Added WGSL `@invariant` on `@builtin(position)` in `stars.wgsl`, `terrain.wgsl`, and `entity.wgsl` — eliminating **all** depth-`Equal` validation warnings on Intel Iris Xe Vulkan (`INVARIANT_WARNINGS=0`).
+  - Guarded `mark_dirty` against virtual-GUI coordinates (`i32::MIN`) to stop `No data for position: chunk (-134217728, 0)` warning spam.
+  - Added dynamic **Minecraft window & taskbar icon** loaded from the player's own local asset index (`IS7MC_WINDOW_ICON_PNG`, IS7MC PNG fallback) plus `OUT_DIR` `.ico` staging for GNU `windres` (`PE_ICON_GROUP_COUNT=1`, live `WM_GETICON` verified).
+  - Enabled `strip = "symbols"` in `engines/horizon/Cargo.toml` (cleanly stripped `horizon-client.exe`: **`163,526,144` bytes** / `155.95 MiB`, SHA-256 `5BEA81FD3353BA5024506AD408E07367C2C118C0B6C1A89AD767C48A52944D05` — full standalone native Rust game engine + Wasmtime/Cranelift + wgpu/Vulkan/DX12, distinct from the **`6.03 MiB`** launcher).
+- **Verification:** `pnpm typecheck = 0`, `vitest 6/6 PASS`, `pnpm build = 0` (`1.21s`), `cargo fmt --all -- --check = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0`, **`59/59` Rust workspace tests PASS** (1 ignored live Modrinth test), release `ld-client-desktop.exe` **`6,326,784` bytes (`6.03 MiB`)** (SHA-256 `6F314ED6BE21116F544514042478FB8E0EF83A97A5726FEDD02451A8315A3072`).
+- **Capture:** live extracted Minecraft grass-block taskbar/window icon at [horizon-window-icon-v16-verified.png](docs/QA/runs/m1-20261220/horizon-window-icon-v16-verified.png).
+
 ## 0.7.9 — 2026-12-21
 
 ### Fix Horizon `"Offline developer session: single-player only."` Error

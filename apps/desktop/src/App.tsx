@@ -314,10 +314,10 @@ export function App() {
             className="version-pill-btn"
             onClick={() => setModal("news")}
             title={lang === "vi" ? "Xem tin tức & changelog" : "View news & changelog"}
-            aria-label={`v${snapshot?.launcher_version ?? "0.7.0"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
+            aria-label={`v${snapshot?.launcher_version ?? "0.8.0"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
           >
             <span className="version-pill-dot" aria-hidden="true" />
-            <span>v{snapshot?.launcher_version ?? "0.7.0"}</span>
+            <span>v{snapshot?.launcher_version ?? "0.8.0"}</span>
             <span className={`version-pill-tag ${hasUpdate ? "has-update" : ""}`}>
               {hasUpdate
                 ? lang === "vi"
@@ -779,6 +779,8 @@ export function App() {
           onCacheClean={(previewId) => launcherApi.cacheCleanup(previewId, true)}
           onExportDiag={(consent) => launcherApi.exportDiagnostics(consent)}
           onCheckUpdate={() => launcherApi.checkUpdate()}
+          onApplyUpdate={(offer) => launcherApi.applyLauncherUpdate(offer)}
+          onOpenExternal={(url) => launcherApi.openExternalUrl(url)}
           onClose={() => setModal("none")}
         />
       )}
@@ -799,6 +801,7 @@ export function App() {
             setError(null);
             void handleSaveProfile({ engine: "classic", flavor: "vanilla" });
           }}
+          onOpenExternal={(url) => launcherApi.openExternalUrl(url)}
           onClose={() => setError(null)}
         />
       )}

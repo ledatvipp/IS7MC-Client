@@ -304,6 +304,7 @@ fn make_server_compound(name: &str, ip: &str) -> NbtTag {
         ("name".to_string(), NbtTag::String(name.to_string())),
         ("ip".to_string(), NbtTag::String(ip.to_string())),
         ("hidden".to_string(), NbtTag::Byte(0)),
+        ("acceptTextures".to_string(), NbtTag::Byte(1)),
     ])
 }
 
@@ -434,6 +435,10 @@ mod tests {
         assert_eq!(items[0].get_str("name"), Some("IS7MC Network"));
         assert_eq!(items[0].get_str("ip"), Some("is7mc.net"));
         assert!(!items[0].is_hidden());
+        assert_eq!(
+            items[0].get_compound_field("acceptTextures"),
+            Some(&NbtTag::Byte(1))
+        );
     }
 
     #[test]
@@ -499,6 +504,10 @@ mod tests {
         assert_eq!(items.len(), 3);
         assert_eq!(items[0].get_str("ip"), Some("is7mc.net"));
         assert!(!items[0].is_hidden());
+        assert_eq!(
+            items[0].get_compound_field("acceptTextures"),
+            Some(&NbtTag::Byte(1))
+        );
         assert_eq!(items[1].get_str("name"), Some("Survival Friend"));
         assert_eq!(items[1].get_str("icon"), Some("iVBORw0KGgo="));
         assert_eq!(

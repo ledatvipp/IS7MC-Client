@@ -335,7 +335,6 @@ export function AccountModal({
             </div>
           ) : (
             <div className="field-group">
-              <div className="inline-note warn">{t(lang, "offlineWarn")}</div>
               <label className="field-label" htmlFor="offline-name-input">
                 {t(lang, "offlinePlaceholder")}
               </label>

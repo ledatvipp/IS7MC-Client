@@ -30,6 +30,8 @@ interface SettingsModalProps {
   onCacheClean: (previewId: string) => Promise<CacheCleanupResult>;
   onExportDiag: (consent: boolean) => Promise<DiagnosticsExportResult>;
   onCheckUpdate: () => Promise<UpdateOffer>;
+  onApplyUpdate?: (offer: UpdateOffer) => Promise<void>;
+  onOpenExternal?: (url: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -67,6 +69,8 @@ export function SettingsModal({
   onCacheClean,
   onExportDiag,
   onCheckUpdate,
+  onApplyUpdate,
+  onOpenExternal,
   onClose,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<"basic" | "advanced">("basic");
@@ -79,6 +83,8 @@ export function SettingsModal({
   const [consent, setConsent] = useState(false);
   const [preview, setPreview] = useState<CachePreview | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [updateOffer, setUpdateOffer] = useState<UpdateOffer | null>(null);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
 
   const [aiBusy, setAiBusy] = useState(false);
   const [aiRec, setAiRec] = useState<AiTuneRecommendation | null>(null);
@@ -644,11 +650,70 @@ export function SettingsModal({
                     className="btn-ghost"
                     onClick={async () => {
                       const u = await onCheckUpdate();
-                      setStatusNote(`v${u.current_version} (${u.channel}) · available=${u.available}`);
+                      setUpdateOffer(u.available ? u : null);
+                      setStatusNote(
+                        u.available && u.target_version
+                          ? lang === "vi"
+                            ? `Có bản mới từ GitHub: v${u.target_version} (${u.channel})`
+                            : `GitHub update available: v${u.target_version} (${u.channel})`
+                          : `v${u.current_version} (${u.channel}) · available=${u.available}`,
+                      );
                     }}
                   >
                     {t(lang, "checkUpdate")}
                   </button>
+                  {updateOffer?.available && updateOffer.download_url && onApplyUpdate && (
+                    <button
+                      type="button"
+                      className="btn-primary sm"
+                      disabled={applyingUpdate}
+                      onClick={async () => {
+                        setApplyingUpdate(true);
+                        try {
+                          await onApplyUpdate(updateOffer);
+                          setStatusNote(
+                            lang === "vi"
+                              ? "Đã xác thực SHA-256, đang khởi động lại launcher..."
+                              : "Verified SHA-256, restarting updated launcher...",
+                          );
+                        } catch {
+                          setStatusNote(
+                            lang === "vi"
+                              ? "Cập nhật tự động thất bại — hãy thử tải từ GitHub."
+                              : "Auto-update failed — please download from GitHub.",
+                          );
+                        } finally {
+                          setApplyingUpdate(false);
+                        }
+                      }}
+                    >
+                      {lang === "vi" ? "Cập nhật ngay" : "Update now"}
+                    </button>
+                  )}
+                  {onOpenExternal && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() =>
+                          void onOpenExternal("https://github.com/ledatvipp/IS7MC-Client")
+                        }
+                      >
+                        GitHub Repo
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() =>
+                          void onOpenExternal(
+                            "https://github.com/ledatvipp/IS7MC-Client/issues/new/choose",
+                          )
+                        }
+                      >
+                        {lang === "vi" ? "Báo lỗi" : "Report issue"}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 

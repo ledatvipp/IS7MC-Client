@@ -78,37 +78,114 @@ pub fn filter_mojang_catalog_from_1_21_4(
         .collect()
 }
 
-/// Fetches live official Mojang `version_manifest_v2.json` (8s timeout) and returns
+static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
+const DOWNLOAD_MAX_ATTEMPTS: u32 = 3;
+const DOWNLOAD_BACKOFF_MS: [u64; 3] = [300, 900, 1800];
+const RENAME_MAX_ATTEMPTS: u32 = 3;
+const RENAME_BACKOFF_MS: [u64; 3] = [50, 150, 300];
+
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
+async fn atomic_rename_with_retry(src: &Path, dest: &Path) -> LauncherResult<()> {
+    for attempt in 0..RENAME_MAX_ATTEMPTS {
+        match tokio::fs::rename(src, dest).await {
+            Ok(()) => return Ok(()),
+            Err(_) if attempt + 1 < RENAME_MAX_ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    RENAME_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            Err(_) => {
+                let _ = tokio::fs::remove_file(src).await;
+                return Err(LauncherError::new(
+                    ErrorCode::DiskFull,
+                    "error.disk_write_failed",
+                    true,
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Fetches live official Mojang `version_manifest_v2.json` with retries and returns
 /// all `release` and `snapshot` versions from `1.21.4` onward.
 pub async fn fetch_mojang_catalog() -> LauncherResult<Vec<MojangCatalogVersion>> {
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(8))
-        .user_agent(concat!("IS7MC-Client/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent(concat!("IS7MC-Launcher/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| {
             LauncherError::new(ErrorCode::NetworkTimeout, "error.http_client_failed", true)
         })?;
-    let resp = client.get(MOJANG_MANIFEST_URL).send().await.map_err(|_| {
-        LauncherError::new(
-            ErrorCode::ServerUnreachable,
-            "error.mojang_manifest_failed",
-            true,
-        )
-    })?;
-    let manifest: VersionManifest = resp
-        .json()
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.mojang_manifest_bad", true))?;
-    let mapped: Vec<MojangCatalogVersion> = manifest
-        .versions
-        .into_iter()
-        .map(|v| MojangCatalogVersion {
-            id: v.id,
-            version_type: v.version_type,
-            release_time: v.release_time,
-        })
-        .collect();
-    Ok(filter_mojang_catalog_from_1_21_4(&mapped))
+    let mut last_err = LauncherError::new(
+        ErrorCode::ServerUnreachable,
+        "error.mojang_manifest_failed",
+        true,
+    );
+    for attempt in 0..DOWNLOAD_MAX_ATTEMPTS {
+        let resp = match client.get(MOJANG_MANIFEST_URL).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) if is_retryable_status(r.status()) && attempt + 1 < DOWNLOAD_MAX_ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+                continue;
+            }
+            Ok(_) => {
+                return Err(LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.mojang_manifest_failed",
+                    true,
+                ));
+            }
+            Err(_) => {
+                last_err = LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.mojang_manifest_failed",
+                    true,
+                );
+                if attempt + 1 < DOWNLOAD_MAX_ATTEMPTS {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        DOWNLOAD_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        };
+        let manifest: VersionManifest = match resp.json().await {
+            Ok(m) => m,
+            Err(_) => {
+                last_err =
+                    LauncherError::new(ErrorCode::Unknown, "error.mojang_manifest_bad", true);
+                if attempt + 1 < DOWNLOAD_MAX_ATTEMPTS {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        DOWNLOAD_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        };
+        let mapped: Vec<MojangCatalogVersion> = manifest
+            .versions
+            .into_iter()
+            .map(|v| MojangCatalogVersion {
+                id: v.id,
+                version_type: v.version_type,
+                release_time: v.release_time,
+            })
+            .collect();
+        return Ok(filter_mojang_catalog_from_1_21_4(&mapped));
+    }
+    Err(last_err)
 }
 
 #[derive(Debug, Deserialize)]
@@ -199,6 +276,8 @@ async fn download_sha1_file(
     dest: &Path,
     expected_sha1: &str,
 ) -> LauncherResult<()> {
+    use tokio::io::AsyncWriteExt;
+
     if !url.starts_with("https://") {
         return Err(LauncherError::new(
             ErrorCode::SignatureInvalid,
@@ -214,37 +293,118 @@ async fn download_sha1_file(
             LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
         })?;
     }
-    let resp = client.get(url).send().await.map_err(|_| {
-        LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true)
-    })?;
-    if !resp.status().is_success() {
-        return Err(LauncherError::new(
-            ErrorCode::ServerUnreachable,
-            "error.download_failed",
-            true,
-        ));
-    }
-    let bytes = resp.bytes().await.map_err(|_| {
-        LauncherError::new(ErrorCode::NetworkTimeout, "error.download_failed", true)
-    })?;
-    if !expected_sha1.is_empty() {
-        let actual = hex::encode(Sha1::digest(&bytes));
-        if !actual.eq_ignore_ascii_case(expected_sha1) {
+
+    let base_name = dest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("download.bin");
+    let mut last_err =
+        LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true);
+
+    for attempt in 0..DOWNLOAD_MAX_ATTEMPTS {
+        let resp = match client.get(url).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) if is_retryable_status(r.status()) && attempt + 1 < DOWNLOAD_MAX_ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+                continue;
+            }
+            Ok(_) => {
+                return Err(LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.download_failed",
+                    true,
+                ));
+            }
+            Err(_) => {
+                last_err =
+                    LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true);
+                if attempt + 1 < DOWNLOAD_MAX_ATTEMPTS {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        DOWNLOAD_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        };
+
+        let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = dest.with_file_name(format!("{base_name}.part-{seq}"));
+        let mut file = tokio::fs::File::create(&tmp).await.map_err(|_| {
+            LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
+        })?;
+        let mut hasher = Sha1::new();
+        let mut stream = resp.bytes_stream();
+        let mut stream_err = false;
+        while let Some(chunk) = stream.next().await {
+            match chunk {
+                Ok(bytes) => {
+                    hasher.update(&bytes);
+                    if file.write_all(&bytes).await.is_err() {
+                        drop(file);
+                        let _ = tokio::fs::remove_file(&tmp).await;
+                        return Err(LauncherError::new(
+                            ErrorCode::DiskFull,
+                            "error.disk_write_failed",
+                            true,
+                        ));
+                    }
+                }
+                Err(_) => {
+                    stream_err = true;
+                    break;
+                }
+            }
+        }
+        if stream_err {
+            drop(file);
+            let _ = tokio::fs::remove_file(&tmp).await;
+            last_err = LauncherError::new(ErrorCode::NetworkTimeout, "error.download_failed", true);
+            if attempt + 1 < DOWNLOAD_MAX_ATTEMPTS {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            continue;
+        }
+        if file.flush().await.is_err() {
+            drop(file);
+            let _ = tokio::fs::remove_file(&tmp).await;
             return Err(LauncherError::new(
-                ErrorCode::ChecksumMismatch,
-                "error.checksum_mismatch",
+                ErrorCode::DiskFull,
+                "error.disk_write_failed",
                 true,
             ));
         }
+        drop(file);
+
+        if !expected_sha1.is_empty() {
+            let actual = hex::encode(hasher.finalize());
+            if !actual.eq_ignore_ascii_case(expected_sha1) {
+                let _ = tokio::fs::remove_file(&tmp).await;
+                last_err = LauncherError::new(
+                    ErrorCode::ChecksumMismatch,
+                    "error.checksum_mismatch",
+                    true,
+                );
+                if attempt + 1 < DOWNLOAD_MAX_ATTEMPTS {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        DOWNLOAD_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        }
+
+        atomic_rename_with_retry(&tmp, dest).await?;
+        return Ok(());
     }
-    let tmp = dest.with_extension("part");
-    tokio::fs::write(&tmp, &bytes)
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
-    tokio::fs::rename(&tmp, dest)
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
-    Ok(())
+    Err(last_err)
 }
 
 /// Extracts only safe `.dll` / `.so` / `.dylib` native binaries flat into `natives_dir`.

@@ -1,0 +1,27 @@
+name: Đề xuất tính năng (Feature Request)
+description: Đề xuất cải tiến giao diện, hiệu năng hoặc tính năng mới cho IS7MC Launcher.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Mô tả tính năng mong muốn
+      placeholder: Mô tả ngắn gọn điều bạn muốn thêm hoặc cải thiện...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Khu vực
+      options:
+        - Launcher UI / UX
+        - Hệ thống tải & cập nhật
+        - Classic / Fabric tối ưu
+        - IS7 Horizon (Rust)
+        - Khác
+  - type: textarea
+    id: context
+    attributes:
+      label: Bối cảnh / tham khảo thêm
+      placeholder: Đính kèm ảnh chụp màn hình hoặc liên kết tham khảo (nếu có).

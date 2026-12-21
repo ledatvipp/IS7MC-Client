@@ -48,8 +48,6 @@ const VI = {
     "Mở trình duyệt hệ thống (OAuth 2.0 + PKCE) — đăng nhập trực tiếp, tự động quay lại IS7MC Launcher.",
   msStart: "Đăng nhập bằng Microsoft",
   offlineTitle: "Hồ sơ Offline cục bộ",
-  offlineWarn:
-    "Chỉ dùng cho singleplayer / LAN / server offline-mode cho phép. Không giả danh tài khoản Microsoft.",
   offlinePlaceholder: "Tên người chơi (3–16 ký tự ASCII)",
   offlineCreate: "Tạo & chọn hồ sơ Offline",
   savedAccounts: "Tài khoản đã lưu",
@@ -201,8 +199,6 @@ const EN: Record<keyof typeof VI, string> = {
     "Opens your browser (OAuth 2.0 + PKCE) — sign in directly and return automatically to IS7MC Launcher.",
   msStart: "Sign in with Microsoft",
   offlineTitle: "Local Offline Profile",
-  offlineWarn:
-    "For singleplayer / LAN / allowed offline-mode servers only. Not a Microsoft identity.",
   offlinePlaceholder: "Player name (3–16 ASCII chars)",
   offlineCreate: "Create & Select Offline",
   savedAccounts: "Saved accounts",

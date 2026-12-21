@@ -8,6 +8,7 @@ interface ErrorModalProps {
   onRetry?: () => void;
   onOpenAccount?: () => void;
   onSwitchClassic?: () => void;
+  onOpenExternal?: (url: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -17,6 +18,7 @@ export function ErrorModal({
   onRetry,
   onOpenAccount,
   onSwitchClassic,
+  onOpenExternal,
   onClose,
 }: ErrorModalProps) {
   const [showDetails, setShowDetails] = useState(false);
@@ -72,6 +74,19 @@ export function ErrorModal({
             {onRetry && (
               <button type="button" className="btn-ghost" onClick={onRetry}>
                 {t(lang, "retry")}
+              </button>
+            )}
+            {onOpenExternal && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() =>
+                  void onOpenExternal(
+                    `https://github.com/ledatvipp/IS7MC-Client/issues/new?template=bug_report.yml&title=${encodeURIComponent(`[Bug] ${error.code}`)}`,
+                  )
+                }
+              >
+                {lang === "vi" ? "Báo lỗi GitHub" : "Report on GitHub"}
               </button>
             )}
             <button type="button" className="btn-ghost" onClick={() => setShowDetails((s) => !s)}>

@@ -268,6 +268,7 @@ pub fn build_native_launch_spec(
     server_port: Option<u16>,
     session_json: Option<String>,
     offline_player_name: Option<&str>,
+    window_icon_png: Option<&Path>,
     gpu_backend: Option<&str>,
 ) -> LauncherResult<NativeLaunchSpec> {
     let target_protocol = protocol_for_release(target_version).ok_or_else(|| {
@@ -326,6 +327,13 @@ pub fn build_native_launch_spec(
         args.push("--name".to_string());
         args.push(name.to_string());
         env_set.insert("HORIZON_PLAYER_NAME".to_string(), name.to_string());
+    }
+
+    if let Some(icon_path) = window_icon_png.filter(|p| p.is_file()) {
+        env_set.insert(
+            "IS7MC_WINDOW_ICON_PNG".to_string(),
+            icon_path.to_string_lossy().to_string(),
+        );
     }
 
     if let Some(backend) = gpu_backend {
@@ -397,6 +405,9 @@ mod tests {
         std::fs::write(bin_dir.join(exe_name), b"stub").unwrap();
         std::fs::write(res_dir.join(HORIZON_PREPARE_STAMP), b"{}").unwrap();
 
+        let icon_file = tmp.join("icon_128x128.png");
+        std::fs::write(&icon_file, b"\x89PNG\r\n\x1a\n").unwrap();
+
         let online = build_native_launch_spec(
             &eng,
             &res,
@@ -408,6 +419,7 @@ mod tests {
                 r#"{"name":"Alex","uuid":"069a79f444e94726a5befca90e38aaf5","access_token":"tok"}"#
                     .to_string(),
             ),
+            None,
             None,
             Some("vulkan"),
         )
@@ -447,9 +459,17 @@ mod tests {
             None,
             None,
             Some("zonecluck"),
+            Some(&icon_file),
             Some("auto"),
         )
         .unwrap();
+        assert_eq!(
+            local
+                .env_set
+                .get("IS7MC_WINDOW_ICON_PNG")
+                .map(String::as_str),
+            Some(icon_file.to_string_lossy().as_ref())
+        );
         assert!(!local
             .args
             .contains(&"--developer-single-player".to_string()));

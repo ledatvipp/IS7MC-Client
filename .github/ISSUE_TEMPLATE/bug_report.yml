@@ -1,0 +1,55 @@
+name: Báo lỗi (Bug Report)
+description: Báo lỗi IS7MC Launcher hoặc IS7 Horizon để đội ngũ kiểm tra và khắc phục.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã báo lỗi cho **IS7MC Launcher**! Vui lòng không dán token, mật khẩu hay thông tin cá nhân vào issue công khai.
+  - type: input
+    id: launcher_version
+    attributes:
+      label: Phiên bản Launcher
+      placeholder: "Ví dụ: v0.8.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine đang dùng
+      options:
+        - Classic + Fabric tối ưu
+        - Classic Vanilla
+        - IS7 Horizon (Rust)
+        - Launcher UI / Auto-Update
+    validations:
+      required: true
+  - type: input
+    id: mc_version
+    attributes:
+      label: Phiên bản Minecraft
+      placeholder: "Ví dụ: 1.21.11, 26.4.1"
+    validations:
+      required: true
+  - type: input
+    id: error_code
+    attributes:
+      label: Mã lỗi (nếu có)
+      placeholder: "Ví dụ: LaunchFailed, ChecksumMismatch, NetworkTimeout"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện lỗi
+      placeholder: |
+        1. Mở launcher...
+        2. Chọn phiên bản...
+        3. Bấm CHƠI NGAY...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log liên quan (đã che thông tin nhạy cảm)
+      description: Dán đoạn lỗi từ `latest.log` hoặc `is7-native.log` nếu có.
+      render: text
