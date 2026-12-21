@@ -7,7 +7,10 @@ This file records the license and source-distribution obligations for upstream r
 ## 1. Pinned Upstream Submodules
 
 ### `engines/horizon` — Horizon (`horizon-rust/horizon`)
-- **Pinned Commit:** `c2fa48c53ba54f2202b08cdba0fbcaf7ced29711` (`main`, 2026-12-20)
+- **Pinned Base Commit:** `7bb1dbb16cee81d9f44b45553ab378e258aa8e16` (`main` → local fork branch `is7mc-fork`, synced from `c2fa48c53ba54f2202b08cdba0fbcaf7ced29711`)
+- **Local Modifications (LGPL-3.0-or-later, exported in `patches/horizon/is7mc-branding-and-pack-security.patch`):**
+  - Rebranded boot splash wordmark (`IS7 Client` / `IS7MC Network · Native Rust Engine`) and OS window titles (`IS7 Client`) while preserving wire/protocol compatibility (`"horizon"`) and all upstream notices.
+  - Hardened server resource pack downloads (`server_packs.rs`, `server_packs/download.rs`): SSRF host/IP validation (blocking localhost/private/link-local/metadata/credentials), max 5 HTTP redirects with post-redirect URL re-check, and ZIP central-directory validation (max 25,000 entries, max 1 GiB uncompressed, ratio <= 100, anti-traversal path guard).
 - **License:** GNU Lesser General Public License v3.0 (`LGPL-3.0`, see `engines/horizon/LICENSE`)
 - **Bundled / Vendored Third-Party Notices:** See `engines/horizon/THIRD_PARTY_NOTICES.md` and `engines/horizon/LICENSES/`:
   - `cap-std` / `cap-fs-ext` (Apache-2.0 WITH LLVM-exception, Apache-2.0, or MIT)

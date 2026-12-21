@@ -7,9 +7,11 @@
       "id": "horizon-upstream",
       "role": "native-engine",
       "repo_url": "https://github.com/horizon-rust/horizon",
-      "branch": "main",
-      "commit_sha": "c2fa48c53ba54f2202b08cdba0fbcaf7ced29711",
-      "commit_date": "2026-12-20T07:36:33Z",
+      "branch": "is7mc-fork (tracking main)",
+      "commit_sha": "7bb1dbb16cee81d9f44b45553ab378e258aa8e16",
+      "commit_date": "2026-12-20T23:16:20Z",
+      "upstream_base_from": "c2fa48c53ba54f2202b08cdba0fbcaf7ced29711",
+      "local_patch": "patches/horizon/is7mc-branding-and-pack-security.patch",
       "license": "LGPL-3.0-only",
       "license_evidence": "engines/horizon/LICENSE (GNU Lesser General Public License v3); THIRD_PARTY_NOTICES.md notes prior MIT removals of Iris/OpenJDK code are resolved on main",
       "local_path": "engines/horizon",
@@ -25,7 +27,7 @@
         "Build fork release without horizon-extras unless owner opts in; keep control socket (horizon-ctl / --control) disabled in production",
         "Retain notices for vendored third_party/wgpu-hal (MIT/Apache-2.0), third_party/naga (MIT/Apache-2.0), cap-std (MIT/Apache-2.0/LLVM), horizon-mixins (MIT), Catnip/Ponder (MIT)"
       ],
-      "build_status_m0": "BLOCKED_MISSING_LINKER_MSVC_AND_DLLTOOL"
+      "build_status_m0": "BUILT_AND_PATCHED_GNU_FAST_LAUNCH_API_0_1_1"
     },
     {
       "id": "mojolauncher-upstream",

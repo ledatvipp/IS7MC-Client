@@ -114,6 +114,8 @@ const VI = {
     "Horizon từ chối tham số khởi chạy (mã 2). Vui lòng cập nhật launcher hoặc chuyển sang Classic.",
   "error.native_gpu_or_resources":
     "Horizon thiếu tài nguyên hoặc không khởi tạo được GPU (mã 75). Thử đổi GPU Backend hoặc chạy Classic.",
+  "error.unsafe_resource_pack":
+    "Phát hiện resource pack lỗi hoặc chứa đường dẫn không an toàn. Đã giữ nguyên file — vui lòng kiểm tra thư mục resourcepacks/downloads.",
   "error.engine_crash": "Trò chơi đã thoát đột ngột (mã lỗi khác 0).",
   "phase.preparing": "Đang chuẩn bị khởi chạy...",
   "phase.downloading_manifest": "Đang tải danh sách phiên bản Mojang...",
@@ -245,6 +247,8 @@ const EN: Record<keyof typeof VI, string> = {
     "Horizon refused a launch option (exit 2). Update the launcher or switch to Classic.",
   "error.native_gpu_or_resources":
     "Horizon could not initialize GPU or resources (exit 75). Try changing GPU Backend or use Classic.",
+  "error.unsafe_resource_pack":
+    "Detected a corrupt or unsafe resource pack archive. Files were kept intact — please check resourcepacks/downloads.",
   "error.engine_crash": "Game exited unexpectedly with a non-zero exit code.",
   "phase.preparing": "Preparing launch...",
   "phase.downloading_manifest": "Fetching Mojang version manifest...",

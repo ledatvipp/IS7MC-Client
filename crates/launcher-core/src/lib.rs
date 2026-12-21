@@ -83,13 +83,30 @@ impl LauncherOrchestrator {
     pub fn open_default() -> LauncherResult<Arc<Self>> {
         let layout = DataLayout::from_env_or_default()?;
         let ms_client_id = std::env::var("IS7MC_MS_CLIENT_ID").ok();
-        Self::open_with(layout, default_secret_store(), ms_client_id)
+        Self::open_with_opts(layout, default_secret_store(), ms_client_id, true)
+    }
+
+    /// Opens the launcher immediately without blocking startup on `java.exe -version` subprocess probes.
+    /// Pair with `spawn_background_runtime_discovery()` inside the host's async setup hook.
+    pub fn open_default_fast() -> LauncherResult<Arc<Self>> {
+        let layout = DataLayout::from_env_or_default()?;
+        let ms_client_id = std::env::var("IS7MC_MS_CLIENT_ID").ok();
+        Self::open_with_opts(layout, default_secret_store(), ms_client_id, false)
     }
 
     pub fn open_with(
         layout: DataLayout,
         secrets: Arc<dyn SecretStore>,
         ms_client_id: Option<String>,
+    ) -> LauncherResult<Arc<Self>> {
+        Self::open_with_opts(layout, secrets, ms_client_id, true)
+    }
+
+    fn open_with_opts(
+        layout: DataLayout,
+        secrets: Arc<dyn SecretStore>,
+        ms_client_id: Option<String>,
+        discover_java_sync: bool,
     ) -> LauncherResult<Arc<Self>> {
         // Recover any incomplete transactions left behind by prior crashes.
         let _ = recover_incomplete_transactions(&layout);
@@ -140,7 +157,11 @@ impl LauncherOrchestrator {
             effective_ms_id,
         )?;
 
-        let runtimes = discover_java_runtimes(Some(&layout.runtimes_dir()));
+        let runtimes = if discover_java_sync {
+            discover_java_runtimes(Some(&layout.runtimes_dir()))
+        } else {
+            Vec::new()
+        };
         let official_mc_dir = discover_official_minecraft_dir();
         let official_versions = official_mc_dir
             .as_deref()
@@ -191,6 +212,22 @@ impl LauncherOrchestrator {
 
     pub fn layout(&self) -> &DataLayout {
         &self.layout
+    }
+
+    /// Probes installed Java 17/21/25 runtimes off the UI/startup thread and updates state.
+    pub fn spawn_background_runtime_discovery(self: &Arc<Self>) {
+        let this = Arc::clone(self);
+        let runtimes_dir = self.layout.runtimes_dir();
+        tokio::spawn(async move {
+            let discovered =
+                tokio::task::spawn_blocking(move || discover_java_runtimes(Some(&runtimes_dir)))
+                    .await
+                    .unwrap_or_default();
+            if !discovered.is_empty() {
+                let mut st = this.state.lock().await;
+                st.runtimes = discovered;
+            }
+        });
     }
 
     fn persist_state(&self, st: &InnerState) -> LauncherResult<()> {
@@ -748,6 +785,21 @@ impl LauncherOrchestrator {
             content_store::servers_dat::DEFAULT_IS7MC_SERVER_NAME,
             DEFAULT_SERVER_HOST,
         );
+        // Non-destructive central-directory security audit of local & cached resource packs.
+        let pack_report =
+            content_store::resource_pack_guard::audit_instance_resource_packs(&game_dir);
+        let unsafe_packs = pack_report.unsafe_entries();
+        if !unsafe_packs.is_empty() {
+            tracing::warn!(
+                count = unsafe_packs.len(),
+                "Detected unsafe or corrupt resource pack archive(s) in instance directory; refusing launch without deleting user files"
+            );
+            return Err(LauncherError::new(
+                ErrorCode::ArchiveUnsafe,
+                "error.unsafe_resource_pack",
+                true,
+            ));
+        }
         let mc_root = self.layout.root.join("minecraft");
         let runtimes_dir = self.layout.runtimes_dir();
         let launched_engine = profile.engine;

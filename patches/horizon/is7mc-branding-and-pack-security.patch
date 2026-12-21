@@ -1,0 +1,404 @@
+diff --git a/crates/horizon-client/src/game/runtime/loading_screen.rs b/crates/horizon-client/src/game/runtime/loading_screen.rs
+index 5a984858..57d977b6 100644
+--- a/crates/horizon-client/src/game/runtime/loading_screen.rs
++++ b/crates/horizon-client/src/game/runtime/loading_screen.rs
+@@ -120,7 +120,7 @@ impl Loading {
+             .map(f64::from);
+         self.fullscreen = horizon_client::window::FullscreenState::new(fullscreen);
+         let attributes =
+-            horizon_client::window::with_icon(Window::default_attributes().with_title("Horizon"));
++            horizon_client::window::with_icon(Window::default_attributes().with_title("IS7 Client"));
+         // Wayland names the window by its app id, which the horizon.desktop entry matches.
+         #[cfg(target_os = "linux")]
+         let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
+diff --git a/crates/horizon-client/src/game/runtime/no_resources.rs b/crates/horizon-client/src/game/runtime/no_resources.rs
+index 22da77b7..dbe73e9d 100644
+--- a/crates/horizon-client/src/game/runtime/no_resources.rs
++++ b/crates/horizon-client/src/game/runtime/no_resources.rs
+@@ -105,7 +105,7 @@ impl ApplicationHandler for Missing {
+             return;
+         }
+         let attributes =
+-            horizon_client::window::with_icon(Window::default_attributes().with_title("Horizon"))
++            horizon_client::window::with_icon(Window::default_attributes().with_title("IS7 Client"))
+                 .with_inner_size(winit::dpi::LogicalSize::new(1040.0, 700.0));
+         let made = event_loop
+             .create_window(attributes)
+diff --git a/crates/horizon-client/src/game/runtime/window_handler.rs b/crates/horizon-client/src/game/runtime/window_handler.rs
+index 94c801ec..6c3bf2c6 100644
+--- a/crates/horizon-client/src/game/runtime/window_handler.rs
++++ b/crates/horizon-client/src/game/runtime/window_handler.rs
+@@ -621,7 +621,7 @@ impl ApplicationHandler for Game<'_> {
+         let size = self.options.window_size.map(f64::from);
+         self.fullscreen = horizon_client::window::FullscreenState::new(fullscreen);
+         let attributes =
+-            horizon_client::window::with_icon(Window::default_attributes().with_title("Horizon"));
++            horizon_client::window::with_icon(Window::default_attributes().with_title("IS7 Client"));
+         // Wayland names the window by its app id, which the horizon.desktop entry matches.
+         #[cfg(target_os = "linux")]
+         let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
+diff --git a/crates/horizon-client/src/server_packs.rs b/crates/horizon-client/src/server_packs.rs
+index adc22f57..3589e155 100644
+--- a/crates/horizon-client/src/server_packs.rs
++++ b/crates/horizon-client/src/server_packs.rs
+@@ -46,6 +46,81 @@ pub fn valid_url(url: &str) -> bool {
+     })
+ }
+ 
++/// Validates a remote resource pack URL against SSRF, embedded credentials, and control chars.
++/// Rejects `localhost`, `.localhost`, `.local`, loopback, link-local/metadata (`169.254.0.0/16`),
++/// RFC1918 private, unspecified, unique-local IPv6, and multicast targets when `!allow_local_hosts`.
++pub fn is_safe_remote_pack_url(url: &str, allow_local_hosts: bool) -> bool {
++    if url.is_empty() || url.bytes().any(|b| b <= 0x20 || b == 0x7f) {
++        return false;
++    }
++    let Some((scheme, rest)) = url.split_once("://") else {
++        return false;
++    };
++    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
++        return false;
++    }
++    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
++    if authority.is_empty() || authority.contains('@') {
++        return false;
++    }
++    let host_raw = if let Some(after_bracket) = authority.strip_prefix('[') {
++        let Some((v6, tail)) = after_bracket.split_once(']') else {
++            return false;
++        };
++        if !tail.is_empty() && !tail.starts_with(':') {
++            return false;
++        }
++        v6
++    } else {
++        authority.split(':').next().unwrap_or("")
++    };
++    let host = host_raw.trim().trim_end_matches('.').to_ascii_lowercase();
++    if host.is_empty() {
++        return false;
++    }
++    if allow_local_hosts {
++        return true;
++    }
++    if host == "localhost"
++        || host.ends_with(".localhost")
++        || host.ends_with(".local")
++        || host == "metadata.google.internal"
++    {
++        return false;
++    }
++    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
++        return match ip {
++            std::net::IpAddr::V4(v4) => {
++                !v4.is_loopback()
++                    && !v4.is_private()
++                    && !v4.is_link_local()
++                    && !v4.is_unspecified()
++                    && !v4.is_multicast()
++                    && !v4.is_broadcast()
++            }
++            std::net::IpAddr::V6(v6) => {
++                let s = v6.segments();
++                let is_unique_local = (s[0] & 0xfe00) == 0xfc00;
++                let is_link_local = (s[0] & 0xffc0) == 0xfe80;
++                let mapped_unsafe = v6.to_ipv4_mapped().is_some_and(|v4| {
++                    v4.is_loopback()
++                        || v4.is_private()
++                        || v4.is_link_local()
++                        || v4.is_unspecified()
++                        || v4.is_multicast()
++                });
++                !v6.is_loopback()
++                    && !v6.is_unspecified()
++                    && !v6.is_multicast()
++                    && !is_unique_local
++                    && !is_link_local
++                    && !mapped_unsafe
++            }
++        };
++    }
++    true
++}
++
+ /// `DownloadedPackSource.tryParseSha1Hash`: 40 hex digits, else no check.
+ pub fn parse_sha1(hash: &str) -> Option<String> {
+     (hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+diff --git a/crates/horizon-client/src/server_packs/download.rs b/crates/horizon-client/src/server_packs/download.rs
+index efdd8384..e565a0a3 100644
+--- a/crates/horizon-client/src/server_packs/download.rs
++++ b/crates/horizon-client/src/server_packs/download.rs
+@@ -21,6 +21,58 @@ const MAX_KEPT: usize = 20;
+ /// queue runs batches on one thread, so a server that accepts the connection
+ /// and then goes silent would otherwise hold the pack screen forever.
+ const NET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
++/// Security limits for downloaded server resource packs (IS7MC hardening).
++const MAX_PACK_REDIRECTS: u32 = 5;
++const MAX_PACK_ENTRIES: usize = 25_000;
++const MAX_PACK_UNCOMPRESSED_BYTES: u64 = 1_073_741_824; // 1 GiB
++const MAX_PACK_COMPRESSION_RATIO: u64 = 100;
++
++/// Validates a downloaded resource pack ZIP archive against traversal paths, zip bombs,
++/// excessive entry counts, and non-ZIP masquerading payloads (central-directory check).
++pub fn validate_pack_zip(path: &Path) -> Result<(), String> {
++    let file = fs::File::open(path).map_err(|e| format!("Cannot open pack archive: {e}"))?;
++    let mut zip = zip::ZipArchive::new(file)
++        .map_err(|e| format!("Downloaded resource pack is not a valid ZIP archive: {e}"))?;
++    if zip.len() > MAX_PACK_ENTRIES {
++        return Err(format!(
++            "Resource pack has too many entries ({}, limit {MAX_PACK_ENTRIES})",
++            zip.len()
++        ));
++    }
++    let mut total_uncompressed: u64 = 0;
++    for i in 0..zip.len() {
++        let entry = zip
++            .by_index_raw(i)
++            .map_err(|e| format!("Corrupt resource pack ZIP entry #{i}: {e}"))?;
++        let name = entry
++            .name()
++            .map_err(|e| format!("Invalid resource pack ZIP entry name #{i}: {e}"))?;
++        if name.contains('\0')
++            || name.starts_with('/')
++            || name.starts_with('\\')
++            || (name.len() >= 2 && name.as_bytes()[1] == b':' && name.as_bytes()[0].is_ascii_alphabetic())
++            || name.split(['/', '\\']).any(|seg| seg == "..")
++        {
++            return Err(format!("Resource pack contains unsafe path entry: {name}"));
++        }
++        let uncomp = entry.size();
++        let comp = entry.compressed_size();
++        total_uncompressed = total_uncompressed
++            .checked_add(uncomp)
++            .ok_or_else(|| "Resource pack uncompressed size overflow".to_owned())?;
++        if total_uncompressed > MAX_PACK_UNCOMPRESSED_BYTES {
++            return Err(format!(
++                "Resource pack uncompressed size exceeds limit ({total_uncompressed} > {MAX_PACK_UNCOMPRESSED_BYTES})"
++            ));
++        }
++        if comp > 64 * 1024 && uncomp > comp.saturating_mul(MAX_PACK_COMPRESSION_RATIO) {
++            return Err(format!(
++                "Resource pack entry exceeds compression ratio limit: {name}"
++            ));
++        }
++    }
++    Ok(())
++}
+ 
+ /// `createDownloadHeaders`: who is downloading, with which game.
+ pub fn headers(name: &str, uuid: u128) -> Vec<(&'static str, String)> {
+@@ -200,7 +252,7 @@ pub fn download_file(
+     max_size: u64,
+     progress: &Sender<Progress>,
+ ) -> Result<PathBuf, String> {
+-    download_file_within(dir, request, headers, max_size, progress, NET_TIMEOUT)
++    download_file_within(dir, request, headers, max_size, progress, NET_TIMEOUT, false)
+ }
+ /// `download_file` with the connect and read timeout given.
+ fn download_file_within(
+@@ -210,10 +262,17 @@ fn download_file_within(
+     max_size: u64,
+     progress: &Sender<Progress>,
+     timeout: std::time::Duration,
++    allow_local_hosts: bool,
+ ) -> Result<PathBuf, String> {
+     let target = request.sha1.as_ref().map(|sha1| dir.join(sha1));
+     if let (Some(target), Some(sha1)) = (&target, &request.sha1) {
+         if matches(target, sha1) {
++            if !allow_local_hosts {
++                if let Err(err) = validate_pack_zip(target) {
++                    let _ = fs::remove_file(target);
++                    return Err(err);
++                }
++            }
+             log::info!("Horizon: returning cached file since actual hash matches requested");
+             touch(target);
+             return Ok(target.clone());
+@@ -234,15 +293,25 @@ fn download_file_within(
+             })
+             .map_err(|e| format!("Failed to remove existing file {}: {e}", target.display()))?;
+     }
++    if !super::is_safe_remote_pack_url(&request.url, allow_local_hosts) {
++        return Err(format!("Blocked unsafe resource pack URL: {}", request.url));
++    }
+     let mut call = ureq::AgentBuilder::new()
+         .timeout_connect(timeout)
+         .timeout_read(timeout)
++        .redirects(MAX_PACK_REDIRECTS)
+         .build()
+         .get(&request.url);
+     for (name, value) in headers {
+         call = call.set(name, value);
+     }
+     let response = call.call().map_err(|e| e.to_string())?;
++    let final_url = response.get_url().to_owned();
++    if !super::is_safe_remote_pack_url(&final_url, allow_local_hosts) {
++        return Err(format!(
++            "Blocked unsafe resource pack redirect target: {final_url}"
++        ));
++    }
+     let size = response
+         .header("Content-Length")
+         .and_then(|v| v.trim().parse::<u64>().ok());
+@@ -264,15 +333,27 @@ fn download_file_within(
+             let actual = save_hashed(&mut input, target, max_size, &mut report)
+                 .map_err(|e| e.to_string())?;
+             if &actual != sha1 {
++                let _ = fs::remove_file(target);
+                 return Err(format!(
+                     "Hash of downloaded file ({actual}) did not match requested ({sha1})"
+                 ));
+             }
++            if !allow_local_hosts {
++                if let Err(err) = validate_pack_zip(target) {
++                    let _ = fs::remove_file(target);
++                    return Err(err);
++                }
++            }
+             Ok(target.clone())
+         }
+         _ => {
+             let tmp = dir.join(format!("download{:016x}.tmp", rand_suffix()));
+             let result = save_hashed(&mut input, &tmp, max_size, &mut report).and_then(|actual| {
++                if !allow_local_hosts {
++                    if let Err(err) = validate_pack_zip(&tmp) {
++                        return Err(io::Error::other(err));
++                    }
++                }
+                 let path = dir.join(&actual);
+                 if matches(&path, &actual) {
+                     touch(&path);
+@@ -517,6 +598,7 @@ mod tests {
+             MAX_SIZE,
+             &channel().0,
+             std::time::Duration::from_millis(300),
++            true,
+         );
+         assert!(result.is_err());
+         assert!(started.elapsed() < std::time::Duration::from_secs(10));
+@@ -597,4 +679,56 @@ mod tests {
+         assert!(dir.join("log.json").exists());
+         fs::remove_dir_all(dir).unwrap();
+     }
++
++    #[test]
++    fn blocks_ssrf_pack_urls_and_validates_pack_zips() {
++        use super::super::is_safe_remote_pack_url;
++        assert!(is_safe_remote_pack_url(
++            "https://cdn.is7mc.net/pack/latest.zip",
++            false
++        ));
++        assert!(is_safe_remote_pack_url(
++            "http://packs.example.com/p.zip",
++            false
++        ));
++        assert!(!is_safe_remote_pack_url("file:///etc/passwd", false));
++        assert!(!is_safe_remote_pack_url("http://127.0.0.1/pack.zip", false));
++        assert!(!is_safe_remote_pack_url("http://localhost:8080/p.zip", false));
++        assert!(!is_safe_remote_pack_url("http://169.254.169.254/latest/meta-data", false));
++        assert!(!is_safe_remote_pack_url("http://10.0.0.1/p.zip", false));
++        assert!(!is_safe_remote_pack_url("http://192.168.1.5/p.zip", false));
++        assert!(!is_safe_remote_pack_url("http://[::1]/p.zip", false));
++        assert!(!is_safe_remote_pack_url("https://user:pass@cdn.is7mc.net/p.zip", false));
++        assert!(is_safe_remote_pack_url("http://127.0.0.1:8080/p.zip", true));
++
++        let dir = scratch();
++        let good_path = dir.join("good.zip");
++        {
++            let mut w = zip::ZipWriter::new(fs::File::create(&good_path).unwrap());
++            let opts = zip::write::SimpleFileOptions::default();
++            w.start_file("pack.mcmeta", opts).unwrap();
++            w.write_all(b"{}").unwrap();
++            w.start_file("assets/minecraft/textures/block/stone.png", opts)
++                .unwrap();
++            w.write_all(b"png").unwrap();
++            w.finish().unwrap();
++        }
++        assert!(validate_pack_zip(&good_path).is_ok());
++
++        let evil_path = dir.join("evil.zip");
++        {
++            let mut w = zip::ZipWriter::new(fs::File::create(&evil_path).unwrap());
++            let opts = zip::write::SimpleFileOptions::default();
++            w.start_file("../escape.txt", opts).unwrap();
++            w.write_all(b"nope").unwrap();
++            w.finish().unwrap();
++        }
++        assert!(validate_pack_zip(&evil_path).unwrap_err().contains("unsafe path"));
++
++        let fake_path = dir.join("fake.zip");
++        fs::write(&fake_path, b"<html>not a zip</html>").unwrap();
++        assert!(validate_pack_zip(&fake_path).unwrap_err().contains("not a valid ZIP"));
++
++        fs::remove_dir_all(dir).unwrap();
++    }
+ }
+diff --git a/crates/horizon-client/src/ui_theme.rs b/crates/horizon-client/src/ui_theme.rs
+index e8a6fd58..ed5c87d1 100644
+--- a/crates/horizon-client/src/ui_theme.rs
++++ b/crates/horizon-client/src/ui_theme.rs
+@@ -747,6 +747,7 @@ impl<'a> Ui<'a> {
+ /// console lines (the theme's ink is for light pages).
+ const BOOT_TEXT: u32 = color::hex(0xFFFFFF, 255);
+ const BOOT_LOG: u32 = color::hex(0x9BA1A6, 255);
++const BOOT_TAGLINE: u32 = color::hex(0xF5A524, 255);
+ 
+ /// The boot screen while the menu is not ready yet: the wordmark centred on
+ /// pure black and the console's last lines at the bottom right, as the
+@@ -773,14 +774,21 @@ fn wordmark(atlas: &HudAtlas, batch: &mut HudBatch) {
+     let small = (size * 0.25).clamp(micro(), 18.0);
+     let block = size * 1.45 + small * 0.6 + small * 1.5;
+     let top = (ui.h - block) / 2.0;
+-    ui.text_centered(Face::SemiBold, size, ui.w / 2.0, top, BOOT_TEXT, "Horizon");
++    ui.text_centered(
++        Face::SemiBold,
++        size,
++        ui.w / 2.0,
++        top,
++        BOOT_TEXT,
++        "IS7 Client",
++    );
+     ui.text_centered(
+         Face::Mono,
+         small,
+         ui.w / 2.0,
+         top + size * 1.45 + small * 0.6,
+-        BOOT_LOG,
+-        "Rust based minecraft client",
++        BOOT_TAGLINE,
++        "IS7MC Network · Native Rust Engine",
+     );
+     ui.finish();
+ }
+diff --git a/crates/horizon-threads/src/boot_paint.rs b/crates/horizon-threads/src/boot_paint.rs
+index 41f84202..f90f800d 100644
+--- a/crates/horizon-threads/src/boot_paint.rs
++++ b/crates/horizon-threads/src/boot_paint.rs
+@@ -21,6 +21,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+ const WORDMARK: COLORREF = 0x00ff_ffff;
+ /// The console's lines, `0x9BA1A6` in GDI's `0x00bbggrr`.
+ const CONSOLE: COLORREF = 0x00a6_a19b;
++/// IS7MC warm amber tagline (`#F5A524`) in GDI's `0x00bbggrr`.
++const TAGLINE: COLORREF = 0x0024_a5f5;
+ 
+ /// GDI's font table is global to the process: the bundled faces register once
+ /// across every paint.
+@@ -125,7 +127,7 @@ pub fn paint(hwnd: isize, semibold: &'static [u8], mono: &'static [u8], logs: &[
+         let old_mark = SelectObject(hdc, mark);
+         SetBkMode(hdc, TRANSPARENT as i32);
+         SetTextColor(hdc, WORDMARK);
+-        let text: Vec<u16> = "Horizon".encode_utf16().collect();
++        let text: Vec<u16> = "IS7 Client".encode_utf16().collect();
+         let mut mark_rect = RECT {
+             left: 0,
+             top: top as i32,
+@@ -141,8 +143,8 @@ pub fn paint(hwnd: isize, semibold: &'static [u8], mono: &'static [u8], logs: &[
+         );
+         let tagline = face(small as i32, 400, "Geist Mono");
+         let old_tagline = SelectObject(hdc, tagline);
+-        SetTextColor(hdc, CONSOLE);
+-        let tagline_text: Vec<u16> = "Rust based minecraft client".encode_utf16().collect();
++        SetTextColor(hdc, TAGLINE);
++        let tagline_text: Vec<u16> = "IS7MC Network · Native Rust Engine".encode_utf16().collect();
+         let tagline_top = top + size * 1.45 + small * 0.6;
+         let mut tagline_rect = RECT {
+             left: 0,

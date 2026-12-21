@@ -211,8 +211,9 @@ async fn open_external_url(url: String) -> Result<(), LauncherError> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let core =
-        LauncherOrchestrator::open_default().expect("failed to initialize launcher data dir");
+        LauncherOrchestrator::open_default_fast().expect("failed to initialize launcher data dir");
     let mut rx = core.subscribe_events();
+    let core_for_setup = Arc::clone(&core);
 
     tauri::Builder::default()
         .manage(AppState {
@@ -221,6 +222,7 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
+                core_for_setup.spawn_background_runtime_discovery();
                 while let Ok(ev) = rx.recv().await {
                     let _ = handle.emit("launcher://event", ev);
                 }

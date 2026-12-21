@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 — 2026-12-21
+
+### IS7 Client Rebrand, Horizon Upstream `7bb1dbb1` Sync, Resource Pack Hardening & Faster Cold Start
+- **Horizon upstream sync (`engines/horizon` branch `is7mc-fork`):** fast-forwarded from `c2fa48c5` to **`7bb1dbb16cee81d9f44b45553ab378e258aa8e16`** (10 upstream commits: Apple M1/M2 terrain fix, forced chunk region fix, villager/mob farm DAB fixes, freezing potions fix, Wasm mod index filter, registry 16 MiB cap). Updated `upstream-pins.json` and `third_party/NOTICES.md`.
+- **`IS7 Client` branding (preserving wire brand `"horizon"` & Launch API `0.1.1`):** updated GDI & GPU boot splash (`boot_paint.rs`, `ui_theme.rs`) to **`IS7 Client`** / amber **`IS7MC Network · Native Rust Engine`** (`#F5A524`) and all 3 OS window titles (`loading_screen.rs`, `no_resources.rs`, `window_handler.rs`) to **`IS7 Client`**. Exported clean UTF-8 patch at `patches/horizon/is7mc-branding-and-pack-security.patch`.
+- **Two-layer Resource Pack Security:**
+  - **Horizon engine (`server_packs.rs`, `server_packs/download.rs`):** SSRF host/IP validation (blocks `localhost`, `.local`, loopback, private RFC1918, link-local/metadata `169.254.0.0/16`, unique-local IPv6, multicast, embedded `user:pass@`), max `5` HTTP redirects with post-redirect URL re-validation, and `zip v9.1.3` central-directory validation (max `25,000` entries, max `1 GiB` uncompressed, ratio `<= 100`, blocks `..`/absolute/drive-letter entries).
+  - **Launcher core (`crates/content-store/src/resource_pack_guard.rs`):** fast, non-destructive pre-launch audit of `<game_dir>/resourcepacks/*.zip` and `<game_dir>/downloads/` (blocks launch with typed `error.unsafe_resource_pack` if an unsafe/corrupt archive is detected without ever deleting user files).
+- **Faster cold start (`crates/launcher-core`, `apps/desktop/src-tauri`):** moved `java.exe -version` discovery off the startup thread (`open_default_fast()` + `spawn_background_runtime_discovery()`), cutting cold-start window open time to **`2,683 ms`** (idle RAM **`35.7 MiB`**).
+- **Verification:**
+  - `horizon-client.exe` (rebuilt + `--strip-unneeded`): **`281,591,631` → `196,216,844` bytes** (**-30.3%**), SHA-256 `E75371A23173C7D5E6DEF9C04A2B4D587211BBF779D46D7CD380EEC2619E920F`, `--launch-api` exit `0`, live splash/title capture at `docs/QA/runs/m1-20261220/horizon-is7-splash-verified.png` (`TITLE='IS7 Client'`, Vulkan Iris Xe first frame presented).
+  - Launcher Rust: `fmt=0`, `clippy -D warnings = 0`, **49/49 tests PASS** (incl. 4 new `resource_pack_guard` tests).
+  - Frontend: `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`.
+  - Release binary `ld-client-desktop.exe`: **`11,527,168` bytes**, SHA-256 `43CD16204FBD122007A6F8953D3E057C5CF7155BD4E62FF2A8EDC154B19A0A9C`.
+
 ## 0.4.2 — 2026-12-21
 
 ### Pre-Seed `play.is7mc.net`, Horizon Launch API `0.1.1` Hardening & Binary/Storage Optimization
