@@ -377,6 +377,10 @@ describe("IS7MC Desktop UI", () => {
     expect(screen.getByRole("tab", { name: "Microsoft" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByPlaceholderText(/Tên người chơi/)).not.toBeInTheDocument();
 
+    const closeBtns = screen.getAllByRole("button", { name: "Đóng" });
+    expect(closeBtns).toHaveLength(1);
+    expect(closeBtns[0].textContent?.trim()).toBe("");
+
     fireEvent.click(screen.getByRole("tab", { name: "Offline" }));
     expect(screen.getByPlaceholderText(/Tên người chơi/)).toBeInTheDocument();
 

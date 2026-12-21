@@ -399,19 +399,6 @@ export function AccountModal({
             </div>
           )}
         </div>
-
-        <div className="modal-footer">
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => {
-              stopPolling();
-              onClose();
-            }}
-          >
-            {t(lang, "close")}
-          </button>
-        </div>
       </div>
     </div>
   );

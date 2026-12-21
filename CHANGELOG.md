@@ -4,6 +4,13 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.7.8 — 2026-12-21
+
+### Remove Redundant Footer Close Button in Account Modal
+- Removed the duplicate footer `Đóng` / `Close` button from `apps/desktop/src/components/AccountModal.tsx` (top-right `X` button, backdrop click, and `Escape` remain).
+- Added regression assertion in `apps/desktop/src/__tests__/App.test.tsx` confirming only the icon-only `X` close button exists.
+- **Verification:** `pnpm typecheck = 0`, `vitest 6/6 PASS`, `pnpm build = 0` (`2.14s`), release `ld-client-desktop.exe` **`6,263,808` bytes** (SHA-256 `F4EA827A496873FD079AB7C02443E08F5C150AFE60EC351C248A00DA559B411B`).
+
 ## 0.7.7 — 2026-12-21
 
 ### Rename User-Facing Branding from `IS7MC Client` to `IS7MC Launcher`
