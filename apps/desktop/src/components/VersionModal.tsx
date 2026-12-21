@@ -32,10 +32,17 @@ function formatBadge(item: CatalogEntry, lang: Language): { label: string; cls: 
   if (item.is_snapshot) {
     return { label: "Snapshot", cls: "snapshot" };
   }
-  if (item.version === "1.21.11") {
-    return { label: lang === "vi" ? "Khuyên dùng" : "Recommended", cls: "recommended" };
-  }
   return { label: lang === "vi" ? "Ổn định" : "Release", cls: "release" };
+}
+
+function pickLatestVersion(list: CatalogEntry[], allowSnapshots: boolean): string | null {
+  const candidates = allowSnapshots ? list : list.filter((v) => !v.is_snapshot);
+  const pool = candidates.length > 0 ? candidates : list;
+  const latestUnblockedRelease = pool.find((v) => v.status !== "blocked" && !v.is_snapshot);
+  if (latestUnblockedRelease) return latestUnblockedRelease.version;
+  const latestUnblocked = pool.find((v) => v.status !== "blocked");
+  if (latestUnblocked) return latestUnblocked.version;
+  return pool[0]?.version ?? null;
 }
 
 export function VersionModal({
@@ -47,7 +54,6 @@ export function VersionModal({
   onClose,
 }: VersionModalProps) {
   const [engine, setEngine] = useState<Engine>(profile.engine);
-  const [version, setVersion] = useState<string>(profile.target_version);
   const [flavor, setFlavor] = useState<ClassicFlavor>(profile.flavor);
   const [fabricChannel, setFabricChannel] = useState<FabricChannel>(
     profile.fabric_channel === "latest" ? "latest" : "stable",
@@ -58,6 +64,13 @@ export function VersionModal({
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [localVersions, setLocalVersions] = useState<CatalogEntry[]>(versions);
+  const [version, setVersion] = useState<string>(() => {
+    const forEngine = versions.filter((v) => v.engine === profile.engine && !v.is_snapshot);
+    return (
+      pickLatestVersion(forEngine, false) ??
+      profile.target_version
+    );
+  });
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -122,9 +135,23 @@ export function VersionModal({
     return filteredByEngine.filter((v) => v.version.toLowerCase().includes(q));
   }, [filteredByEngine, search]);
 
+  const handleSwitchEngine = (nextEngine: Engine) => {
+    setEngine(nextEngine);
+    setDropdownOpen(false);
+    const nextList = localVersions.filter(
+      (v) =>
+        v.engine === nextEngine &&
+        (nextEngine === "native" || showSnapshots || !v.is_snapshot),
+    );
+    const latest = pickLatestVersion(nextList, showSnapshots);
+    if (latest) {
+      setVersion(latest);
+    }
+  };
+
   const previewTitle =
     engine === "native"
-      ? `IS7 Rust · ${selectedEntry?.version ?? version}`
+      ? `IS7 Horizon · ${selectedEntry?.version ?? version}`
       : `${flavor === "optimized-fabric" ? "Fabric" : "Vanilla"} ${selectedEntry?.version ?? version}`;
 
   const previewSub =
@@ -150,6 +177,11 @@ export function VersionModal({
       setSaving(false);
     }
   };
+
+  const versionStepLabel =
+    engine === "classic"
+      ? `03 // ${lang === "vi" ? "PHIÊN BẢN GAME" : "GAME VERSION"}`
+      : `02 // ${lang === "vi" ? "PHIÊN BẢN GAME" : "GAME VERSION"}`;
 
   return (
     <div
@@ -180,7 +212,7 @@ export function VersionModal({
         </div>
 
         <div className="modal-body vm-body">
-          {/* Modrinth-style Identity Preview Row (IS7MC Obsidian & Amber) */}
+          {/* Identity Preview Row */}
           <div className="vm-identity">
             <div className={`vm-emblem ${engine}`}>
               <img src={is7mcLogo} alt="IS7MC" className="vm-emblem-img" />
@@ -191,7 +223,7 @@ export function VersionModal({
             </div>
           </div>
 
-          {/* 01 // Engine Switch (Simple: IS7 Rust vs Java Classic) */}
+          {/* 01 // Engine Switch (IS7 Horizon vs Java Classic) */}
           <div className="field-group">
             <span className="field-label">01 // {lang === "vi" ? "ĐỘNG CƠ" : "ENGINE"}</span>
             <div className="segmented vm-seg" role="tablist" aria-label="Engine">
@@ -200,12 +232,9 @@ export function VersionModal({
                 role="tab"
                 aria-selected={engine === "native"}
                 className={`seg-btn ${engine === "native" ? "active" : ""}`}
-                onClick={() => {
-                  setEngine("native");
-                  setDropdownOpen(false);
-                }}
+                onClick={() => handleSwitchEngine("native")}
               >
-                <span className="vm-tab-main">IS7 Rust</span>
+                <span className="vm-tab-main">IS7 Horizon</span>
                 <span className="vm-tab-sub">{lang === "vi" ? "Nhanh & Nhẹ" : "Fast & Light"}</span>
               </button>
               <button
@@ -213,10 +242,7 @@ export function VersionModal({
                 role="tab"
                 aria-selected={engine === "classic"}
                 className={`seg-btn ${engine === "classic" ? "active" : ""}`}
-                onClick={() => {
-                  setEngine("classic");
-                  setDropdownOpen(false);
-                }}
+                onClick={() => handleSwitchEngine("classic")}
               >
                 <span className="vm-tab-main">Java Classic</span>
                 <span className="vm-tab-sub">{lang === "vi" ? "Chuẩn & Mod" : "Exact & Mods"}</span>
@@ -227,10 +253,63 @@ export function VersionModal({
             )}
           </div>
 
-          {/* 02 // Game Version Dropdown (Modrinth-style + Search + Show Snapshots) */}
+          {/* 02 // Loader (Java Classic only — placed ABOVE Game Version) */}
+          {engine === "classic" && (
+            <div className="field-group">
+              <span className="field-label">02 // LOADER</span>
+              <div className="segmented" role="tablist" aria-label="Loader">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={flavor === "vanilla"}
+                  className={`seg-btn ${flavor === "vanilla" ? "active" : ""}`}
+                  onClick={() => setFlavor("vanilla")}
+                >
+                  Vanilla
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={flavor === "optimized-fabric"}
+                  className={`seg-btn ${flavor === "optimized-fabric" ? "active" : ""}`}
+                  onClick={() => setFlavor("optimized-fabric")}
+                >
+                  Fabric tối ưu
+                </button>
+              </div>
+              {flavor === "optimized-fabric" && (
+                <div className="vm-sub-section">
+                  <span className="field-label">{t(lang, "fabricChannelLabel")}</span>
+                  <div className="segmented" role="tablist" aria-label="Fabric channel">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={fabricChannel === "stable"}
+                      className={`seg-btn ${fabricChannel === "stable" ? "active" : ""}`}
+                      onClick={() => setFabricChannel("stable")}
+                    >
+                      {t(lang, "fabricStable")}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={fabricChannel === "latest"}
+                      className={`seg-btn ${fabricChannel === "latest" ? "active" : ""}`}
+                      onClick={() => setFabricChannel("latest")}
+                    >
+                      {t(lang, "fabricLatest")}
+                    </button>
+                  </div>
+                  <div className="inline-note">{t(lang, "fabricModSummary")}</div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 03 // Game Version Dropdown (defaults to latest release) */}
           <div className="field-group" ref={dropdownRef}>
             <div className="vm-label-row">
-              <span className="field-label">02 // {lang === "vi" ? "PHIÊN BẢN GAME" : "GAME VERSION"}</span>
+              <span className="field-label">{versionStepLabel}</span>
               {engine === "classic" && (
                 <div className="vm-label-tools">
                   <label className="vm-check">
@@ -345,70 +424,13 @@ export function VersionModal({
               <div className="inline-note warn">{t(lang, "securityBlocked1214")}</div>
             )}
           </div>
-
-          {/* 03 // Loader (Java Classic only) */}
-          {engine === "classic" && (
-            <div className="field-group">
-              <span className="field-label">03 // LOADER</span>
-              <div className="segmented" role="tablist" aria-label="Loader">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={flavor === "vanilla"}
-                  className={`seg-btn ${flavor === "vanilla" ? "active" : ""}`}
-                  onClick={() => setFlavor("vanilla")}
-                >
-                  Vanilla
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={flavor === "optimized-fabric"}
-                  className={`seg-btn ${flavor === "optimized-fabric" ? "active" : ""}`}
-                  onClick={() => setFlavor("optimized-fabric")}
-                >
-                  Fabric tối ưu
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* 04 // Fabric Channel (when Fabric tối ưu is active) */}
-          {engine === "classic" && flavor === "optimized-fabric" && (
-            <div className="field-group">
-              <span className="field-label">{t(lang, "fabricChannelLabel")}</span>
-              <div className="segmented" role="tablist" aria-label="Fabric channel">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={fabricChannel === "stable"}
-                  className={`seg-btn ${fabricChannel === "stable" ? "active" : ""}`}
-                  onClick={() => setFabricChannel("stable")}
-                >
-                  {t(lang, "fabricStable")}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={fabricChannel === "latest"}
-                  className={`seg-btn ${fabricChannel === "latest" ? "active" : ""}`}
-                  onClick={() => setFabricChannel("latest")}
-                >
-                  {t(lang, "fabricLatest")}
-                </button>
-              </div>
-              <div className="inline-note">{t(lang, "fabricModSummary")}</div>
-            </div>
-          )}
         </div>
 
-        <div className="modal-footer">
-          <button type="button" className="btn-ghost" onClick={onClose}>
-            ← {t(lang, "versionBack")}
-          </button>
+        <div className="modal-footer vm-footer-single">
           <button
             type="button"
             className="btn-primary"
+            style={{ width: "100%" }}
             onClick={() => void handleApply()}
             disabled={saving}
           >

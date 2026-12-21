@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.7.0 — 2026-12-21
+
+### `is7mc.net`, Redesigned `VersionModal`, Collapsible Server Promo Banner, 5.59 MiB Size Optimization, Browser PKCE OAuth, Horizon Protocol Pin & GitHub Public Auto-Updater
+- **IP & version defaults (`crates/launcher-contracts`, `content-store`, `classic-adapter`, `native-adapter`, `apps/desktop`, `apps/android`):**
+  - Switched default server IP from `play.is7mc.net` to **`is7mc.net`** across launcher core, `servers.dat` NBT seeder (keeps dedup for both `is7mc.net` and `play.is7mc.net`), default `options.txt`, news chips, Android shell, and Desktop UI.
+  - Switched `DEFAULT_TARGET_VERSION` to latest official release **`26.4.1`** and synchronized workspace version to **`0.7.0`**.
+- **Updated `VersionModal` (`apps/desktop/src/components/VersionModal.tsx`):**
+  - Renamed **`IS7 Rust`** → **`IS7 Horizon`**.
+  - Removed `"Khuyên dùng"` / `"Recommended"` badge and removed `"← Quay lại"` footer button (use `X` / `Esc`).
+  - Moved **`02 // LOADER`** (with Fabric `Ổn định` / `Mới nhất` channel) **above** **`03 // PHIÊN BẢN GAME`**.
+  - Automatically defaults to the latest unblocked release (`pickLatestVersion`) on open and when switching engines.
+- **Collapsible IS7MC Server Promo Banner (`ShowcaseDeck.tsx`, `promoConfig.ts`, `styles.css`):**
+  - Made all 3 header dots (**Red / Amber / Green**) interactive `<button>` controls that smoothly collapse/expand the panel (`aria-expanded`).
+  - Replaced the 4 mode tabs with a clean **IS7MC Network** server promo banner (real SLP telemetry pill + `is7mc.net` copy, Website, and Discord action bar), configurable from `src/promoConfig.ts` for easy custom artwork swaps.
+- **Launcher & engine size optimization:**
+  - Removed 4 unused mode images (`-1.51 MB`), resized `is7mc-logo.png` (`362,436` → **`34,257` bytes**), converted `backdrop-tutien.png` → `backdrop-tutien.jpg` (`315,487` → **`149,352` bytes**), dropped redundant font weight `800`, and added Vite `stripLegacyWoffPlugin()` (zero `.woff` legacy files). **`dist/` dropped `-73.1%` (`3,183,615` bytes / 52 files → `857,354` bytes / 22 files).**
+  - Enabled `[profile.release]` **`opt-level = "z"` + `lto = "fat"`**: `ld-client-desktop.exe` dropped **`-49.2%`** from `11,544,576` bytes to **`5,863,424` bytes (`5.59 MiB`)** (**`-81.6%`** vs original `31.88 MiB`).
+- **Standard Microsoft OAuth 2.0 Authorization Code + PKCE (`crates/account-core`, `AccountModal.tsx`):**
+  - Implemented RFC 8252 browser sign-in flow (`http://localhost:<port>/callback`, S256 PKCE challenge, CSRF `state` check, styled IS7MC completion HTML page, background token exchange + Windows Credential Manager chunked storage). Clicking **`Đăng nhập bằng Microsoft`** opens the browser directly instead of requiring manual device-code entry.
+  - Added RFC 7636 Appendix B test vector & callback parser unit test.
+- **Horizon multiplayer compatibility (`engines/horizon/.../net.rs`, `crates/native-adapter`):**
+  - Added `IS7MC_TARGET_PROTOCOL` env override in Horizon `older_server()` so `IS7 Horizon` explicitly pins older server protocol versions (e.g., `1.21.11` → `774`) without failing on proxies (Velocity/ViaVersion/TCPShield) that return `-1` or rate-limit pre-login pings. Updated patch `patches/horizon/is7mc-branding-and-pack-security.patch` (`74,285` bytes).
+- **GitHub Public Auto-Updater (`crates/launcher-core/src/updater.rs`, `.github/workflows/release.yml`):**
+  - Linked launcher to public repo **`ledatvipp/IS7MC-Client`** (`releases/latest`). Checks on startup (displays `CẬP NHẬT` badge on `v0.7.0` pill when newer SemVer exists) and enforces **mandatory SHA-256 verification** from `SHA256SUMS.txt` before performing atomic Windows swap with backup/rollback and silent `CREATE_NO_WINDOW` restart.
+  - Added GitHub Actions release workflow (`.github/workflows/release.yml`) to build `ld-client-desktop.exe` + `SHA256SUMS.txt` on `v*` tags.
+- **Verification:**
+  - Frontend: `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0` (`dist/` = `857,354` bytes, `0` `.woff`).
+  - Rust: `fmt=0`, `clippy --workspace --all-targets -D warnings = 0`, `clippy -p ld-client-desktop -D warnings = 0`, **56/56 unit tests PASS** (1 ignored live Modrinth test).
+  - `ld-client-desktop.exe`: **`5,863,424` bytes** (SHA-256 `CDA1CD5FCCB3044A7A67FE6BDCAD4E8D127D4666AF10430CF0B435C002A5EE3F`), PE Subsystem `2` (`WINDOWS_GUI`), **0 visible console windows** (`EnumWindows`), cold start **`593 ms`**, idle WS **`32.7 MiB`**, live capture `docs/QA/runs/m1-20261220/desktop-home-v8-verified.png`.
+  - `horizon-client.exe` (rebuilt + `--strip-unneeded`): **`163,368,870` bytes** (SHA-256 `9E2134FAAE799B239464255672A6AEA8DC7CBE5270344B885674AFA5013B71B8`, `-32.85 MB`), `--launch-api` exit `0` (`0.1.1`, `minecraft: "26.4.1"`).
+
 ## 0.6.1 — 2026-12-21
 
 ### Zero Flashing Terminal Windows on Windows Startup & Game Launch

@@ -6,16 +6,24 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use base64::Engine as _;
 use chrono::{DateTime, Duration, Utc};
 use launcher_contracts::{
     validate_offline_username, AccountKind, AccountState, AccountSummary, DeviceCodeChallenge,
-    ErrorCode, LaunchScope, LauncherError, LauncherResult, MicrosoftPollResult, MicrosoftPollState,
+    ErrorCode, LaunchScope, LauncherError, LauncherResult, MicrosoftBrowserAuthStart,
+    MicrosoftPollResult, MicrosoftPollState,
 };
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 use tokio::sync::Mutex;
+use url::Url;
 use uuid::Uuid;
 
+const MS_AUTHORIZE_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
 const MS_TOKEN_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
 const MS_DEVICECODE_URL: &str =
     "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
@@ -330,13 +338,118 @@ impl std::fmt::Debug for PendingDeviceCode {
     }
 }
 
+#[derive(Clone, Debug)]
+enum BrowserAuthState {
+    Pending { expires_at: DateTime<Utc> },
+    Complete(AccountSummary),
+    Failed { phase: String, error: LauncherError },
+}
+
+fn generate_pkce_pair() -> (String, String) {
+    let mut verifier_bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut verifier_bytes);
+    let verifier = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(verifier_bytes);
+    let challenge = compute_pkce_s256_challenge(&verifier);
+    (verifier, challenge)
+}
+
+fn compute_pkce_s256_challenge(verifier: &str) -> String {
+    let digest = Sha256::digest(verifier.as_bytes());
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
+}
+
+fn generate_oauth_state() -> String {
+    let mut bytes = [0u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+fn parse_oauth_callback_request(
+    request_head: &str,
+) -> Option<(Option<String>, Option<String>, Option<String>)> {
+    let first_line = request_head.lines().next()?;
+    let mut parts = first_line.split_whitespace();
+    let method = parts.next()?;
+    let target = parts.next()?;
+    if method != "GET" || !target.starts_with("/callback") {
+        return None;
+    }
+    let parsed = Url::parse(&format!("http://localhost{target}")).ok()?;
+    let mut code = None;
+    let mut state = None;
+    let mut error = None;
+    for (k, v) in parsed.query_pairs() {
+        match k.as_ref() {
+            "code" => code = Some(v.into_owned()),
+            "state" => state = Some(v.into_owned()),
+            "error" => error = Some(v.into_owned()),
+            _ => {}
+        }
+    }
+    Some((code, state, error))
+}
+
+fn build_oauth_html_response(ok: bool, title: &str, subtitle: &str) -> String {
+    let accent = if ok { "#F5A524" } else { "#F87171" };
+    let badge = if ok {
+        "HOÀN TẤT"
+    } else {
+        "LỖI ĐĂNG NHẬP"
+    };
+    let body = format!(
+        "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>IS7MC Client</title>\
+<style>body{{margin:0;background:#08090D;color:#F8FAFC;font-family:'Segoe UI',system-ui,sans-serif;\
+display:grid;place-items:center;min-height:100vh}}.card{{max-width:440px;padding:32px;border:1px solid #2A2E39;\
+background:#0F1219;border-top:3px solid {accent};text-align:center}}.badge{{display:inline-block;\
+font-size:11px;letter-spacing:.14em;font-weight:700;color:{accent};margin-bottom:12px}}h1{{margin:0 0 10px;\
+font-size:22px}}p{{margin:0;color:#94A3B8;font-size:14px;line-height:1.6}}</style></head>\
+<body><div class=\"card\"><div class=\"badge\">IS7MC CLIENT · {badge}</div><h1>{title}</h1>\
+<p>{subtitle}</p></div></body></html>"
+    );
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    )
+}
+
+async fn persist_accounts_file(
+    store_path: Option<&PathBuf>,
+    accounts: &[AccountSummary],
+) -> LauncherResult<()> {
+    let Some(path) = store_path else {
+        return Ok(());
+    };
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await.map_err(|_| {
+            LauncherError::new(ErrorCode::Unknown, "error.accounts_dir_failed", false)
+        })?;
+    }
+    let data = StoredAccountsFile {
+        schema: 1,
+        accounts: accounts.to_vec(),
+    };
+    let bytes = serde_json::to_vec_pretty(&data).map_err(|_| {
+        LauncherError::new(ErrorCode::Unknown, "error.accounts_serialize_failed", false)
+    })?;
+    let tmp = path.with_extension("json.tmp");
+    tokio::fs::write(&tmp, &bytes).await.map_err(|_| {
+        LauncherError::new(ErrorCode::DiskFull, "error.accounts_write_failed", true)
+    })?;
+    tokio::fs::rename(&tmp, path).await.map_err(|_| {
+        LauncherError::new(ErrorCode::Unknown, "error.accounts_rename_failed", true)
+    })?;
+    Ok(())
+}
+
 pub struct AccountBroker {
     store_path: Option<PathBuf>,
     secrets: Arc<dyn SecretStore>,
     refresh_lock: Mutex<()>,
-    accounts: Mutex<Vec<AccountSummary>>,
+    accounts: Arc<Mutex<Vec<AccountSummary>>>,
     ms_client_id: Mutex<Option<String>>,
     pending_codes: Mutex<HashMap<Uuid, PendingDeviceCode>>,
+    pending_browser: Arc<Mutex<HashMap<Uuid, BrowserAuthState>>>,
 }
 
 impl AccountBroker {
@@ -370,9 +483,10 @@ impl AccountBroker {
             store_path,
             secrets,
             refresh_lock: Mutex::new(()),
-            accounts: Mutex::new(loaded),
+            accounts: Arc::new(Mutex::new(loaded)),
             ms_client_id: Mutex::new(resolved_id),
             pending_codes: Mutex::new(HashMap::new()),
+            pending_browser: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 
@@ -402,29 +516,7 @@ impl AccountBroker {
     }
 
     async fn persist(&self, accounts: &[AccountSummary]) -> LauncherResult<()> {
-        let Some(ref path) = self.store_path else {
-            return Ok(());
-        };
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent).await.map_err(|_| {
-                LauncherError::new(ErrorCode::Unknown, "error.accounts_dir_failed", false)
-            })?;
-        }
-        let data = StoredAccountsFile {
-            schema: 1,
-            accounts: accounts.to_vec(),
-        };
-        let bytes = serde_json::to_vec_pretty(&data).map_err(|_| {
-            LauncherError::new(ErrorCode::Unknown, "error.accounts_serialize_failed", false)
-        })?;
-        let tmp = path.with_extension("json.tmp");
-        tokio::fs::write(&tmp, &bytes).await.map_err(|_| {
-            LauncherError::new(ErrorCode::DiskFull, "error.accounts_write_failed", true)
-        })?;
-        tokio::fs::rename(&tmp, path).await.map_err(|_| {
-            LauncherError::new(ErrorCode::Unknown, "error.accounts_rename_failed", true)
-        })?;
-        Ok(())
+        persist_accounts_file(self.store_path.as_ref(), accounts).await
     }
 
     pub async fn list_profiles(&self) -> Vec<AccountSummary> {
@@ -465,6 +557,310 @@ impl AccountBroker {
         self.secrets.delete(&format!("account:{account_id}"))?;
         self.persist(&list).await?;
         Ok(())
+    }
+
+    /// Initiates standard Microsoft OAuth 2.0 Authorization Code + PKCE (RFC 8252)
+    /// opening the system browser directly with a temporary loopback listener (`http://localhost:<port>/callback`).
+    pub async fn begin_microsoft_browser_login(
+        &self,
+        operation_id: Uuid,
+    ) -> LauncherResult<MicrosoftBrowserAuthStart> {
+        let client_id = self.current_client_id().await.ok_or_else(|| {
+            LauncherError::new(ErrorCode::AuthRequired, "error.ms_client_id_missing", true)
+                .with_hint("configure_ms_client_id")
+        })?;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|_| {
+            LauncherError::new(ErrorCode::Unknown, "error.ms_oauth_unreachable", true)
+        })?;
+        let port = listener
+            .local_addr()
+            .map_err(|_| {
+                LauncherError::new(ErrorCode::Unknown, "error.ms_oauth_unreachable", true)
+            })?
+            .port();
+        let redirect_uri = format!("http://localhost:{port}/callback");
+        let (code_verifier, code_challenge) = generate_pkce_pair();
+        let state_token = generate_oauth_state();
+
+        let mut url = Url::parse(MS_AUTHORIZE_URL).map_err(|_| {
+            LauncherError::new(ErrorCode::Unknown, "error.ms_oauth_bad_response", false)
+        })?;
+        url.query_pairs_mut()
+            .append_pair("client_id", &client_id)
+            .append_pair("response_type", "code")
+            .append_pair("redirect_uri", &redirect_uri)
+            .append_pair("response_mode", "query")
+            .append_pair("scope", MS_SCOPE)
+            .append_pair("code_challenge", &code_challenge)
+            .append_pair("code_challenge_method", "S256")
+            .append_pair("state", &state_token)
+            .append_pair("prompt", "select_account");
+        let auth_url = url.to_string();
+
+        let expires_in_secs: u64 = 300;
+        let expires_at = Utc::now() + Duration::seconds(expires_in_secs as i64);
+        self.pending_browser
+            .lock()
+            .await
+            .insert(operation_id, BrowserAuthState::Pending { expires_at });
+
+        let pending_map = Arc::clone(&self.pending_browser);
+        let secrets = Arc::clone(&self.secrets);
+        let accounts = Arc::clone(&self.accounts);
+        let store_path = self.store_path.clone();
+        let redirect_uri_task = redirect_uri.clone();
+
+        tokio::spawn(async move {
+            let deadline =
+                tokio::time::Instant::now() + std::time::Duration::from_secs(expires_in_secs);
+
+            let auth_code: Option<String> = loop {
+                let accept = tokio::time::timeout_at(deadline, listener.accept()).await;
+                let Ok(Ok((mut stream, _))) = accept else {
+                    pending_map.lock().await.insert(
+                        operation_id,
+                        BrowserAuthState::Failed {
+                            phase: "expired".to_string(),
+                            error: LauncherError::new(
+                                ErrorCode::AuthExpired,
+                                "error.ms_code_expired",
+                                true,
+                            ),
+                        },
+                    );
+                    return;
+                };
+
+                let mut buf = [0u8; 4096];
+                let Ok(Ok(n)) =
+                    tokio::time::timeout(std::time::Duration::from_secs(5), stream.read(&mut buf))
+                        .await
+                else {
+                    continue;
+                };
+                let head = String::from_utf8_lossy(&buf[..n]);
+                let Some((code, state, oauth_err)) = parse_oauth_callback_request(&head) else {
+                    let _ = stream
+                        .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                        .await;
+                    continue;
+                };
+
+                if state.as_deref() != Some(state_token.as_str()) {
+                    let html = build_oauth_html_response(
+                        false,
+                        "Phiên xác thực không hợp lệ",
+                        "Mã bảo vệ CSRF không khớp. Vui lòng thử đăng nhập lại từ IS7MC Client.",
+                    );
+                    let _ = stream.write_all(html.as_bytes()).await;
+                    let _ = stream.shutdown().await;
+                    continue;
+                }
+
+                if oauth_err.is_some() || code.is_none() {
+                    let html = build_oauth_html_response(
+                        false,
+                        "Đăng nhập bị hủy hoặc từ chối",
+                        "Bạn có thể đóng tab này và quay lại IS7MC Client để thử lại.",
+                    );
+                    let _ = stream.write_all(html.as_bytes()).await;
+                    let _ = stream.shutdown().await;
+                    pending_map.lock().await.insert(
+                        operation_id,
+                        BrowserAuthState::Failed {
+                            phase: "declined".to_string(),
+                            error: LauncherError::new(
+                                ErrorCode::AuthDenied,
+                                "error.ms_declined",
+                                true,
+                            ),
+                        },
+                    );
+                    return;
+                }
+
+                let html = build_oauth_html_response(
+                    true,
+                    "Đăng nhập Microsoft thành công!",
+                    "Bạn có thể đóng tab trình duyệt này và quay lại IS7MC Client.",
+                );
+                let _ = stream.write_all(html.as_bytes()).await;
+                let _ = stream.shutdown().await;
+                break code;
+            };
+
+            let Some(code) = auth_code else {
+                return;
+            };
+            drop(listener);
+
+            let client = match Self::http_client() {
+                Ok(c) => c,
+                Err(e) => {
+                    pending_map.lock().await.insert(
+                        operation_id,
+                        BrowserAuthState::Failed {
+                            phase: "oauth".to_string(),
+                            error: e,
+                        },
+                    );
+                    return;
+                }
+            };
+
+            let token_resp = client
+                .post(MS_TOKEN_URL)
+                .form(&[
+                    ("client_id", client_id.as_str()),
+                    ("grant_type", "authorization_code"),
+                    ("code", code.as_str()),
+                    ("redirect_uri", redirect_uri_task.as_str()),
+                    ("code_verifier", code_verifier.as_str()),
+                    ("scope", MS_SCOPE),
+                ])
+                .send()
+                .await;
+            let Ok(resp) = token_resp else {
+                pending_map.lock().await.insert(
+                    operation_id,
+                    BrowserAuthState::Failed {
+                        phase: "oauth".to_string(),
+                        error: LauncherError::new(
+                            ErrorCode::ServerUnreachable,
+                            "error.ms_oauth_unreachable",
+                            true,
+                        ),
+                    },
+                );
+                return;
+            };
+            let status = resp.status();
+            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            let Some(ms_access) = body
+                .get("access_token")
+                .and_then(Value::as_str)
+                .filter(|_| status.is_success())
+            else {
+                pending_map.lock().await.insert(
+                    operation_id,
+                    BrowserAuthState::Failed {
+                        phase: "oauth".to_string(),
+                        error: LauncherError::new(
+                            ErrorCode::AuthDenied,
+                            "error.ms_oauth_bad_response",
+                            true,
+                        ),
+                    },
+                );
+                return;
+            };
+            let ms_refresh = body
+                .get("refresh_token")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+
+            let (mc_token, mc_expires, xuid) =
+                match Self::exchange_xbox_and_minecraft(&client, ms_access).await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        pending_map.lock().await.insert(
+                            operation_id,
+                            BrowserAuthState::Failed {
+                                phase: "xbox_minecraft".to_string(),
+                                error: e,
+                            },
+                        );
+                        return;
+                    }
+                };
+
+            let (mc_uuid, player_name) =
+                match Self::check_entitlements_and_profile(&client, &mc_token).await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        pending_map.lock().await.insert(
+                            operation_id,
+                            BrowserAuthState::Failed {
+                                phase: "entitlements".to_string(),
+                                error: e,
+                            },
+                        );
+                        return;
+                    }
+                };
+
+            let account_id = mc_uuid;
+            let secret_payload = match serde_json::to_string(&StoredToken {
+                access_token: mc_token,
+                refresh_token: ms_refresh,
+                expires_at: mc_expires,
+                mc_uuid,
+                xuid,
+            }) {
+                Ok(s) => s,
+                Err(_) => {
+                    pending_map.lock().await.insert(
+                        operation_id,
+                        BrowserAuthState::Failed {
+                            phase: "persist".to_string(),
+                            error: LauncherError::new(
+                                ErrorCode::Unknown,
+                                "error.token_serialize_failed",
+                                false,
+                            ),
+                        },
+                    );
+                    return;
+                }
+            };
+
+            if let Err(e) = secrets.set(&format!("account:{account_id}"), &secret_payload) {
+                pending_map.lock().await.insert(
+                    operation_id,
+                    BrowserAuthState::Failed {
+                        phase: "persist".to_string(),
+                        error: e,
+                    },
+                );
+                return;
+            }
+
+            let summary = AccountSummary {
+                account_id,
+                kind: AccountKind::Microsoft,
+                display_name: player_name,
+                state: AccountState::Ready,
+                permitted_scopes: vec![
+                    LaunchScope::Local,
+                    LaunchScope::OnlineIS7MC,
+                    LaunchScope::OnlineOther,
+                ],
+                duplicate_name_warning: false,
+                avatar_ref: None,
+            };
+
+            let mut list = accounts.lock().await;
+            if let Some(existing) = list.iter_mut().find(|a| a.account_id == account_id) {
+                *existing = summary.clone();
+            } else {
+                list.push(summary.clone());
+            }
+            let _ = persist_accounts_file(store_path.as_ref(), &list).await;
+            drop(list);
+
+            pending_map
+                .lock()
+                .await
+                .insert(operation_id, BrowserAuthState::Complete(summary));
+        });
+
+        Ok(MicrosoftBrowserAuthStart {
+            operation_id,
+            auth_url,
+            redirect_uri,
+            expires_in_secs,
+        })
     }
 
     /// Initiates real Microsoft OAuth 2.0 Device Code flow (RFC 8628).
@@ -742,12 +1138,66 @@ impl AccountBroker {
         Ok((mc_uuid, name.to_string()))
     }
 
-    /// Polls a previously started Microsoft Device Code challenge and completes the full
-    /// Xbox Live -> XSTS -> Minecraft -> Entitlements -> Profile exchange.
+    /// Polls either a browser PKCE login or a previously started Microsoft Device Code challenge.
     pub async fn poll_microsoft_device_code(
         &self,
         operation_id: Uuid,
     ) -> LauncherResult<MicrosoftPollResult> {
+        {
+            let mut browser_guard = self.pending_browser.lock().await;
+            if let Some(state) = browser_guard.get(&operation_id).cloned() {
+                return match state {
+                    BrowserAuthState::Pending { expires_at } => {
+                        if Utc::now() >= expires_at {
+                            browser_guard.remove(&operation_id);
+                            Ok(MicrosoftPollResult {
+                                state: MicrosoftPollState::Expired,
+                                phase: "expired".to_string(),
+                                account: None,
+                                error: Some(LauncherError::new(
+                                    ErrorCode::AuthExpired,
+                                    "error.ms_code_expired",
+                                    true,
+                                )),
+                            })
+                        } else {
+                            Ok(MicrosoftPollResult {
+                                state: MicrosoftPollState::Pending,
+                                phase: "waiting_browser".to_string(),
+                                account: None,
+                                error: None,
+                            })
+                        }
+                    }
+                    BrowserAuthState::Complete(summary) => {
+                        browser_guard.remove(&operation_id);
+                        Ok(MicrosoftPollResult {
+                            state: MicrosoftPollState::Complete,
+                            phase: "complete".to_string(),
+                            account: Some(summary),
+                            error: None,
+                        })
+                    }
+                    BrowserAuthState::Failed { phase, error } => {
+                        browser_guard.remove(&operation_id);
+                        let state_enum = match error.code {
+                            ErrorCode::AuthExpired => MicrosoftPollState::Expired,
+                            ErrorCode::AuthDenied if phase == "declined" => {
+                                MicrosoftPollState::Declined
+                            }
+                            _ => MicrosoftPollState::Error,
+                        };
+                        Ok(MicrosoftPollResult {
+                            state: state_enum,
+                            phase,
+                            account: None,
+                            error: Some(error),
+                        })
+                    }
+                };
+            }
+        }
+
         let (device_code, client_id, expires_at) = {
             let guard = self.pending_codes.lock().await;
             let Some(pending) = guard.get(&operation_id) else {
@@ -1204,5 +1654,27 @@ mod tests {
         };
         let dbg = format!("{pending:?}");
         assert!(!dbg.contains("SECRET_DEVICE_CODE"));
+    }
+
+    #[test]
+    fn pkce_s256_vector_and_callback_parser() {
+        // RFC 7636 Appendix B test vector.
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        assert_eq!(
+            compute_pkce_s256_challenge(verifier),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+        let req = "GET /callback?code=abc123&state=xyz789 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+        assert_eq!(
+            parse_oauth_callback_request(req),
+            Some((Some("abc123".to_string()), Some("xyz789".to_string()), None))
+        );
+        assert_eq!(
+            parse_oauth_callback_request("GET /favicon.ico HTTP/1.1\r\n\r\n"),
+            None
+        );
+        let html = build_oauth_html_response(true, "OK", "Done");
+        assert!(html.starts_with("HTTP/1.1 200 OK"));
+        assert!(html.contains("IS7MC CLIENT"));
     }
 }

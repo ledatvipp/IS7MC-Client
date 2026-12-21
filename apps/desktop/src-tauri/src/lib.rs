@@ -5,8 +5,9 @@ use std::sync::Arc;
 use launcher_contracts::{
     AccountSummary, AiTuneRecommendation, CacheCleanupResult, CachePreview, CatalogEntry,
     DeviceCodeChallenge, DiagnosticsExportResult, Engine, ErrorCode, Language, LaunchScope,
-    LauncherError, LauncherSettings, LauncherSnapshot, MicrosoftPollResult, NewsFeed,
-    OperationEvent, ProfilePatch, SaveProfileResult, ServerStatusSnapshot, UpdateOffer,
+    LauncherError, LauncherSettings, LauncherSnapshot, MicrosoftBrowserAuthStart,
+    MicrosoftPollResult, NewsFeed, OperationEvent, ProfilePatch, SaveProfileResult,
+    ServerStatusSnapshot, UpdateOffer,
 };
 use launcher_core::LauncherOrchestrator;
 use tauri::{Emitter, Manager, State};
@@ -85,6 +86,13 @@ async fn remove_account(
 }
 
 #[tauri::command]
+async fn begin_microsoft_browser_login(
+    state: State<'_, AppState>,
+) -> Result<MicrosoftBrowserAuthStart, LauncherError> {
+    state.core.begin_microsoft_browser_login().await
+}
+
+#[tauri::command]
 async fn begin_microsoft_login(
     state: State<'_, AppState>,
 ) -> Result<DeviceCodeChallenge, LauncherError> {
@@ -144,6 +152,14 @@ async fn check_update(state: State<'_, AppState>) -> Result<UpdateOffer, Launche
 }
 
 #[tauri::command]
+async fn apply_launcher_update(
+    state: State<'_, AppState>,
+    offer: UpdateOffer,
+) -> Result<(), LauncherError> {
+    state.core.apply_launcher_update(offer).await
+}
+
+#[tauri::command]
 async fn get_server_status(
     state: State<'_, AppState>,
     force: bool,
@@ -196,6 +212,7 @@ async fn open_external_url(url: String) -> Result<(), LauncherError> {
         || url.starts_with("https://login.microsoftonline.com/")
         || url.starts_with("https://is7mc.net/")
         || url.starts_with("https://discord.com/")
+        || url.starts_with("https://github.com/ledatvipp/IS7MC-Client")
         || url.starts_with("https://aka.ms/mce-reviewappid")
         || url.starts_with("https://portal.azure.com/");
     if !allowed {
@@ -251,6 +268,7 @@ pub fn run() {
             create_offline_profile,
             select_account,
             remove_account,
+            begin_microsoft_browser_login,
             begin_microsoft_login,
             begin_play,
             cancel_operation,
@@ -259,6 +277,7 @@ pub fn run() {
             cache_cleanup,
             export_diagnostics,
             check_update,
+            apply_launcher_update,
             get_server_status,
             recommend_ai_settings,
             get_news_feed,

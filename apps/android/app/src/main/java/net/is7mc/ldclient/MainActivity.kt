@@ -78,7 +78,7 @@ fun HomeScreen() {
                 fontStyle = FontStyle.Italic,
             )
             Text(
-                text = "play.is7mc.net • Chưa kiểm tra",
+                text = "is7mc.net • Chưa kiểm tra",
                 color = Is7mcSecondary,
                 fontSize = 13.sp,
             )

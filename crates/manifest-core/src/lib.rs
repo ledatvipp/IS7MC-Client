@@ -24,6 +24,10 @@ pub const DEFAULT_ALLOWED_ORIGINS: &[&str] = &[
     "https://www.is7mc.net",
     "https://cdn.is7mc.net",
     "https://releases.is7mc.net",
+    "https://api.github.com",
+    "https://github.com",
+    "https://objects.githubusercontent.com",
+    "https://release-assets.githubusercontent.com",
 ];
 
 pub const HORIZON_ENGINE_BUILD: &str = "horizon-c2fa48c5";

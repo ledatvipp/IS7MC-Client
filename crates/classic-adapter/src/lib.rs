@@ -585,13 +585,13 @@ mod tests {
             4096,
             "balanced",
             ClassicFlavor::Vanilla,
-            Some("play.is7mc.net"),
+            Some("is7mc.net"),
             Some(25565),
         )
         .unwrap();
         assert_eq!(spec.required_java_major, 25);
         assert!(spec.args.contains(&"-Xmx4096M".to_string()));
-        assert!(spec.args.contains(&"play.is7mc.net:25565".to_string()));
+        assert!(spec.args.contains(&"is7mc.net:25565".to_string()));
 
         assert!(jvm_preset_args("-javaagent:bad.jar", 4096).is_err());
 

@@ -1,71 +1,22 @@
-import { useEffect, useState } from "react";
-import modeGlobal from "../assets/mode-global.png";
-import modeSkyblock from "../assets/mode-skyblock.png";
-import modeSurvival from "../assets/mode-survival.png";
-import modeTutien from "../assets/mode-tutien.webp";
+import { useState } from "react";
+import { PROMO_BANNER } from "../promoConfig";
 import type { Language, ServerStatusSnapshot } from "../types";
 
 interface ShowcaseDeckProps {
   serverStatus?: ServerStatusSnapshot;
   lang: Language;
   pausedExternally?: boolean;
+  onCopyIp?: () => void;
+  onOpenExternal?: (url: string) => void;
 }
-
-const SLIDES = [
-  {
-    id: "global",
-    src: modeGlobal,
-    tabVi: "01. SẢNH CHÍNH",
-    tabEn: "01. MAIN LOBBY",
-    altVi: "IS7MC — Sảnh chính & Cổng chào Máy Chủ",
-    altEn: "IS7MC — Main Lobby & Server Hub",
-  },
-  {
-    id: "skyblock",
-    src: modeSkyblock,
-    tabVi: "02. SKYBLOCK",
-    tabEn: "02. SKYBLOCK",
-    altVi: "IS7MC — Cụm SkyBlock Đảo Bay Trên Không",
-    altEn: "IS7MC — SkyBlock Floating Islands",
-  },
-  {
-    id: "survival",
-    src: modeSurvival,
-    tabVi: "03. SURVIVAL",
-    tabEn: "03. SURVIVAL",
-    altVi: "IS7MC — Cụm Survival Sinh Tồn Thế Giới Mở",
-    altEn: "IS7MC — Open-World Survival SMP",
-  },
-  {
-    id: "tutien",
-    src: modeTutien,
-    tabVi: "04. TU TIÊN",
-    tabEn: "04. CULTIVATION",
-    altVi: "IS7MC — Cụm Tu Tiên Đột Phá Cảnh Giới",
-    altEn: "IS7MC — Cultivation Realm Progression",
-  },
-] as const;
 
 export function ShowcaseDeck({
   serverStatus,
   lang,
-  pausedExternally = false,
+  onCopyIp,
+  onOpenExternal,
 }: ShowcaseDeckProps) {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-
-  useEffect(() => {
-    if (paused || pausedExternally) return;
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
-
-    const timer = window.setInterval(() => {
-      setIndex((prev) => (prev + 1) % SLIDES.length);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [paused, pausedExternally]);
+  const [collapsed, setCollapsed] = useState(false);
 
   const state = serverStatus?.state ?? "unknown";
   const badgeText =
@@ -92,30 +43,59 @@ export function ShowcaseDeck({
     return lang === "vi" ? "ĐANG KIỂM TRA" : "CHECKING STATUS";
   })();
 
-  const activeSlide = SLIDES[index];
+  const toggleTitle = collapsed
+    ? lang === "vi"
+      ? "Mở rộng bảng quảng cáo"
+      : "Expand server banner"
+    : lang === "vi"
+      ? "Thu nhỏ bảng quảng cáo"
+      : "Collapse server banner";
 
   return (
-    <div
-      className="showcase-wrap hero-rise-panel"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-    >
+    <div className={`showcase-wrap hero-rise-panel ${collapsed ? "is-collapsed" : ""}`}>
       <div className="showcase-halo" aria-hidden="true" />
-      <div className="showcase-deck">
-        {/* Elevated macOS-style Glass Header */}
+      <div className={`showcase-deck ${collapsed ? "collapsed" : ""}`}>
+        {/* Window Header — Red / Amber / Green dots all toggle collapse */}
         <div className="showcase-header">
-          <div className="showcase-dots" aria-hidden="true">
-            <span className="dot rose" />
-            <span className="dot amber" />
-            <span className="dot emerald" />
+          <div className="showcase-dots">
+            <button
+              type="button"
+              className="dot-btn rose"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-expanded={!collapsed}
+              aria-label={toggleTitle}
+              title={toggleTitle}
+            />
+            <button
+              type="button"
+              className="dot-btn amber"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-expanded={!collapsed}
+              aria-label={toggleTitle}
+              title={toggleTitle}
+            />
+            <button
+              type="button"
+              className="dot-btn emerald"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-expanded={!collapsed}
+              aria-label={toggleTitle}
+              title={toggleTitle}
+            />
           </div>
 
-          <div className="showcase-pill-center">
+          <button
+            type="button"
+            className="showcase-pill-center interactive"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-expanded={!collapsed}
+            title={toggleTitle}
+          >
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
               <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2" />
             </svg>
             <span>IS7MC // 1.21.X+</span>
-          </div>
+          </button>
 
           <span className={`showcase-live-badge ${state}`}>
             <span className="live-dot-wrap" aria-hidden="true">
@@ -126,58 +106,69 @@ export function ShowcaseDeck({
           </span>
         </div>
 
-        {/* 16:9 Real IS7MC Screenshot Gallery */}
-        <div className="showcase-media">
-          {SLIDES.map((slide, i) => (
-            <img
-              key={slide.id}
-              src={slide.src}
-              alt={lang === "vi" ? slide.altVi : slide.altEn}
-              className={`showcase-img ${i === index ? "active" : ""}`}
-              draggable={false}
-            />
-          ))}
-          <div className="showcase-scrim" aria-hidden="true" />
+        {/* Collapsible IS7MC Server Promo Banner */}
+        <div className={`showcase-collapsible ${collapsed ? "collapsed" : ""}`}>
+          <div className="showcase-collapsible-inner">
+            <div className="showcase-media promo-media">
+              <img
+                src={PROMO_BANNER.image}
+                alt={lang === "vi" ? PROMO_BANNER.titleVi : PROMO_BANNER.titleEn}
+                className="showcase-img active"
+                draggable={false}
+              />
+              <div className="showcase-scrim promo-scrim" aria-hidden="true" />
+              <div className="promo-grid-overlay" aria-hidden="true" />
 
-          {/* Strictly real SLP telemetry pill */}
-          <span className={`showcase-hud-pill ${state}`}>
-            <span className="hud-dot" aria-hidden="true" />
-            {hudText}
-          </span>
-
-          <div className="showcase-caption">
-            <div>
-              <span className="showcase-mode-chip">
-                {lang === "vi" ? activeSlide.tabVi : activeSlide.tabEn}
+              {/* Strictly real SLP telemetry pill */}
+              <span className={`showcase-hud-pill ${state}`}>
+                <span className="hud-dot" aria-hidden="true" />
+                {hudText}
               </span>
-              <p className="showcase-mode-title">
-                {lang === "vi" ? activeSlide.altVi : activeSlide.altEn}
-              </p>
-            </div>
-            <span className="showcase-counter">
-              {index + 1} / {SLIDES.length}
-            </span>
-          </div>
-        </div>
 
-        {/* 4 Switcher Tabs */}
-        <div className="showcase-tabs" role="tablist" aria-label={lang === "vi" ? "Cụm chơi IS7MC" : "IS7MC Game Modes"}>
-          {SLIDES.map((slide, i) => {
-            const active = i === index;
-            return (
+              <div className="showcase-caption promo-caption">
+                <div className="promo-copy">
+                  <span className="showcase-mode-chip">
+                    {lang === "vi" ? PROMO_BANNER.badgeVi : PROMO_BANNER.badgeEn}
+                  </span>
+                  <p className="promo-title">
+                    {lang === "vi" ? PROMO_BANNER.titleVi : PROMO_BANNER.titleEn}
+                  </p>
+                  <p className="promo-subtitle">
+                    {lang === "vi" ? PROMO_BANNER.subtitleVi : PROMO_BANNER.subtitleEn}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Server Promo Action Bar */}
+            <div className="promo-footer">
               <button
-                key={slide.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                className={`showcase-tab ${active ? "active" : ""}`}
-                onClick={() => setIndex(i)}
+                className="promo-action-btn primary"
+                onClick={() => onCopyIp?.()}
               >
-                {lang === "vi" ? slide.tabVi : slide.tabEn}
-                {active && <span className="showcase-tab-bar" aria-hidden="true" />}
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                <span>{PROMO_BANNER.serverIp}</span>
               </button>
-            );
-          })}
+              <button
+                type="button"
+                className="promo-action-btn"
+                onClick={() => onOpenExternal?.(PROMO_BANNER.websiteUrl)}
+              >
+                {lang === "vi" ? "Trang chủ" : "Website"}
+              </button>
+              <button
+                type="button"
+                className="promo-action-btn"
+                onClick={() => onOpenExternal?.(PROMO_BANNER.discordUrl)}
+              >
+                Discord
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

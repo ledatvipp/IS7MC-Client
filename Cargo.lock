@@ -4,15 +4,20 @@ version = 4
 
 [[package]]
 name = "account-core"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "hex",
  "launcher-contracts",
+ "rand",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "url",
  "uuid",
  "windows-sys 0.59.0",
 ]
@@ -49,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "android-jni"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "launcher-contracts",
  "serde_json",
@@ -381,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "classic-adapter"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "futures-util",
  "hex",
@@ -448,7 +453,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "content-store"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "fs2",
@@ -732,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "diagnostics"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "launcher-contracts",
@@ -1874,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-contracts"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1885,19 +1890,22 @@ dependencies = [
 
 [[package]]
 name = "launcher-core"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "account-core",
  "chrono",
  "classic-adapter",
  "content-store",
  "diagnostics",
+ "futures-util",
+ "hex",
  "launcher-contracts",
  "manifest-core",
  "native-adapter",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -1908,7 +1916,7 @@ dependencies = [
 
 [[package]]
 name = "ld-client-desktop"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "launcher-contracts",
  "launcher-core",
@@ -2009,7 +2017,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "manifest-core"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2119,7 +2127,7 @@ dependencies = [
 
 [[package]]
 name = "native-adapter"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "launcher-contracts",
  "manifest-core",

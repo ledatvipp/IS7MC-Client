@@ -7,6 +7,8 @@ interface NewsOverlayProps {
   lang: Language;
   onFetchFeed: () => Promise<NewsFeed>;
   onCheckUpdate: () => Promise<UpdateOffer>;
+  onApplyUpdate?: (offer: UpdateOffer) => Promise<void>;
+  onOpenExternal?: (url: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -40,6 +42,8 @@ export function NewsOverlay({
   lang,
   onFetchFeed,
   onCheckUpdate,
+  onApplyUpdate,
+  onOpenExternal,
   onClose,
 }: NewsOverlayProps) {
   const [feed, setFeed] = useState<NewsFeed | null>(null);
@@ -48,6 +52,8 @@ export function NewsOverlay({
   const [paused, setPaused] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [pendingOffer, setPendingOffer] = useState<UpdateOffer | null>(null);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -97,17 +103,39 @@ export function NewsOverlay({
     setCheckingUpdate(true);
     try {
       const offer = await onCheckUpdate();
+      setPendingOffer(offer.available ? offer : null);
       setUpdateMsg(
         offer.available && offer.target_version
           ? lang === "vi"
-            ? `Có bản mới: v${offer.target_version} (${offer.channel})`
-            : `Update available: v${offer.target_version} (${offer.channel})`
+            ? `Có bản mới từ GitHub: v${offer.target_version} (${offer.channel})`
+            : `GitHub update available: v${offer.target_version} (${offer.channel})`
           : lang === "vi"
             ? `Đang dùng bản mới nhất v${offer.current_version} (${offer.channel})`
             : `Up to date: v${offer.current_version} (${offer.channel})`,
       );
     } finally {
       setCheckingUpdate(false);
+    }
+  };
+
+  const handleApplyUpdate = async () => {
+    if (!pendingOffer || !onApplyUpdate) return;
+    setApplyingUpdate(true);
+    try {
+      await onApplyUpdate(pendingOffer);
+      setUpdateMsg(
+        lang === "vi"
+          ? "Đã tải, xác thực SHA-256 và đang khởi động lại launcher..."
+          : "Verified SHA-256 and restarting updated launcher...",
+      );
+    } catch {
+      setUpdateMsg(
+        lang === "vi"
+          ? "Cập nhật tự động thất bại — hãy kiểm tra SHA-256 hoặc tải từ GitHub."
+          : "Auto-update failed — please verify SHA-256 or download from GitHub.",
+      );
+    } finally {
+      setApplyingUpdate(false);
     }
   };
 
@@ -326,6 +354,33 @@ export function NewsOverlay({
 
             <div className="news-sidebar-footer">
               {updateMsg && <p className="news-update-note">{updateMsg}</p>}
+              {pendingOffer?.available && pendingOffer.download_url && pendingOffer.sha256 && onApplyUpdate && (
+                <button
+                  type="button"
+                  className="btn-primary sm"
+                  style={{ width: "100%", marginBottom: 6 }}
+                  onClick={() => void handleApplyUpdate()}
+                  disabled={applyingUpdate}
+                >
+                  {applyingUpdate
+                    ? lang === "vi"
+                      ? "Đang tải & xác thực..."
+                      : "Downloading & verifying..."
+                    : lang === "vi"
+                      ? `Tải & Cập nhật v${pendingOffer.target_version ?? ""}`
+                      : `Update to v${pendingOffer.target_version ?? ""}`}
+                </button>
+              )}
+              {pendingOffer?.release_url && onOpenExternal && (
+                <button
+                  type="button"
+                  className="btn-ghost subtle"
+                  style={{ width: "100%", marginBottom: 6, height: 28, fontSize: 11 }}
+                  onClick={() => void onOpenExternal(pendingOffer.release_url!)}
+                >
+                  {lang === "vi" ? "Xem trên GitHub" : "View on GitHub"}
+                </button>
+              )}
               <button
                 type="button"
                 className="news-footer-btn"

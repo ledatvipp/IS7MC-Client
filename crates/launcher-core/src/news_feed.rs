@@ -264,7 +264,7 @@ pub fn local_launcher_changelog() -> Vec<NewsEntry> {
                 "Loại bỏ chất liệu bóng nhựa, tinh gọn thanh dưới còn 2 cột (Địa chỉ máy chủ + Engine & Phiên bản), tăng cỡ chữ CHƠI NGAY và khôi phục hiệu ứng BlurWord mượt mà."
                     .to_string(),
             ],
-            code_chips: vec!["play.is7mc.net".to_string(), "v0.1.0".to_string()],
+            code_chips: vec!["is7mc.net".to_string(), "v0.7.0".to_string()],
             tags: vec!["@Launcher".to_string(), "@Changelog".to_string()],
             url: Some("https://is7mc.net/news".to_string()),
             source: "launcher-changelog".to_string(),

@@ -328,6 +328,14 @@ pub fn build_native_launch_spec(
             env_set.insert("WGPU_BACKEND".to_string(), backend.to_string());
         }
     }
+    // Pass explicit target protocol to IS7 Horizon for older-release servers so proxies
+    // (Velocity / ViaVersion / TCPShield) cannot break auto-detection via failed or `-1` pings.
+    if target_version != HORIZON_RESOURCE_BUILD {
+        env_set.insert(
+            "IS7MC_TARGET_PROTOCOL".to_string(),
+            target_protocol.to_string(),
+        );
+    }
 
     let env_remove = vec![
         "HORIZON_CONTROL".to_string(),
@@ -388,7 +396,7 @@ mod tests {
             &res,
             tmp.join("home"),
             "1.21.11",
-            Some("play.is7mc.net"),
+            Some("is7mc.net"),
             Some(25565),
             Some(
                 r#"{"name":"Alex","uuid":"069a79f444e94726a5befca90e38aaf5","access_token":"tok"}"#
@@ -398,9 +406,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(online.target_protocol, 774);
+        assert_eq!(
+            online
+                .env_set
+                .get("IS7MC_TARGET_PROTOCOL")
+                .map(String::as_str),
+            Some("774")
+        );
         assert!(online.args.contains(&"--session-stdin".to_string()));
         assert!(online.args.contains(&"--quickPlayMultiplayer".to_string()));
-        assert!(online.args.contains(&"play.is7mc.net:25565".to_string()));
+        assert!(online.args.contains(&"is7mc.net:25565".to_string()));
         assert!(online.stdin_session_json.is_some());
         assert_eq!(
             online.env_set.get("WGPU_BACKEND").map(String::as_str),

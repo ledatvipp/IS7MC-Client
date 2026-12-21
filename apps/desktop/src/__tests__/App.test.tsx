@@ -15,7 +15,7 @@ const { mockSnapshot, mockVersions, mockAiRec, mockNews } = vi.hoisted(() => {
   const snap: LauncherSnapshot = {
     schema: 1,
     generation: 1,
-    launcher_version: "0.1.0",
+    launcher_version: "0.7.0",
     data_root_drive: "D:\\",
     platform: { os: "windows", arch: "x86_64", driver_class: "unverified" },
     settings: {
@@ -47,7 +47,7 @@ const { mockSnapshot, mockVersions, mockAiRec, mockNews } = vi.hoisted(() => {
     accounts: [],
     server_status: {
       endpoint_id: "is7mc-main",
-      host: "play.is7mc.net",
+      host: "is7mc.net",
       port: 25565,
       state: "unknown",
       checked_at: "2026-12-20T00:00:00Z",
@@ -61,6 +61,18 @@ const { mockSnapshot, mockVersions, mockAiRec, mockNews } = vi.hoisted(() => {
     manifest_channel: "internal",
   };
   const vers: CatalogEntry[] = [
+    {
+      version: "26.4.1",
+      engine: "classic",
+      platform: { os: "windows", arch: "x86_64", driver_class: "unverified" },
+      release_order: 0,
+      java_major: 25,
+      target_protocol: 779,
+      status: "pending-test",
+      scopes: ["local", "online-is7mc"],
+      artifact_ids: [],
+      reason_code: "UNTESTED",
+    },
     {
       version: "1.21.11",
       engine: "classic",
@@ -84,6 +96,19 @@ const { mockSnapshot, mockVersions, mockAiRec, mockNews } = vi.hoisted(() => {
       scopes: ["local"],
       artifact_ids: [],
       reason_code: "SECURITY_BLOCKED",
+    },
+    {
+      version: "26.4.1",
+      engine: "native",
+      platform: { os: "windows", arch: "x86_64", driver_class: "unverified" },
+      release_order: 0,
+      engine_build: "horizon-c2fa48c5",
+      resource_build: "26.4.1",
+      target_protocol: 779,
+      status: "pending-test",
+      scopes: ["local", "online-is7mc"],
+      artifact_ids: [],
+      reason_code: "UNTESTED",
     },
     {
       version: "1.21.11",
@@ -204,7 +229,7 @@ const { mockSnapshot, mockVersions, mockAiRec, mockNews } = vi.hoisted(() => {
         date_label: "22:00 20/12/2026",
         short_date: "20/12/2026",
         body_lines: ["Nhấn v0.1.0 để mở trang tin tức giống hệt Website-IS7MC."],
-        code_chips: ["play.is7mc.net"],
+        code_chips: ["is7mc.net"],
         tags: ["@Launcher"],
         url: "https://is7mc.net/news",
         source: "launcher-changelog",
@@ -239,6 +264,7 @@ vi.mock("../api", () => ({
     createOfflineProfile: vi.fn(),
     selectAccount: vi.fn(),
     removeAccount: vi.fn(),
+    beginMicrosoftBrowserLogin: vi.fn(),
     beginMicrosoftLogin: vi.fn(),
     setMsClientId: vi.fn(),
     pollMicrosoftLogin: vi.fn(),
@@ -252,11 +278,12 @@ vi.mock("../api", () => ({
     exportDiagnostics: vi.fn(),
     checkUpdate: vi.fn().mockResolvedValue({
       offer_id: "c1",
-      channel: "internal",
+      channel: "stable",
       available: false,
-      current_version: "0.1.0",
+      current_version: "0.7.0",
       can_rollback: false,
     }),
+    applyLauncherUpdate: vi.fn(),
     getServerStatus: vi.fn().mockResolvedValue(mockSnapshot.server_status),
     recommendAiSettings: vi.fn().mockResolvedValue(mockAiRec),
     getNewsFeed: vi.fn().mockResolvedValue(mockNews),
@@ -274,13 +301,19 @@ describe("IS7MC Desktop UI", () => {
 
     const settingsBtn = screen.getByRole("button", { name: "Cài đặt" });
     expect(settingsBtn.textContent?.trim()).toBe("");
-    expect(screen.getByText("play.is7mc.net")).toBeInTheDocument();
+    expect(screen.getAllByText("is7mc.net").length).toBeGreaterThanOrEqual(1);
+
+    // Clicking any of the 3 window dots collapses the promo banner
+    const dots = screen.getAllByRole("button", { name: /Thu nhỏ bảng quảng cáo/i });
+    expect(dots.length).toBeGreaterThanOrEqual(3);
+    fireEvent.click(dots[0]);
+    expect(dots[0]).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("opens News & Changelog overlay matching Website-IS7MC when clicking v0.1.0", async () => {
+  it("opens News & Changelog overlay matching Website-IS7MC when clicking version pill", async () => {
     render(<App />);
-    await waitFor(() => expect(screen.getByText("v0.1.0")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /v0\.1\.0/ }));
+    await waitFor(() => expect(screen.getByText("v0.7.0")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /v0\.7\.0/ }));
 
     await waitFor(() => expect(screen.getByText("DANH SÁCH BẢN TIN")).toBeInTheDocument());
     expect(screen.getAllByText("TIN TỨC").length).toBeGreaterThanOrEqual(1);
@@ -309,11 +342,23 @@ describe("IS7MC Desktop UI", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("uses Modrinth-style VersionModal with IS7 Rust/Java Classic toggle, snapshots, Fabric channel, and 1.21.4 block", async () => {
+  it("uses updated VersionModal with IS7 Horizon, Loader above Version, defaults to latest, no Recommended/Back", async () => {
     const { launcherApi } = await import("../api");
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Phiên bản" }));
+
+    // Defaults to latest version (26.4.1), no "Khuyên dùng" badge, no "Quay lại" button
+    expect(screen.getByRole("button", { name: /26\.4\.1/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Khuyên dùng/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Quay lại/i })).not.toBeInTheDocument();
+
+    // Loader appears BEFORE Game Version in DOM order
+    const loaderLabel = screen.getByText(/02 \/\/ LOADER/i);
+    const versionLabel = screen.getByText(/03 \/\/ PHIÊN BẢN GAME/i);
+    expect(
+      Boolean(loaderLabel.compareDocumentPosition(versionLabel) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
 
     // Toggle snapshot checkbox -> calls live listVersions with includeSnapshots = true
     const snapCheckbox = screen.getByRole("checkbox", { name: /Hiện Snapshot/i });
@@ -323,7 +368,7 @@ describe("IS7MC Desktop UI", () => {
     );
 
     // Open searchable version dropdown and pick 1.21.4 -> shows security warning
-    fireEvent.click(screen.getByRole("button", { name: /1\.21\.11/ }));
+    fireEvent.click(screen.getByRole("button", { name: /26\.4\.1/ }));
     expect(screen.getByRole("option", { name: /26w14a/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: /1\.21\.4/ }));
     expect(screen.getByText(/tạm khóa chế độ Online IS7MC/i)).toBeInTheDocument();
@@ -334,9 +379,10 @@ describe("IS7MC Desktop UI", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Mới nhất" }));
     expect(screen.getByRole("tab", { name: "Mới nhất" })).toHaveAttribute("aria-selected", "true");
 
-    // Switch to IS7 Rust -> hides Loader & Fabric channel
-    fireEvent.click(screen.getByRole("tab", { name: /IS7 Rust/ }));
+    // Switch to IS7 Horizon -> hides Loader & Fabric channel and resets to latest (26.4.1)
+    fireEvent.click(screen.getByRole("tab", { name: /IS7 Horizon/ }));
     expect(screen.queryByRole("tab", { name: "Fabric tối ưu" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /26\.4\.1/ })).toBeInTheDocument();
   });
 
   it("runs AI Điều chỉnh v2 with 3 presets, diff preview, and apply-save", async () => {

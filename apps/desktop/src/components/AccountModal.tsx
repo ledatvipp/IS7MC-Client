@@ -4,9 +4,9 @@ import { PlayerHead } from "./PlayerHead";
 import type {
   AccountKind,
   AccountSummary,
-  DeviceCodeChallenge,
   Language,
   LauncherError,
+  MicrosoftBrowserAuthStart,
   MicrosoftPollResult,
 } from "../types";
 
@@ -18,7 +18,7 @@ interface AccountModalProps {
   onCreateOffline: (name: string) => Promise<void>;
   onSelect: (id: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
-  onStartMicrosoft: () => Promise<DeviceCodeChallenge>;
+  onStartMicrosoftBrowser: () => Promise<MicrosoftBrowserAuthStart>;
   onPollMicrosoft: (operationId: string) => Promise<MicrosoftPollResult>;
   onSaveMsClientId: (clientId: string | null) => Promise<void>;
   onOpenExternal: (url: string) => Promise<void>;
@@ -34,7 +34,7 @@ export function AccountModal({
   onCreateOffline,
   onSelect,
   onRemove,
-  onStartMicrosoft,
+  onStartMicrosoftBrowser,
   onPollMicrosoft,
   onSaveMsClientId,
   onOpenExternal,
@@ -45,8 +45,7 @@ export function AccountModal({
   const [offlineName, setOfflineName] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [challenge, setChallenge] = useState<DeviceCodeChallenge | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [authSession, setAuthSession] = useState<MicrosoftBrowserAuthStart | null>(null);
   const [pollStatus, setPollStatus] = useState<string | null>(null);
   const [showClientIdConfig, setShowClientIdConfig] = useState(false);
   const [clientIdInput, setClientIdInput] = useState(msClientId ?? "");
@@ -74,22 +73,20 @@ export function AccountModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const schedulePoll = (opId: string, delaySecs: number) => {
+  const schedulePoll = (opId: string) => {
     stopPolling();
     pollTimerRef.current = window.setTimeout(async () => {
       try {
         const res = await onPollMicrosoft(opId);
-        if (res.state === "pending") {
+        if (res.state === "pending" || res.state === "slow-down") {
           setPollStatus(
             lang === "vi"
-              ? "Đang chờ bạn xác nhận đăng nhập trên trình duyệt..."
-              : "Waiting for browser confirmation...",
+              ? "Đã mở trình duyệt — Vui lòng đăng nhập Microsoft để tự động quay lại IS7MC Client..."
+              : "Browser opened — Complete Microsoft sign-in to return automatically...",
           );
-          schedulePoll(opId, delaySecs);
-        } else if (res.state === "slow-down") {
-          schedulePoll(opId, Math.min(delaySecs + 5, 30));
+          schedulePoll(opId);
         } else if (res.state === "complete") {
-          setChallenge(null);
+          setAuthSession(null);
           setPollStatus(
             lang === "vi"
               ? `Đăng nhập thành công: ${res.account?.display_name ?? ""}`
@@ -97,18 +94,18 @@ export function AccountModal({
           );
           await onMicrosoftComplete();
         } else {
-          setChallenge(null);
+          setAuthSession(null);
           setPollStatus(null);
           setErrorMsg(
             t(lang, res.error?.message_key ?? "error.ms_oauth_bad_response"),
           );
         }
       } catch {
-        setChallenge(null);
+        setAuthSession(null);
         setPollStatus(null);
         setErrorMsg(t(lang, "error.ms_oauth_unreachable"));
       }
-    }, Math.max(2, delaySecs) * 1000);
+    }, 1500);
   };
 
   const handleCreateOffline = async () => {
@@ -130,14 +127,15 @@ export function AccountModal({
     setPollStatus(null);
     setBusy(true);
     try {
-      const ch = await onStartMicrosoft();
-      setChallenge(ch);
+      const session = await onStartMicrosoftBrowser();
+      setAuthSession(session);
+      await onOpenExternal(session.auth_url);
       setPollStatus(
         lang === "vi"
-          ? "Mở liên kết và nhập mã bên trên, launcher đang tự kiểm tra..."
-          : "Open the link and enter the code above; waiting for approval...",
+          ? "Đã mở trình duyệt — Vui lòng hoàn tất đăng nhập Microsoft, launcher sẽ tự động nhận diện."
+          : "Browser opened — Complete sign-in and IS7MC Client will finish automatically.",
       );
-      schedulePoll(ch.operation_id, ch.interval_secs);
+      schedulePoll(session.operation_id);
     } catch (err) {
       const e = err as LauncherError;
       setErrorMsg(t(lang, e?.message_key ?? "error.ms_client_id_missing"));
@@ -149,6 +147,12 @@ export function AccountModal({
     }
   };
 
+  const handleCancelAuth = () => {
+    stopPolling();
+    setAuthSession(null);
+    setPollStatus(null);
+  };
+
   const handleSaveClientId = async () => {
     setErrorMsg(null);
     setBusy(true);
@@ -157,22 +161,11 @@ export function AccountModal({
       setShowClientIdConfig(false);
       setPollStatus(
         lang === "vi"
-          ? "Đã lưu Azure Client ID. Giờ bạn có thể bấm Mở đăng nhập Microsoft."
-          : "Azure Client ID saved. You can now start Microsoft sign-in.",
+          ? "Đã lưu Azure Client ID. Giờ bạn có thể bấm Đăng nhập bằng Microsoft."
+          : "Azure Client ID saved. You can now click Sign in with Microsoft.",
       );
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleCopyCode = async () => {
-    if (!challenge) return;
-    try {
-      await navigator.clipboard.writeText(challenge.user_code);
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 1500);
-    } catch {
-      // Ignore clipboard failures in restricted test environments.
     }
   };
 
@@ -195,8 +188,8 @@ export function AccountModal({
             <h2 className="modal-title">{t(lang, "account")}</h2>
             <p className="modal-subtitle">
               {lang === "vi"
-                ? "Tách biệt xác thực Microsoft OAuth và hồ sơ Offline cục bộ."
-                : "Separated Microsoft OAuth and local Offline profiles."}
+                ? "Tách biệt xác thực Microsoft OAuth (trình duyệt) và hồ sơ Offline cục bộ."
+                : "Separated Microsoft OAuth (browser PKCE) and local Offline profiles."}
             </p>
           </div>
           <button
@@ -261,28 +254,21 @@ export function AccountModal({
                 {t(lang, "msDesc")}
               </div>
 
-              {challenge && (
+              {authSession && (
                 <div className="ms-code-card">
                   <span className="ms-code-label">
-                    {lang === "vi" ? "MÃ XÁC NHẬN THIẾT BỊ" : "DEVICE CODE"}
+                    {lang === "vi" ? "ĐANG CHỜ TRÌNH DUYỆT XÁC THỰC" : "WAITING FOR BROWSER"}
                   </span>
-                  <div className="ms-code-value">{challenge.user_code}</div>
                   <div className="ms-code-actions">
-                    <button type="button" className="btn-ghost" onClick={() => void handleCopyCode()}>
-                      {copiedCode
-                        ? lang === "vi"
-                          ? "Đã chép mã"
-                          : "Copied"
-                        : lang === "vi"
-                          ? "Chép mã"
-                          : "Copy code"}
-                    </button>
                     <button
                       type="button"
                       className="btn-primary sm"
-                      onClick={() => void onOpenExternal(challenge.verification_uri)}
+                      onClick={() => void onOpenExternal(authSession.auth_url)}
                     >
-                      {lang === "vi" ? "Mở microsoft.com/link" : "Open microsoft.com/link"}
+                      {lang === "vi" ? "Mở lại trình duyệt" : "Reopen browser"}
+                    </button>
+                    <button type="button" className="btn-ghost" onClick={handleCancelAuth}>
+                      {t(lang, "cancel")}
                     </button>
                   </div>
                 </div>
@@ -290,15 +276,17 @@ export function AccountModal({
 
               {pollStatus && <div className="inline-note success">{pollStatus}</div>}
 
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ width: "100%" }}
-                onClick={() => void handleMicrosoft()}
-                disabled={busy}
-              >
-                {t(lang, "msStart")}
-              </button>
+              {!authSession && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ width: "100%" }}
+                  onClick={() => void handleMicrosoft()}
+                  disabled={busy}
+                >
+                  {t(lang, "msStart")}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -315,8 +303,8 @@ export function AccountModal({
                 <div className="ms-clientid-box">
                   <p className="setting-desc" style={{ margin: 0 }}>
                     {lang === "vi"
-                      ? "Tạo App Registration tại portal.azure.com (Personal MS accounts, bật Allow public client flows), sau đó xin duyệt tại aka.ms/mce-reviewappid."
-                      : "Register a Personal MS public-client app at portal.azure.com and submit Minecraft API review at aka.ms/mce-reviewappid."}
+                      ? "Tạo App Registration tại portal.azure.com (Personal MS accounts, thêm Redirect URI http://localhost cho Mobile & desktop applications), rồi xin duyệt tại aka.ms/mce-reviewappid."
+                      : "Register a Personal MS public-client app at portal.azure.com (add Redirect URI http://localhost under Mobile & desktop applications), then submit Minecraft API review at aka.ms/mce-reviewappid."}
                   </p>
                   <input
                     className="input-ctrl"

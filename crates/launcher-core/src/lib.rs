@@ -3,6 +3,7 @@
 pub mod hardware_tuner;
 pub mod news_feed;
 pub mod status_probe;
+pub mod updater;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -28,10 +29,10 @@ use launcher_contracts::{
     CachePreview, CatalogEntry, ClassicFlavor, DeviceCodeChallenge, DiagnosticsExportResult,
     Engine, EngineCapability, ErrorCode, EventKind, HardwareProfile, Language, LaunchScope,
     LauncherError, LauncherProfile, LauncherResult, LauncherSettings, LauncherSnapshot,
-    ManifestPayload, MicrosoftPollResult, MicrosoftPollState, NewsFeed, OperationEvent,
-    OperationState, PlatformInfo, PlayPlan, ProfilePatch, SaveProfileResult, ServerOnlineState,
-    ServerStatusSnapshot, SupportStatus, UpdateOffer, CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST,
-    DEFAULT_SERVER_PORT,
+    ManifestPayload, MicrosoftBrowserAuthStart, MicrosoftPollResult, MicrosoftPollState, NewsFeed,
+    OperationEvent, OperationState, PlatformInfo, PlayPlan, ProfilePatch, SaveProfileResult,
+    ServerOnlineState, ServerStatusSnapshot, SupportStatus, UpdateOffer, CONTRACT_SCHEMA_VERSION,
+    DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
 };
 use manifest_core::{
     bundled_fallback_manifest, is_artifact_revoked, resolve_catalog_entry, HORIZON_RESOURCE_BUILD,
@@ -134,7 +135,8 @@ impl LauncherOrchestrator {
         ms_client_id: Option<String>,
         discover_java_sync: bool,
     ) -> LauncherResult<Arc<Self>> {
-        // Recover any incomplete transactions left behind by prior crashes.
+        // Recover any incomplete transactions and remove leftover update swap backups.
+        updater::cleanup_previous_update_binary();
         let _ = recover_incomplete_transactions(&layout);
 
         let platform = PlatformInfo::current();
@@ -164,7 +166,7 @@ impl LauncherOrchestrator {
                 telemetry_consent: false,
                 active_profile_id: default_profile.profile_id,
                 active_account_id: None,
-                update_channel: "internal".to_string(),
+                update_channel: "stable".to_string(),
                 ms_client_id: None,
             };
             let p = PersistedState {
@@ -517,6 +519,11 @@ impl LauncherOrchestrator {
             self.persist_state(&st)?;
         }
         Ok(())
+    }
+
+    pub async fn begin_microsoft_browser_login(&self) -> LauncherResult<MicrosoftBrowserAuthStart> {
+        let op_id = Uuid::new_v4();
+        self.accounts.begin_microsoft_browser_login(op_id).await
     }
 
     pub async fn begin_microsoft_login(&self) -> LauncherResult<DeviceCodeChallenge> {
@@ -1580,21 +1587,20 @@ impl LauncherOrchestrator {
     }
 
     pub async fn check_update(&self) -> UpdateOffer {
-        let st = self.state.lock().await;
+        let channel = {
+            let st = self.state.lock().await;
+            st.settings.update_channel.clone()
+        };
         let has_rollback = self
             .layout
             .backups_dir()
             .join("previous-release.json")
             .exists();
-        UpdateOffer {
-            offer_id: format!("check-{}", Utc::now().timestamp()),
-            channel: st.settings.update_channel.clone(),
-            available: false,
-            current_version: LAUNCHER_VERSION.to_string(),
-            target_version: None,
-            can_rollback: has_rollback,
-            note_key: Some("update.up_to_date_or_offline".to_string()),
-        }
+        updater::check_github_release(LAUNCHER_VERSION, &channel, has_rollback).await
+    }
+
+    pub async fn apply_launcher_update(&self, offer: UpdateOffer) -> LauncherResult<()> {
+        updater::apply_github_update(&self.layout, &offer).await
     }
 
     /// Refuses revoked artifacts and unverified updates (`SEC-10`).

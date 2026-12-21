@@ -748,7 +748,7 @@ index 94c801ec..6c3bf2c6 100644
          #[cfg(target_os = "linux")]
          let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
 diff --git a/crates/horizon-client/src/net.rs b/crates/horizon-client/src/net.rs
-index ee7b665f..0d593bb4 100644
+index ee7b665f..54b841dd 100644
 --- a/crates/horizon-client/src/net.rs
 +++ b/crates/horizon-client/src/net.rs
 @@ -1033,7 +1033,7 @@ fn status(send: &ingress::Producer<Event>, text: &str) {
@@ -760,6 +760,66 @@ index ee7b665f..0d593bb4 100644
  
  /// A translation, or the key itself (Language.getOrDefault).
  fn tr(lang: &Language, key: &str) -> String {
+@@ -1234,13 +1234,36 @@ fn older_servers_setting(value: Option<&std::ffi::OsStr>) -> bool {
+     value.is_none_or(|v| v != "0")
+ }
+ 
+-/// The older release a server speaks, by its status ping, when Horizon can translate it; `None` for the
+-/// pinned version, an unknown one, a failed ping, or with the feature off.
++/// Resolves an explicit target protocol override passed by the IS7MC launcher
++/// (`IS7MC_TARGET_PROTOCOL`), avoiding brittle pre-login SLP pings behind proxies
++/// (Velocity, ViaVersion, TCPShield) that return `-1` or rate-limit pings.
++fn resolve_older_server_from_env(
++    value: Option<&std::ffi::OsStr>,
++) -> Option<horizon_protocol::adapter::ServerVersion> {
++    use horizon_protocol::adapter::ServerVersion;
++    let raw = value?.to_str()?.trim();
++    if raw.is_empty() {
++        return None;
++    }
++    let protocol = raw.parse::<i32>().ok()?;
++    let version = ServerVersion::from_protocol(protocol)?;
++    (version != ServerVersion::Current).then_some(version)
++}
++
++/// The older release a server speaks, by explicit launcher pin (`IS7MC_TARGET_PROTOCOL`)
++/// or status ping fallback, when Horizon can translate it; `None` for the pinned version,
++/// an unknown one, a failed ping, or with the feature off.
+ fn older_server(address: &str) -> Option<horizon_protocol::adapter::ServerVersion> {
+     use horizon_protocol::adapter::ServerVersion;
+     if !older_servers_enabled() {
+         return None;
+     }
++    if let Some(pinned) =
++        resolve_older_server_from_env(std::env::var_os("IS7MC_TARGET_PROTOCOL").as_deref())
++    {
++        log::info!("using IS7MC_TARGET_PROTOCOL override: {pinned:?}");
++        return Some(pinned);
++    }
+     let (json, _) = match ping(address, Duration::from_secs(5)) {
+         Ok(res) => res,
+         Err(e) => {
+@@ -6324,4 +6347,20 @@ mod tests {
+         let (id, bytes) = server.recv().unwrap();
+         assert_eq!(play::Serverbound::decode(id, &bytes).unwrap(), tick_end);
+     }
++
++    #[test]
++    fn is7mc_target_protocol_override_resolves_older_versions() {
++        use horizon_protocol::adapter::ServerVersion;
++        use std::ffi::OsStr;
++        assert_eq!(
++            resolve_older_server_from_env(Some(OsStr::new("774"))),
++            Some(ServerVersion::V1_21_11)
++        );
++        assert_eq!(
++            resolve_older_server_from_env(Some(OsStr::new("779"))),
++            None
++        );
++        assert_eq!(resolve_older_server_from_env(Some(OsStr::new("abc"))), None);
++        assert_eq!(resolve_older_server_from_env(None), None);
++    }
+ }
 diff --git a/crates/horizon-client/src/server_packs.rs b/crates/horizon-client/src/server_packs.rs
 index adc22f57..3589e155 100644
 --- a/crates/horizon-client/src/server_packs.rs

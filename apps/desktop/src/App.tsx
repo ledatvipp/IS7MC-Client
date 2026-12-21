@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import backdropTutien from "./assets/backdrop-tutien.png";
+import backdropTutien from "./assets/backdrop-tutien.jpg";
 import is7mcLogo from "./assets/is7mc-logo.png";
 import { launcherApi } from "./api";
 import { AccountModal } from "./components/AccountModal";
@@ -52,6 +52,7 @@ export function App() {
   const [copiedIp, setCopiedIp] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
   const [wordExiting, setWordExiting] = useState(false);
+  const [hasUpdate, setHasUpdate] = useState(false);
 
   const loadAll = useCallback(async () => {
     const [snap, vers] = await Promise.all([
@@ -78,6 +79,12 @@ export function App() {
       .then((status) =>
         setSnapshot((prev) => (prev ? { ...prev, server_status: status } : prev)),
       )
+      .catch(() => {});
+    void launcherApi
+      .checkUpdate()
+      .then((offer) => {
+        if (offer?.available) setHasUpdate(true);
+      })
       .catch(() => {});
     return () => {
       if (unlisten) unlisten();
@@ -168,7 +175,7 @@ export function App() {
   };
 
   const handleCopyIp = async () => {
-    const host = snapshot?.server_status.host ?? "play.is7mc.net";
+    const host = snapshot?.server_status.host ?? "is7mc.net";
     try {
       await navigator.clipboard.writeText(host);
       setCopiedIp(true);
@@ -195,7 +202,7 @@ export function App() {
 
   const flavorShort =
     activeProfile?.engine === "native"
-      ? "IS7 Rust"
+      ? "IS7 Horizon"
       : activeProfile?.flavor === "optimized-fabric"
         ? "Fabric"
         : "Vanilla";
@@ -238,8 +245,16 @@ export function App() {
             aria-label={`v${snapshot?.launcher_version ?? "0.1.0"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
           >
             <span className="version-pill-dot" aria-hidden="true" />
-            <span>v{snapshot?.launcher_version ?? "0.1.0"}</span>
-            <span className="version-pill-tag">{lang === "vi" ? "TIN TỨC" : "NEWS"}</span>
+            <span>v{snapshot?.launcher_version ?? "0.7.0"}</span>
+            <span className={`version-pill-tag ${hasUpdate ? "has-update" : ""}`}>
+              {hasUpdate
+                ? lang === "vi"
+                  ? "CẬP NHẬT"
+                  : "UPDATE"
+                : lang === "vi"
+                  ? "TIN TỨC"
+                  : "NEWS"}
+            </span>
           </button>
         </div>
 
@@ -483,12 +498,14 @@ export function App() {
               })()}
           </section>
 
-          {/* Right Column: Elevated Matte Obsidian Showcase Deck */}
+          {/* Right Column: Collapsible IS7MC Server Promo Banner */}
           <section className="hero-right">
             <ShowcaseDeck
               serverStatus={status}
               lang={lang}
               pausedExternally={modal !== "none"}
+              onCopyIp={() => void handleCopyIp()}
+              onOpenExternal={(url) => void launcherApi.openExternalUrl(url)}
             />
           </section>
         </div>
@@ -516,7 +533,7 @@ export function App() {
                 <span className="telemetry-kicker">
                   01 // {lang === "vi" ? "ĐỊA CHỈ MÁY CHỦ" : "SERVER ADDRESS"}
                 </span>
-                <span className="telemetry-value amber">{status?.host ?? "play.is7mc.net"}</span>
+                <span className="telemetry-value amber">{status?.host ?? "is7mc.net"}</span>
               </div>
             </div>
             <span className={`telemetry-chip amber ${copiedIp ? "copied" : ""}`}>
@@ -566,6 +583,8 @@ export function App() {
           lang={lang}
           onFetchFeed={() => launcherApi.getNewsFeed()}
           onCheckUpdate={() => launcherApi.checkUpdate()}
+          onApplyUpdate={(offer) => launcherApi.applyLauncherUpdate(offer)}
+          onOpenExternal={(url) => launcherApi.openExternalUrl(url)}
           onClose={() => setModal("none")}
         />
       )}
@@ -598,7 +617,7 @@ export function App() {
             await launcherApi.removeAccount(id, true);
             await loadAll();
           }}
-          onStartMicrosoft={() => launcherApi.beginMicrosoftLogin()}
+          onStartMicrosoftBrowser={() => launcherApi.beginMicrosoftBrowserLogin()}
           onPollMicrosoft={(opId) => launcherApi.pollMicrosoftLogin(opId)}
           onSaveMsClientId={async (cid) => {
             const s = await launcherApi.setMsClientId(cid);

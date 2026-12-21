@@ -336,7 +336,7 @@ pub fn ensure_default_options_txt(
         max_fps.clamp(20, 260)
     };
     let content = format!(
-        "lang:vi_vn\nrenderDistance:{}\nmaxFps:{}\ngraphicsMode:{}\nao:true\nenableVsync:false\nlastServer:play.is7mc.net\n",
+        "lang:vi_vn\nrenderDistance:{}\nmaxFps:{}\ngraphicsMode:{}\nao:true\nenableVsync:false\nlastServer:is7mc.net\n",
         render_distance.clamp(4, 32),
         fps_val,
         gfx_mode
@@ -726,7 +726,7 @@ mod tests {
         let txt = std::fs::read_to_string(dir.path().join("options.txt")).unwrap();
         assert!(txt.contains("renderDistance:12"));
         assert!(txt.contains("maxFps:120"));
-        assert!(txt.contains("lastServer:play.is7mc.net"));
+        assert!(txt.contains("lastServer:is7mc.net"));
 
         std::fs::write(dir.path().join("options.txt"), "renderDistance:20\n").unwrap();
         ensure_default_options_txt(dir.path(), 8, 60, GraphicsPreset::Low);

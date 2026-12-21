@@ -199,6 +199,17 @@ export interface UpdateOffer {
   target_version?: string | null;
   can_rollback: boolean;
   note_key?: string | null;
+  release_url?: string | null;
+  download_url?: string | null;
+  sha256?: string | null;
+  release_notes?: string | null;
+}
+
+export interface MicrosoftBrowserAuthStart {
+  operation_id: string;
+  auth_url: string;
+  redirect_uri: string;
+  expires_in_secs: number;
 }
 
 export interface DeviceCodeChallenge {

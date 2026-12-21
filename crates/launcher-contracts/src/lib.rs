@@ -8,9 +8,9 @@ use thiserror::Error;
 use uuid::Uuid;
 
 pub const CONTRACT_SCHEMA_VERSION: u32 = 1;
-pub const DEFAULT_SERVER_HOST: &str = "play.is7mc.net";
+pub const DEFAULT_SERVER_HOST: &str = "is7mc.net";
 pub const DEFAULT_SERVER_PORT: u16 = 25565;
-pub const DEFAULT_TARGET_VERSION: &str = "1.21.11";
+pub const DEFAULT_TARGET_VERSION: &str = "26.4.1";
 pub const MIN_RAM_MIB: u32 = 1024;
 pub const MAX_RAM_MIB: u32 = 32768;
 pub const MIN_RENDER_DISTANCE: u8 = 4;
@@ -531,6 +531,14 @@ pub struct DeviceCodeChallenge {
     pub interval_secs: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MicrosoftBrowserAuthStart {
+    pub operation_id: Uuid,
+    pub auth_url: String,
+    pub redirect_uri: String,
+    pub expires_in_secs: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MicrosoftPollState {
@@ -588,6 +596,14 @@ pub struct UpdateOffer {
     pub can_rollback: bool,
     #[serde(default)]
     pub note_key: Option<String>,
+    #[serde(default)]
+    pub release_url: Option<String>,
+    #[serde(default)]
+    pub download_url: Option<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub release_notes: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

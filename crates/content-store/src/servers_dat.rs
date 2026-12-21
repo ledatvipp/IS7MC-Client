@@ -8,7 +8,7 @@ use std::path::Path;
 use launcher_contracts::{ErrorCode, LauncherError, LauncherResult};
 
 pub const DEFAULT_IS7MC_SERVER_NAME: &str = "IS7MC Network";
-pub const DEFAULT_IS7MC_SERVER_IP: &str = "play.is7mc.net";
+pub const DEFAULT_IS7MC_SERVER_IP: &str = "is7mc.net";
 
 const MAX_NBT_DEPTH: usize = 64;
 const MAX_NBT_FILE_BYTES: usize = 8 * 1024 * 1024;
@@ -432,7 +432,7 @@ mod tests {
         };
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].get_str("name"), Some("IS7MC Network"));
-        assert_eq!(items[0].get_str("ip"), Some("play.is7mc.net"));
+        assert_eq!(items[0].get_str("ip"), Some("is7mc.net"));
         assert!(!items[0].is_hidden());
     }
 
@@ -497,7 +497,7 @@ mod tests {
             panic!("missing servers list");
         };
         assert_eq!(items.len(), 3);
-        assert_eq!(items[0].get_str("ip"), Some("play.is7mc.net"));
+        assert_eq!(items[0].get_str("ip"), Some("is7mc.net"));
         assert!(!items[0].is_hidden());
         assert_eq!(items[1].get_str("name"), Some("Survival Friend"));
         assert_eq!(items[1].get_str("icon"), Some("iVBORw0KGgo="));

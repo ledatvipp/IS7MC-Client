@@ -13,6 +13,7 @@ import type {
   LauncherSettings,
   LauncherSnapshot,
   LaunchScope,
+  MicrosoftBrowserAuthStart,
   MicrosoftPollResult,
   NewsFeed,
   OperationEvent,
@@ -56,6 +57,8 @@ export const launcherApi = {
     invoke<LauncherSnapshot>("select_account", { accountId }),
   removeAccount: (accountId: string, confirm: boolean) =>
     invoke<void>("remove_account", { accountId, confirm }),
+  beginMicrosoftBrowserLogin: () =>
+    invoke<MicrosoftBrowserAuthStart>("begin_microsoft_browser_login"),
   beginMicrosoftLogin: () =>
     invoke<DeviceCodeChallenge>("begin_microsoft_login"),
   setMsClientId: (clientId: string | null) =>
@@ -78,6 +81,8 @@ export const launcherApi = {
   exportDiagnostics: (consent: boolean) =>
     invoke<DiagnosticsExportResult>("export_diagnostics", { consent }),
   checkUpdate: () => invoke<UpdateOffer>("check_update"),
+  applyLauncherUpdate: (offer: UpdateOffer) =>
+    invoke<void>("apply_launcher_update", { offer }),
   getServerStatus: (force: boolean) =>
     invoke<ServerStatusSnapshot>("get_server_status", { force }),
   recommendAiSettings: (profileId?: string) =>
