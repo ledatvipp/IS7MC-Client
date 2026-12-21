@@ -261,10 +261,100 @@ async fn open_instance_folder(
     Ok(dir.to_string_lossy().to_string())
 }
 
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+#[cfg(windows)]
+struct SingleInstanceGuard(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: `self.0` was returned by `CreateMutexW` and is closed once on drop.
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+/// Ensures only one launcher instance runs at a time on Windows.
+/// If another instance is already running, restores & focuses its window and returns `None`.
+/// Bypass with `IS7MC_ALLOW_MULTI=1` for parallel testing only.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+    if std::env::var("IS7MC_ALLOW_MULTI").ok().as_deref() == Some("1") {
+        return Some(SingleInstanceGuard(std::ptr::null_mut()));
+    }
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    let mutex_name: Vec<u16> = "Local\\IS7MC_LD_CLIENT_SINGLE_INSTANCE\0"
+        .encode_utf16()
+        .collect();
+    // SAFETY: `mutex_name` is a valid null-terminated UTF-16 string and outlives the call.
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr()) };
+    if handle.is_null() {
+        return Some(SingleInstanceGuard(std::ptr::null_mut()));
+    }
+    // SAFETY: `GetLastError` reads the calling thread's error immediately after `CreateMutexW`.
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        let title: Vec<u16> = "IS7MC Client\0".encode_utf16().collect();
+        // SAFETY: `title` is a valid null-terminated UTF-16 string; hwnd is checked for null.
+        let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+        if !hwnd.is_null() {
+            // SAFETY: `hwnd` is a non-null window handle owned by the existing launcher instance.
+            unsafe {
+                ShowWindow(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+            }
+        }
+        // SAFETY: `handle` is a valid handle returned by `CreateMutexW`.
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(handle);
+        }
+        return None;
+    }
+    Some(SingleInstanceGuard(handle))
+}
+
+#[cfg(windows)]
+fn route_webview2_user_data_to_data_root(data_root: &std::path::Path) {
+    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
+        return;
+    }
+    let wv_dir = data_root.join("webview2");
+    if std::fs::create_dir_all(&wv_dir).is_ok() {
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", wv_dir);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    let _single_instance = {
+        let Some(guard) = acquire_single_instance() else {
+            return;
+        };
+        guard
+    };
+
     let core =
         LauncherOrchestrator::open_default_fast().expect("failed to initialize launcher data dir");
+    #[cfg(windows)]
+    route_webview2_user_data_to_data_root(&core.data_root());
+
     let mut rx = core.subscribe_events();
     let core_for_setup = Arc::clone(&core);
 
@@ -274,6 +364,16 @@ pub fn run() {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            let fallback_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                // Safety fallback: always reveal the window within 450ms even if WebView lags.
+                tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+                if let Some(win) = fallback_handle.get_webview_window("main") {
+                    if !win.is_visible().unwrap_or(true) {
+                        let _ = win.show();
+                    }
+                }
+            });
             tauri::async_runtime::spawn(async move {
                 core_for_setup.spawn_background_runtime_discovery();
                 while let Ok(ev) = rx.recv().await {
@@ -309,6 +409,7 @@ pub fn run() {
             stop_game,
             open_external_url,
             open_instance_folder,
+            show_main_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running IS7MC Client");

@@ -912,6 +912,25 @@ a:focus-visible {
   opacity: 1;
 }
 
+.promo-alternate {
+  animation: promo-crossfade 14s ease-in-out infinite;
+}
+
+.promo-media.is-paused .promo-alternate {
+  animation-play-state: paused;
+}
+
+@keyframes promo-crossfade {
+  0%, 43%, 100% { opacity: 0; }
+  50%, 93% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-alternate {
+    animation: none;
+  }
+}
+
 .showcase-scrim {
   position: absolute;
   inset: 0;
@@ -1623,6 +1642,8 @@ a:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 360px;
 }
 
 .news-list-item {
@@ -2326,6 +2347,8 @@ a:focus-visible {
   max-height: 230px;
   overflow-y: auto;
   padding-right: 4px;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 230px;
 }
 
 .version-item {

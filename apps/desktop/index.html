@@ -4,8 +4,170 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>IS7MC CLIENT</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #08090d;
+        color: #f8fafc;
+        overflow: hidden;
+      }
+
+      #boot-preloader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(480px circle at 50% 44%, rgba(245, 165, 36, 0.14), rgba(245, 165, 36, 0.03) 45%, transparent 72%),
+          #08090d;
+        transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: opacity, transform;
+        user-select: none;
+      }
+
+      #boot-preloader::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(245, 165, 36, 0.04) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(245, 165, 36, 0.04) 1px, transparent 1px);
+        background-size: 48px 48px;
+        pointer-events: none;
+      }
+
+      #boot-preloader.is-ready {
+        opacity: 0;
+        transform: scale(1.015);
+        pointer-events: none;
+      }
+
+      .bp-inner {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .bp-emblem {
+        position: relative;
+        width: 76px;
+        height: 76px;
+        display: grid;
+        place-items: center;
+      }
+
+      .bp-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        border: 2px solid rgba(245, 165, 36, 0.16);
+        border-top-color: #fbbf24;
+        border-right-color: #f97316;
+        animation: bpSpin 1.1s linear infinite;
+        will-change: transform;
+      }
+
+      .bp-hex {
+        width: 40px;
+        height: 40px;
+        color: #fbbf24;
+        filter: drop-shadow(0 0 12px rgba(245, 165, 36, 0.45));
+      }
+
+      .bp-title {
+        margin: 2px 0 0;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        font-size: 24px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #ffffff;
+      }
+
+      .bp-title span {
+        background: linear-gradient(90deg, #fbbf24, #f97316);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .bp-sub {
+        margin: 0;
+        font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        color: rgba(253, 230, 138, 0.78);
+      }
+
+      .bp-track {
+        width: 220px;
+        height: 3px;
+        margin-top: 6px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .bp-bar {
+        width: 42%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, transparent, #fbbf24, #f97316, transparent);
+        animation: bpSlide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        will-change: transform;
+      }
+
+      @keyframes bpSpin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes bpSlide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(350%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .bp-ring,
+        .bp-bar {
+          animation: none;
+        }
+        .bp-bar {
+          width: 100%;
+          transform: none;
+          background: linear-gradient(90deg, #fbbf24, #f97316);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-preloader" role="status" aria-live="polite" aria-label="Đang khởi tạo IS7MC Client">
+      <div class="bp-inner">
+        <div class="bp-emblem" aria-hidden="true">
+          <div class="bp-ring"></div>
+          <svg class="bp-hex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" fill="rgba(245,165,36,0.12)" />
+            <path d="M12 7v10M7.5 9.5L12 12l4.5-2.5" />
+          </svg>
+        </div>
+        <div class="bp-title">IS7MC <span>CLIENT</span></div>
+        <p class="bp-sub">IS7MC NETWORK // KHỞI TẠO LAUNCHER</p>
+        <div class="bp-track" aria-hidden="true">
+          <div class="bp-bar"></div>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

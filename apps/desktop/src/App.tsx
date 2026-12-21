@@ -64,7 +64,36 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
+    const startTs = performance.now();
+    let dismissed = false;
+    let removeTimer: number | undefined;
+    let dismissTimer: number | undefined;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    const dismissPreloader = () => {
+      if (dismissed) return;
+      dismissed = true;
+      const el = document.getElementById("boot-preloader");
+      if (!el) return;
+      el.classList.add("is-ready");
+      removeTimer = window.setTimeout(() => {
+        el.remove();
+      }, reduced ? 0 : 280);
+    };
+
+    const scheduleDismiss = () => {
+      const elapsed = performance.now() - startTs;
+      const minMs = reduced ? 0 : 320;
+      const wait = Math.max(0, minMs - elapsed);
+      dismissTimer = window.setTimeout(dismissPreloader, wait);
+    };
+
+    const safetyTimer = window.setTimeout(dismissPreloader, 2200);
+
+    void loadAll().finally(scheduleDismiss);
+
     let unlisten: (() => void) | undefined;
     void launcherApi
       .onEvent((ev) => {
@@ -80,14 +109,22 @@ export function App() {
         setSnapshot((prev) => (prev ? { ...prev, server_status: status } : prev)),
       )
       .catch(() => {});
-    void launcherApi
-      .checkUpdate()
-      .then((offer) => {
-        if (offer?.available) setHasUpdate(true);
-      })
-      .catch(() => {});
+    // Defer background GitHub update check so initial startup render stays instant.
+    const updateTimer = window.setTimeout(() => {
+      void launcherApi
+        .checkUpdate()
+        .then((offer) => {
+          if (offer?.available) setHasUpdate(true);
+        })
+        .catch(() => {});
+    }, 1200);
+
     return () => {
       if (unlisten) unlisten();
+      window.clearTimeout(safetyTimer);
+      window.clearTimeout(updateTimer);
+      if (dismissTimer !== undefined) window.clearTimeout(dismissTimer);
+      if (removeTimer !== undefined) window.clearTimeout(removeTimer);
     };
   }, [loadAll]);
 
@@ -211,7 +248,7 @@ export function App() {
     <div className="app-shell">
       {/* ── Architectural Obsidian Backdrop (Website-IS7MC) ── */}
       <div className="backdrop-layers" aria-hidden="true">
-        <img src={backdropTutien} alt="" className="backdrop-img" />
+        <img src={backdropTutien} alt="" className="backdrop-img" decoding="async" />
         <div className="backdrop-ambient" />
         <div className="backdrop-scrim" />
         <div className="compute-grid">
@@ -235,7 +272,7 @@ export function App() {
       {/* ── Slim 46px Frameless Title Bar ── */}
       <header className="topbar">
         <div className="topbar-brand" data-tauri-drag-region>
-          <img src={is7mcLogo} alt="IS7MC" className="brand-logo-img" />
+          <img src={is7mcLogo} alt="IS7MC" className="brand-logo-img" decoding="async" />
           <span className="brand-wordmark">IS7MC</span>
           <button
             type="button"

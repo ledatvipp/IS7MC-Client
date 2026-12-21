@@ -248,9 +248,76 @@ fn normalize_candidate_key(path: &Path) -> PathBuf {
     }
 }
 
+fn parse_release_version_major(ver: &str) -> Option<u32> {
+    let mut parts = ver.trim().split('.');
+    let first = parts.next()?.parse::<u32>().ok()?;
+    if first == 1 {
+        parts.next()?.parse::<u32>().ok()
+    } else {
+        Some(first)
+    }
+}
+
+fn parse_release_value<'a>(content: &'a str, key: &str) -> Option<&'a str> {
+    let prefix = format!("{key}=");
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(&prefix) {
+            return Some(rest.trim().trim_matches('"'));
+        }
+    }
+    None
+}
+
+fn detect_vendor_label(text: &str) -> &'static str {
+    let lower = text.to_ascii_lowercase();
+    if lower.contains("temurin") || lower.contains("adoptium") {
+        "Eclipse Temurin"
+    } else if lower.contains("openjdk") {
+        "OpenJDK"
+    } else if lower.contains("hotspot") || lower.contains("oracle") {
+        "Oracle HotSpot"
+    } else {
+        "Java"
+    }
+}
+
+/// Reads `<java_home>/release` without spawning `java.exe`, eliminating even hidden
+/// `conhost.exe` creation during launcher startup on Windows.
+pub fn parse_java_release_file(exe: &Path, managed: bool) -> Option<DiscoveredJava> {
+    let java_home = exe.parent()?.parent()?;
+    let release_path = java_home.join("release");
+    let meta = std::fs::metadata(&release_path).ok()?;
+    if !meta.is_file() || meta.len() > 16 * 1024 {
+        return None;
+    }
+    let content = std::fs::read_to_string(&release_path).ok()?;
+    let ver = parse_release_value(&content, "JAVA_VERSION")?;
+    let major = parse_release_version_major(ver)?;
+    let vendor_src = parse_release_value(&content, "IMPLEMENTOR")
+        .unwrap_or_else(|| parse_release_value(&content, "IMPLEMENTOR_VERSION").unwrap_or(""));
+    let vendor = detect_vendor_label(vendor_src);
+    Some(DiscoveredJava {
+        info: DetectedRuntime {
+            id: format!(
+                "java-{major}-{}",
+                if managed { "managed" } else { "system" }
+            ),
+            major_version: major,
+            vendor: vendor.to_string(),
+            managed,
+        },
+        executable: exe.to_path_buf(),
+    })
+}
+
 pub fn probe_java_executable(exe: &Path, managed: bool) -> Option<DiscoveredJava> {
     if !exe.exists() {
         return None;
+    }
+    // Fast zero-process path: parse `<java_home>/release` first (present on JDK/JRE 8–25+).
+    if let Some(info) = parse_java_release_file(exe, managed) {
+        return Some(info);
     }
     let mut cmd = Command::new(exe);
     cmd.arg("-version").stdin(Stdio::null());
@@ -267,15 +334,7 @@ pub fn probe_java_executable(exe: &Path, managed: bool) -> Option<DiscoveredJava
         String::from_utf8_lossy(&out.stdout)
     );
     let major = parse_java_major(&combined)?;
-    let vendor = if combined.to_ascii_lowercase().contains("temurin") {
-        "Eclipse Temurin"
-    } else if combined.to_ascii_lowercase().contains("openjdk") {
-        "OpenJDK"
-    } else if combined.to_ascii_lowercase().contains("hotspot") {
-        "Oracle HotSpot"
-    } else {
-        "Java"
-    };
+    let vendor = detect_vendor_label(&combined);
     Some(DiscoveredJava {
         info: DetectedRuntime {
             id: format!(
@@ -627,6 +686,38 @@ mod tests {
         assert_eq!(preferred_windowless_java(&java_exe), javaw_exe);
         #[cfg(not(windows))]
         assert_eq!(preferred_windowless_java(&java_exe), java_exe);
+    }
+
+    #[test]
+    fn parses_jdk_release_file_without_spawning_java() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin_dir = dir.path().join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let fake_java = bin_dir.join("java.exe");
+        std::fs::write(&fake_java, b"").unwrap();
+
+        std::fs::write(
+            dir.path().join("release"),
+            "IMPLEMENTOR=\"Oracle Corporation\"\nJAVA_VERSION=\"21\"\n",
+        )
+        .unwrap();
+        let j21 = probe_java_executable(&fake_java, false).unwrap();
+        assert_eq!(j21.info.major_version, 21);
+        assert_eq!(j21.info.vendor, "Oracle HotSpot");
+
+        std::fs::write(
+            dir.path().join("release"),
+            "IMPLEMENTOR=\"Eclipse Adoptium\"\nJAVA_VERSION=\"25.0.2\"\n",
+        )
+        .unwrap();
+        let j25 = probe_java_executable(&fake_java, true).unwrap();
+        assert_eq!(j25.info.major_version, 25);
+        assert_eq!(j25.info.vendor, "Eclipse Temurin");
+        assert!(j25.info.managed);
+
+        std::fs::write(dir.path().join("release"), "JAVA_VERSION=\"1.8.0_401\"\n").unwrap();
+        let j8 = probe_java_executable(&fake_java, false).unwrap();
+        assert_eq!(j8.info.major_version, 8);
     }
 
     #[test]

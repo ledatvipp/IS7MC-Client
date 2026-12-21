@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
 import "@fontsource/anton/latin-400.css";
 import "@fontsource/anton/vietnamese-400.css";
 import "@fontsource/be-vietnam-pro/latin-400.css";
@@ -30,3 +31,10 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <App />
   </React.StrictMode>,
 );
+
+// Reveal the native window only after the obsidian preloader paints its first frame (zero white flash).
+if (typeof window !== "undefined") {
+  window.requestAnimationFrame(() => {
+    void invoke("show_main_window").catch(() => {});
+  });
+}

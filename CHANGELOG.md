@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
+
+## 0.7.3 — 2026-12-21
+
+### Windows Deep Optimization & Instant Obsidian/Amber Boot Preloader
+- **Zero-spawn Java discovery (`crates/classic-adapter/src/lib.rs`):** parses `<java_home>/release` (`JAVA_VERSION`, `IMPLEMENTOR`) directly in `probe_java_executable()` before falling back to `java.exe -version` (`CREATE_NO_WINDOW`). On Windows with JDK 8/21/25, startup now spawns **0 `java.exe` and 0 `conhost.exe` processes (even hidden)** and `classic-adapter` tests dropped from `1.15s` → **`0.03s`**.
+- **Single-instance guard & D-drive WebView2 cache (`apps/desktop/src-tauri/src/lib.rs`, `Cargo.toml`, `apps/desktop/src-tauri/Cargo.toml`):**
+  - Win32 `CreateMutexW` (`Local\IS7MC_LD_CLIENT_SINGLE_INSTANCE`) prevents duplicate launcher instances (restores & focuses the existing `"IS7MC Client"` window and exits immediately; bypass with `IS7MC_ALLOW_MULTI=1`).
+  - Routes `WEBVIEW2_USER_DATA_FOLDER` to `<data_root>/webview2` on `D:\` so `C:\` never accumulates browser cache.
+- **Instant CSP-safe boot preloader & zero white flash (`apps/desktop/index.html`, `main.tsx`, `App.tsx`, `tauri.conf.json`):**
+  - Added critical inline HTML/CSS preloader (zero inline `<script>`, complies with `script-src 'self'`) featuring the obsidian grid, amber radial glow, rotating hexagonal ring, `IS7MC CLIENT`, and GPU-composited progress bar (`prefers-reduced-motion` aware).
+  - Starts window hidden (`"visible": false`, `#08090D`) and invokes `show_main_window` on first `requestAnimationFrame` (with 450ms Rust fallback) to eliminate WebView2 white flash; removes `#boot-preloader` from the DOM after `loadAll()` completes (`min 320ms`, `2200ms` safety cap).
+- **Render & startup polish (`App.tsx`, `styles.css`):** deferred background `checkUpdate()` by `1200ms`, added `decoding="async"` on images, and added `content-visibility: auto` on `.version-list` and `.news-list-scroll`.
+- **Verification:** `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`, `fmt = 0`, `clippy -D warnings = 0`, **57/57 Rust tests PASS** (`parses_jdk_release_file_without_spawning_java` added), release `ld-client-desktop.exe` **`6,220,288` bytes** (SHA-256 `EC37091B3216ACCA3F5E3C1CE81B0DD3C9A87F232721171410ECE5A1896E8984`), PE Subsystem `2` (`WINDOWS_GUI`), **`0` `java.exe`/`conhost.exe` spawned**, **0 visible console windows**, single-instance verified (`COUNT=1`), `<data_root>\webview2` verified, cold start **`358 ms`**, idle WS **`31.2 MiB`**.
+- **Captures:** [desktop-preloader-v11-verified.png](docs/QA/runs/m1-20261220/desktop-preloader-v11-verified.png) & [desktop-home-v11-verified.png](docs/QA/runs/m1-20261220/desktop-home-v11-verified.png).
+
 ## 0.7.2 — 2026-12-21
 
 ### Bottom-Right Dock Utilities, No Maximize Button & `www.is7mc.net`
