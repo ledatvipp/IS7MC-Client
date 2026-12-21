@@ -124,15 +124,22 @@ pub fn parse_sha256_sums(contents: &str, asset_name: &str) -> Option<String> {
 }
 
 fn build_client() -> LauncherResult<reqwest::Client> {
-    reqwest::Client::builder()
+    static UPDATER_HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(cli) = UPDATER_HTTP_CLIENT.get() {
+        return Ok(cli.clone());
+    }
+    let built = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
         .read_timeout(std::time::Duration::from_secs(30))
+        .pool_max_idle_per_host(2)
+        .pool_idle_timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::limited(5))
         .user_agent(concat!("IS7MC-Launcher/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| {
             LauncherError::new(ErrorCode::NetworkTimeout, "error.http_client_failed", true)
-        })
+        })?;
+    Ok(UPDATER_HTTP_CLIENT.get_or_init(|| built).clone())
 }
 
 async fn get_with_retry(

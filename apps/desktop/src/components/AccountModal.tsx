@@ -50,6 +50,7 @@ export function AccountModal({
   const [showClientIdConfig, setShowClientIdConfig] = useState(false);
   const [clientIdInput, setClientIdInput] = useState(msClientId ?? "");
   const pollTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   const stopPolling = () => {
     if (pollTimerRef.current !== null) {
@@ -59,7 +60,11 @@ export function AccountModal({
   };
 
   useEffect(() => {
-    return () => stopPolling();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopPolling();
+    };
   }, []);
 
   useEffect(() => {
@@ -78,6 +83,7 @@ export function AccountModal({
     pollTimerRef.current = window.setTimeout(async () => {
       try {
         const res = await onPollMicrosoft(opId);
+        if (!mountedRef.current) return;
         if (res.state === "pending" || res.state === "slow-down") {
           setPollStatus(
             lang === "vi"
@@ -93,6 +99,7 @@ export function AccountModal({
               : `Signed in as ${res.account?.display_name ?? ""}`,
           );
           await onMicrosoftComplete();
+          if (!mountedRef.current) return;
         } else {
           setAuthSession(null);
           setPollStatus(null);
@@ -101,6 +108,7 @@ export function AccountModal({
           );
         }
       } catch {
+        if (!mountedRef.current) return;
         setAuthSession(null);
         setPollStatus(null);
         setErrorMsg(t(lang, "error.ms_oauth_unreachable"));

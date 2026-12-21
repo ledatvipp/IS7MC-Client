@@ -556,11 +556,18 @@ pub async fn fetch_news_feed(cache_dir: Option<&Path>) -> NewsFeed {
     let releases_url = format!("https://api.github.com/repos/{repo}/releases?per_page=8");
     let changelog_url = format!("https://raw.githubusercontent.com/{repo}/main/CHANGELOG.md");
 
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(5))
-        .timeout(std::time::Duration::from_secs(8))
-        .user_agent(concat!("IS7MC-Launcher/", env!("CARGO_PKG_VERSION")))
-        .build();
+    static NEWS_HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let client = match NEWS_HTTP_CLIENT.get() {
+        Some(cli) => Ok(cli.clone()),
+        None => reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(8))
+            .pool_max_idle_per_host(2)
+            .pool_idle_timeout(std::time::Duration::from_secs(30))
+            .user_agent(concat!("IS7MC-Launcher/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map(|built| NEWS_HTTP_CLIENT.get_or_init(|| built).clone()),
+    };
 
     if let Ok(cli) = client {
         let discord_fut = async {

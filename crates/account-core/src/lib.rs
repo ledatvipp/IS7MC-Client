@@ -338,11 +338,38 @@ impl std::fmt::Debug for PendingDeviceCode {
     }
 }
 
+const MAX_PENDING_AUTH_ENTRIES: usize = 8;
+
 #[derive(Clone, Debug)]
 enum BrowserAuthState {
     Pending { expires_at: DateTime<Utc> },
     Complete(AccountSummary),
     Failed { phase: String, error: LauncherError },
+}
+
+fn prune_pending_browser(map: &mut HashMap<Uuid, BrowserAuthState>, now: DateTime<Utc>) {
+    map.retain(|_, state| match state {
+        BrowserAuthState::Pending { expires_at } => *expires_at > now,
+        BrowserAuthState::Complete(_) | BrowserAuthState::Failed { .. } => false,
+    });
+    while map.len() >= MAX_PENDING_AUTH_ENTRIES {
+        if let Some(key) = map.keys().next().copied() {
+            map.remove(&key);
+        } else {
+            break;
+        }
+    }
+}
+
+fn prune_pending_codes(map: &mut HashMap<Uuid, PendingDeviceCode>, now: DateTime<Utc>) {
+    map.retain(|_, entry| entry.expires_at > now);
+    while map.len() >= MAX_PENDING_AUTH_ENTRIES {
+        if let Some(key) = map.keys().next().copied() {
+            map.remove(&key);
+        } else {
+            break;
+        }
+    }
 }
 
 fn generate_pkce_pair() -> (String, String) {
@@ -506,13 +533,21 @@ impl AccountBroker {
     }
 
     fn http_client() -> LauncherResult<reqwest::Client> {
-        reqwest::Client::builder()
+        static SHARED_HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> =
+            std::sync::OnceLock::new();
+        if let Some(cli) = SHARED_HTTP_CLIENT.get() {
+            return Ok(cli.clone());
+        }
+        let built = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
+            .pool_max_idle_per_host(4)
+            .pool_idle_timeout(std::time::Duration::from_secs(30))
             .user_agent(concat!("IS7MC-Client/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|_| {
                 LauncherError::new(ErrorCode::NetworkTimeout, "error.http_client_failed", true)
-            })
+            })?;
+        Ok(SHARED_HTTP_CLIENT.get_or_init(|| built).clone())
     }
 
     async fn persist(&self, accounts: &[AccountSummary]) -> LauncherResult<()> {
@@ -599,11 +634,13 @@ impl AccountBroker {
         let auth_url = url.to_string();
 
         let expires_in_secs: u64 = 300;
-        let expires_at = Utc::now() + Duration::seconds(expires_in_secs as i64);
-        self.pending_browser
-            .lock()
-            .await
-            .insert(operation_id, BrowserAuthState::Pending { expires_at });
+        let now = Utc::now();
+        let expires_at = now + Duration::seconds(expires_in_secs as i64);
+        {
+            let mut map = self.pending_browser.lock().await;
+            prune_pending_browser(&mut map, now);
+            map.insert(operation_id, BrowserAuthState::Pending { expires_at });
+        }
 
         let pending_map = Arc::clone(&self.pending_browser);
         let secrets = Arc::clone(&self.secrets);
@@ -912,12 +949,15 @@ impl AccountBroker {
         let interval = body.interval.clamp(2, 60);
         let expires_in = body.expires_in.min(1800);
 
-        self.pending_codes.lock().await.insert(
+        let now = Utc::now();
+        let mut codes = self.pending_codes.lock().await;
+        prune_pending_codes(&mut codes, now);
+        codes.insert(
             operation_id,
             PendingDeviceCode {
                 device_code: body.device_code,
                 client_id,
-                expires_at: Utc::now() + Duration::seconds(expires_in as i64),
+                expires_at: now + Duration::seconds(expires_in as i64),
                 interval_secs: interval,
             },
         );
@@ -1676,5 +1716,59 @@ mod tests {
         let html = build_oauth_html_response(true, "OK", "Done");
         assert!(html.starts_with("HTTP/1.1 200 OK"));
         assert!(html.contains("IS7MC LAUNCHER"));
+    }
+
+    #[test]
+    fn prune_stale_pending_entries_bounds_memory() {
+        let now = Utc::now();
+        let mut browser = HashMap::new();
+        // Add expired and completed entries plus more than the cap of active entries.
+        browser.insert(
+            Uuid::new_v4(),
+            BrowserAuthState::Pending {
+                expires_at: now - Duration::seconds(10),
+            },
+        );
+        browser.insert(
+            Uuid::new_v4(),
+            BrowserAuthState::Failed {
+                phase: "expired".to_string(),
+                error: LauncherError::new(ErrorCode::AuthExpired, "error.ms_code_expired", true),
+            },
+        );
+        for _ in 0..(MAX_PENDING_AUTH_ENTRIES + 4) {
+            browser.insert(
+                Uuid::new_v4(),
+                BrowserAuthState::Pending {
+                    expires_at: now + Duration::seconds(120),
+                },
+            );
+        }
+        prune_pending_browser(&mut browser, now);
+        assert!(browser.len() < MAX_PENDING_AUTH_ENTRIES);
+
+        let mut codes = HashMap::new();
+        codes.insert(
+            Uuid::new_v4(),
+            PendingDeviceCode {
+                device_code: "old".to_string(),
+                client_id: "cid".to_string(),
+                expires_at: now - Duration::seconds(1),
+                interval_secs: 5,
+            },
+        );
+        for i in 0..(MAX_PENDING_AUTH_ENTRIES + 3) {
+            codes.insert(
+                Uuid::new_v4(),
+                PendingDeviceCode {
+                    device_code: format!("code-{i}"),
+                    client_id: "cid".to_string(),
+                    expires_at: now + Duration::seconds(120),
+                    interval_secs: 5,
+                },
+            );
+        }
+        prune_pending_codes(&mut codes, now);
+        assert!(codes.len() < MAX_PENDING_AUTH_ENTRIES);
     }
 }

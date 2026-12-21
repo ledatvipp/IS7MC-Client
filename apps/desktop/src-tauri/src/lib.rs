@@ -232,26 +232,34 @@ async fn open_external_url(url: String) -> Result<(), LauncherError> {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
         use std::process::Stdio;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let _ = std::process::Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", &url])
+        let mut cmd = tokio::process::Command::new("rundll32.exe");
+        cmd.args(["url.dll,FileProtocolHandler", &url])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
+            .creation_flags(CREATE_NO_WINDOW);
+        if let Ok(mut child) = cmd.spawn() {
+            tauri::async_runtime::spawn(async move {
+                let _ = child.wait().await;
+            });
+        }
     }
     #[cfg(target_os = "linux")]
     {
         use std::process::Stdio;
-        let _ = std::process::Command::new("xdg-open")
+        if let Ok(mut child) = tokio::process::Command::new("xdg-open")
             .arg(&url)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn();
+            .spawn()
+        {
+            tauri::async_runtime::spawn(async move {
+                let _ = child.wait().await;
+            });
+        }
     }
     Ok(())
 }
@@ -264,26 +272,34 @@ async fn open_instance_folder(
     let dir = state.core.resolve_instance_game_dir(profile_id).await?;
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
         use std::process::Stdio;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let _ = std::process::Command::new("explorer.exe")
-            .arg(&dir)
+        let mut cmd = tokio::process::Command::new("explorer.exe");
+        cmd.arg(&dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
+            .creation_flags(CREATE_NO_WINDOW);
+        if let Ok(mut child) = cmd.spawn() {
+            tauri::async_runtime::spawn(async move {
+                let _ = child.wait().await;
+            });
+        }
     }
     #[cfg(target_os = "linux")]
     {
         use std::process::Stdio;
-        let _ = std::process::Command::new("xdg-open")
+        if let Ok(mut child) = tokio::process::Command::new("xdg-open")
             .arg(&dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn();
+            .spawn()
+        {
+            tauri::async_runtime::spawn(async move {
+                let _ = child.wait().await;
+            });
+        }
     }
     Ok(dir.to_string_lossy().to_string())
 }
@@ -417,8 +433,14 @@ pub fn run() {
             });
             tauri::async_runtime::spawn(async move {
                 core_for_setup.spawn_background_runtime_discovery();
-                while let Ok(ev) = rx.recv().await {
-                    let _ = handle.emit("launcher://event", ev);
+                loop {
+                    match rx.recv().await {
+                        Ok(ev) => {
+                            let _ = handle.emit("launcher://event", ev);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
                 }
             });
             let _ = app.get_webview_window("main");

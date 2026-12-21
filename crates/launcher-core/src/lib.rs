@@ -94,7 +94,7 @@ struct InnerState {
     running_session_id: Option<Uuid>,
     last_preview: Option<CachePreview>,
     last_status_probe: Option<std::time::Instant>,
-    running_child: Option<tokio::process::Child>,
+    running_stop_tx: Option<tokio::sync::oneshot::Sender<()>>,
     official_mc_dir: Option<PathBuf>,
     official_versions: Vec<String>,
     cached_hardware: Option<HardwareProfile>,
@@ -108,6 +108,8 @@ pub struct LauncherOrchestrator {
     state: Mutex<InnerState>,
     events_tx: broadcast::Sender<OperationEvent>,
     platform: PlatformInfo,
+    started_at: std::time::Instant,
+    last_progress_ms: std::sync::atomic::AtomicU64,
 }
 
 impl LauncherOrchestrator {
@@ -228,7 +230,7 @@ impl LauncherOrchestrator {
                 running_session_id: None,
                 last_preview: None,
                 last_status_probe: None,
-                running_child: None,
+                running_stop_tx: None,
                 official_mc_dir,
                 official_versions,
                 cached_hardware: None,
@@ -237,6 +239,8 @@ impl LauncherOrchestrator {
             }),
             events_tx,
             platform,
+            started_at: std::time::Instant::now(),
+            last_progress_ms: std::sync::atomic::AtomicU64::new(0),
         }))
     }
 
@@ -901,6 +905,32 @@ impl LauncherOrchestrator {
         Ok(ev)
     }
 
+    /// Throttles high-frequency download callbacks so we avoid spawning thousands of tasks
+    /// and flooding WebView IPC while always forwarding `0` and completion (`done >= total`).
+    fn should_emit_progress(&self, done: u64, total: u64) -> bool {
+        if done == 0 || done >= total {
+            let now_ms = self.started_at.elapsed().as_millis() as u64;
+            self.last_progress_ms
+                .store(now_ms, std::sync::atomic::Ordering::Relaxed);
+            return true;
+        }
+        let now_ms = self.started_at.elapsed().as_millis() as u64;
+        let prev = self
+            .last_progress_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if now_ms.saturating_sub(prev) < 80 {
+            return false;
+        }
+        self.last_progress_ms
+            .compare_exchange(
+                prev,
+                now_ms,
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            )
+            .is_ok()
+    }
+
     async fn emit_progress(
         &self,
         op_id: Uuid,
@@ -989,6 +1019,9 @@ impl LauncherOrchestrator {
                     false,
                     &cancel,
                     move |phase, cur, total| {
+                        if !this_prog.should_emit_progress(cur, total) {
+                            return;
+                        }
                         let t = Arc::clone(&this_prog);
                         let p = phase.to_string();
                         tokio::spawn(async move {
@@ -1032,6 +1065,9 @@ impl LauncherOrchestrator {
                             pvp_modules_owned.as_deref(),
                             &cancel_mods,
                             move |cur, total| {
+                                if !this_mods.should_emit_progress(cur, total) {
+                                    return;
+                                }
                                 let t = Arc::clone(&this_mods);
                                 tokio::spawn(async move {
                                     t.emit_progress(
@@ -1062,6 +1098,9 @@ impl LauncherOrchestrator {
                         &existing_j,
                         &cancel_j,
                         move |cur, total, _msg| {
+                            if !this_java.should_emit_progress(cur, total) {
+                                return;
+                            }
                             let t = Arc::clone(&this_java);
                             tokio::spawn(async move {
                                 t.emit_progress(
@@ -1209,6 +1248,9 @@ impl LauncherOrchestrator {
                         &existing_runtimes,
                         &cancel,
                         move |cur, total, _| {
+                            if !this_j25.should_emit_progress(cur, total) {
+                                return;
+                            }
                             let t = Arc::clone(&this_j25);
                             tokio::spawn(async move {
                                 t.emit_progress(
@@ -1231,6 +1273,9 @@ impl LauncherOrchestrator {
                         true,
                         &cancel,
                         move |phase, cur, total| {
+                            if !this_dl.should_emit_progress(cur, total) {
+                                return;
+                            }
                             let t = Arc::clone(&this_dl);
                             let p = phase.to_string();
                             tokio::spawn(async move {
@@ -1420,12 +1465,14 @@ impl LauncherOrchestrator {
             }
         };
 
-        // Mark Playing and spawn exit watcher.
+        // Mark Playing and spawn event-driven exit watcher (0% polling CPU, reaps child cleanly).
+        let mut child = child;
         let pid = child.id();
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
         {
             let mut st = self.state.lock().await;
             st.running_session_id = Some(session_id);
-            st.running_child = Some(child);
+            st.running_stop_tx = Some(stop_tx);
             let playing_ev = OperationEvent {
                 schema: CONTRACT_SCHEMA_VERSION,
                 operation_id: op_id,
@@ -1448,70 +1495,60 @@ impl LauncherOrchestrator {
             let _ = self.events_tx.send(playing_ev);
         }
 
-        // Background exit watcher (polls gently without locking state during gameplay).
         let watcher = Arc::clone(self);
         tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-                let exited = {
-                    let mut st = watcher.state.lock().await;
-                    if st.running_session_id != Some(session_id) {
-                        return;
-                    }
-                    match st.running_child.as_mut() {
-                        Some(c) => match c.try_wait() {
-                            Ok(Some(status)) => {
-                                st.running_child = None;
-                                st.running_session_id = None;
-                                st.active_op = None;
-                                Some((status.success(), status.code()))
-                            }
-                            Ok(None) => None,
-                            Err(_) => {
-                                st.running_child = None;
-                                st.running_session_id = None;
-                                st.active_op = None;
-                                Some((false, None))
-                            }
-                        },
-                        None => return,
-                    }
-                };
-                if let Some((ok, exit_code)) = exited {
-                    let _ = pid;
-                    let (msg_key, err_code) = if ok {
-                        ("state.completed", ErrorCode::Unknown)
-                    } else if launched_engine == Engine::Native {
-                        native_adapter::map_horizon_exit_code(exit_code)
-                    } else {
-                        ("error.engine_crash", ErrorCode::EngineCrash)
-                    };
-                    let ev = OperationEvent {
-                        schema: CONTRACT_SCHEMA_VERSION,
-                        operation_id: op_id,
-                        generation: gen,
-                        sequence: 100,
-                        kind: EventKind::Terminal,
-                        state: if ok {
-                            OperationState::Completed
-                        } else {
-                            OperationState::Failed
-                        },
-                        phase: "exited".to_string(),
-                        bytes_received: 0,
-                        bytes_verified: 0,
-                        bytes_total: 0,
-                        message_key: msg_key.to_string(),
-                        terminal: true,
-                        error: if ok {
-                            None
-                        } else {
-                            Some(LauncherError::new(err_code, msg_key, true))
-                        },
-                    };
-                    let _ = watcher.events_tx.send(ev);
-                    return;
+            let outcome = tokio::select! {
+                res = child.wait() => match res {
+                    Ok(status) => Some((status.success(), status.code())),
+                    Err(_) => Some((false, None)),
+                },
+                _ = stop_rx => {
+                    let _ = child.kill().await;
+                    let _ = child.wait().await;
+                    None
                 }
+            };
+            {
+                let mut st = watcher.state.lock().await;
+                if st.running_session_id == Some(session_id) {
+                    st.running_stop_tx = None;
+                    st.running_session_id = None;
+                    st.active_op = None;
+                }
+            }
+            if let Some((ok, exit_code)) = outcome {
+                let _ = pid;
+                let (msg_key, err_code) = if ok {
+                    ("state.completed", ErrorCode::Unknown)
+                } else if launched_engine == Engine::Native {
+                    native_adapter::map_horizon_exit_code(exit_code)
+                } else {
+                    ("error.engine_crash", ErrorCode::EngineCrash)
+                };
+                let ev = OperationEvent {
+                    schema: CONTRACT_SCHEMA_VERSION,
+                    operation_id: op_id,
+                    generation: gen,
+                    sequence: 100,
+                    kind: EventKind::Terminal,
+                    state: if ok {
+                        OperationState::Completed
+                    } else {
+                        OperationState::Failed
+                    },
+                    phase: "exited".to_string(),
+                    bytes_received: 0,
+                    bytes_verified: 0,
+                    bytes_total: 0,
+                    message_key: msg_key.to_string(),
+                    terminal: true,
+                    error: if ok {
+                        None
+                    } else {
+                        Some(LauncherError::new(err_code, msg_key, true))
+                    },
+                };
+                let _ = watcher.events_tx.send(ev);
             }
         });
 
@@ -1554,12 +1591,15 @@ impl LauncherOrchestrator {
                 true,
             ));
         }
-        let mut st = self.state.lock().await;
-        if let Some(mut child) = st.running_child.take() {
-            let _ = child.kill().await;
+        let stop_tx = {
+            let mut st = self.state.lock().await;
+            st.running_session_id = None;
+            st.active_op = None;
+            st.running_stop_tx.take()
+        };
+        if let Some(tx) = stop_tx {
+            let _ = tx.send(());
         }
-        st.running_session_id = None;
-        st.active_op = None;
         Ok(())
     }
 

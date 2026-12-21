@@ -1,10 +1,295 @@
 //! Versioned FFI/JNI bridge surface for the Android ARM64 Jetpack Compose shell (`apps/android`).
-//! Never panics across FFI boundaries; never exposes raw pointers or credentials.
+//! Routes bounded UTF-8 JSON commands into a shared `LauncherOrchestrator` backed by a compact
+//! 2-thread Tokio runtime, never panics across FFI boundaries, and never exposes raw pointers or
+//! credentials to the JVM layer.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
 
-use launcher_contracts::{ErrorCode, LauncherError, CONTRACT_SCHEMA_VERSION};
+use account_core::InMemorySecretStore;
+use content_store::DataLayout;
+use launcher_contracts::{
+    Engine, ErrorCode, Language, LauncherError, LauncherResult, ProfilePatch,
+    CONTRACT_SCHEMA_VERSION,
+};
+use launcher_core::LauncherOrchestrator;
+use serde::Serialize;
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+const MAX_PAYLOAD_BYTES: usize = 256 * 1024;
+
+struct HostInstance {
+    data_dir: PathBuf,
+    runtime: tokio::runtime::Runtime,
+    core: Arc<LauncherOrchestrator>,
+}
+
+fn host_slot() -> &'static Mutex<Option<HostInstance>> {
+    static HOST: OnceLock<Mutex<Option<HostInstance>>> = OnceLock::new();
+    HOST.get_or_init(|| Mutex::new(None))
+}
+
+fn init_host(data_dir: PathBuf, ms_client_id: Option<String>) -> LauncherResult<bool> {
+    if data_dir.as_os_str().is_empty() {
+        return Err(LauncherError::new(
+            ErrorCode::Unknown,
+            "error.invalid_data_dir",
+            false,
+        ));
+    }
+
+    let mut guard = host_slot()
+        .lock()
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.lock_poisoned", false))?;
+
+    if let Some(ref existing) = *guard {
+        if existing.data_dir == data_dir {
+            return Ok(false);
+        }
+    }
+
+    let layout = DataLayout::new(&data_dir)?;
+    let secrets = Arc::new(InMemorySecretStore::default());
+    let core = LauncherOrchestrator::open_with(layout, secrets, ms_client_id)?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("is7mc-android-core")
+        .enable_all()
+        .build()
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.runtime_init_failed", false))?;
+
+    *guard = Some(HostInstance {
+        data_dir,
+        runtime,
+        core,
+    });
+    Ok(true)
+}
+
+fn with_host<T, F>(f: F) -> LauncherResult<T>
+where
+    F: FnOnce(&tokio::runtime::Runtime, &Arc<LauncherOrchestrator>) -> LauncherResult<T>,
+{
+    let guard = host_slot()
+        .lock()
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.lock_poisoned", false))?;
+    let Some(ref host) = *guard else {
+        return Err(LauncherError::new(
+            ErrorCode::RuntimeUnsupported,
+            "error.android_core_not_initialized",
+            true,
+        ));
+    };
+    f(&host.runtime, &host.core)
+}
+
+fn shutdown_host() -> LauncherResult<()> {
+    let mut guard = host_slot()
+        .lock()
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.lock_poisoned", false))?;
+    if let Some(host) = guard.take() {
+        drop(host.core);
+        host.runtime.shutdown_background();
+    }
+    Ok(())
+}
+
+fn ok_json<T: Serialize>(data: &T) -> String {
+    match serde_json::to_value(data) {
+        Ok(val) => json!({ "ok": true, "data": val }).to_string(),
+        Err(_) => make_error_json(ErrorCode::Unknown, "error.serialize_failed"),
+    }
+}
+
+fn make_error_json(code: ErrorCode, key: &str) -> String {
+    let err = LauncherError::new(code, key, false);
+    json!({ "ok": false, "error": err }).to_string()
+}
+
+fn err_to_json(err: LauncherError) -> String {
+    json!({ "ok": false, "error": err }).to_string()
+}
+
+fn parse_uuid(val: &Value, field: &str) -> LauncherResult<Uuid> {
+    let raw = val
+        .get(field)
+        .and_then(Value::as_str)
+        .ok_or_else(|| LauncherError::new(ErrorCode::Unknown, "error.missing_field", false))?;
+    Uuid::parse_str(raw)
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.invalid_uuid", false))
+}
+
+fn dispatch_command(val: &Value) -> String {
+    let cmd = val.get("command").and_then(Value::as_str).unwrap_or("");
+    let res = match cmd {
+        "handshake" => {
+            let initialized = host_slot().lock().map(|g| g.is_some()).unwrap_or(false);
+            return json!({
+                "ok": true,
+                "schema": CONTRACT_SCHEMA_VERSION,
+                "launcher_version": env!("CARGO_PKG_VERSION"),
+                "engine_targets": ["native", "classic"],
+                "initialized": initialized,
+            })
+            .to_string();
+        }
+        "init" => {
+            let Some(dir_str) = val
+                .get("data_dir")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                return make_error_json(ErrorCode::Unknown, "error.invalid_data_dir");
+            };
+            let ms_client_id = val
+                .get("ms_client_id")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            init_host(PathBuf::from(dir_str), ms_client_id).map(|created| {
+                json!({
+                    "initialized": true,
+                    "created": created,
+                    "schema": CONTRACT_SCHEMA_VERSION,
+                })
+            })
+        }
+        "get_snapshot" => {
+            with_host(|rt, core| Ok(rt.block_on(core.get_snapshot()))).and_then(|s| {
+                serde_json::to_value(s).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "list_versions" => {
+            let engine = match val.get("engine").and_then(Value::as_str) {
+                Some("native") => Some(Engine::Native),
+                Some("classic") => Some(Engine::Classic),
+                _ => None,
+            };
+            let include_snapshots = val
+                .get("include_snapshots")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            with_host(|rt, core| {
+                let mut entries = rt.block_on(core.list_versions(engine));
+                if !include_snapshots {
+                    entries.retain(|e| !e.is_snapshot);
+                }
+                Ok(entries)
+            })
+            .and_then(|e| {
+                serde_json::to_value(e).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "create_offline_profile" => {
+            let name = val.get("name").and_then(Value::as_str).unwrap_or("");
+            with_host(|rt, core| rt.block_on(core.create_offline_profile(name))).and_then(|a| {
+                serde_json::to_value(a).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "select_account" => match parse_uuid(val, "account_id") {
+            Ok(id) => with_host(|rt, core| rt.block_on(core.select_account(id))).and_then(|s| {
+                serde_json::to_value(s).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            }),
+            Err(e) => Err(e),
+        },
+        "remove_account" => {
+            let confirm = val.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+            match parse_uuid(val, "account_id") {
+                Ok(id) => with_host(|rt, core| rt.block_on(core.remove_account(id, confirm)))
+                    .map(|_| json!({ "removed": true })),
+                Err(e) => Err(e),
+            }
+        }
+        "save_profile" => {
+            let profile_id = match parse_uuid(val, "profile_id") {
+                Ok(id) => id,
+                Err(e) => return err_to_json(e),
+            };
+            let expected_generation = val
+                .get("expected_generation")
+                .and_then(Value::as_u64)
+                .unwrap_or(1);
+            let patch_val = val
+                .get("patch")
+                .cloned()
+                .unwrap_or(Value::Object(Default::default()));
+            let patch: ProfilePatch = match serde_json::from_value(patch_val) {
+                Ok(p) => p,
+                Err(_) => return make_error_json(ErrorCode::Unknown, "error.invalid_patch"),
+            };
+            with_host(|rt, core| {
+                rt.block_on(core.save_profile(profile_id, patch, expected_generation))
+            })
+            .and_then(|r| {
+                serde_json::to_value(r).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "set_language" => {
+            let lang = match val.get("language").and_then(Value::as_str) {
+                Some("en") => Language::En,
+                Some("vi") => Language::Vi,
+                _ => return make_error_json(ErrorCode::Unknown, "error.invalid_language"),
+            };
+            with_host(|rt, core| rt.block_on(core.set_language(lang))).and_then(|s| {
+                serde_json::to_value(s).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "get_server_status" => {
+            let force = val.get("force").and_then(Value::as_bool).unwrap_or(false);
+            with_host(|rt, core| Ok(rt.block_on(core.get_server_status(force)))).and_then(|s| {
+                serde_json::to_value(s).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "cache_preview" => {
+            with_host(|rt, core| Ok(rt.block_on(core.cache_preview()))).and_then(|p| {
+                serde_json::to_value(p).map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                })
+            })
+        }
+        "cache_cleanup" => {
+            let confirm = val.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+            match parse_uuid(val, "preview_id") {
+                Ok(id) => with_host(|rt, core| rt.block_on(core.cache_cleanup(id, confirm)))
+                    .and_then(|r| {
+                        serde_json::to_value(r).map_err(|_| {
+                            LauncherError::new(ErrorCode::Unknown, "error.serialize_failed", false)
+                        })
+                    }),
+                Err(e) => Err(e),
+            }
+        }
+        "shutdown" => shutdown_host().map(|_| json!({ "shutdown": true })),
+        _ => {
+            return make_error_json(
+                ErrorCode::VersionUnsupported,
+                "error.android_command_pending_bridge",
+            );
+        }
+    };
+
+    match res {
+        Ok(data) => ok_json(&data),
+        Err(err) => err_to_json(err),
+    }
+}
 
 /// Returns the contract schema version spoken by this native core library.
 #[no_mangle]
@@ -30,25 +315,13 @@ pub unsafe extern "C" fn is7mc_core_dispatch_json(input_ptr: *const c_char) -> *
         let Ok(raw) = cstr.to_str() else {
             return make_error_json(ErrorCode::Unknown, "error.invalid_utf8");
         };
-        if raw.len() > 256 * 1024 {
+        if raw.len() > MAX_PAYLOAD_BYTES {
             return make_error_json(ErrorCode::Unknown, "error.payload_too_large");
         }
-        let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        let Ok(val) = serde_json::from_str::<Value>(raw) else {
             return make_error_json(ErrorCode::Unknown, "error.invalid_json");
         };
-        let cmd = val.get("command").and_then(|v| v.as_str()).unwrap_or("");
-        match cmd {
-            "handshake" => serde_json::json!({
-                "ok": true,
-                "schema": CONTRACT_SCHEMA_VERSION,
-                "engine_targets": ["native", "classic"]
-            })
-            .to_string(),
-            _ => make_error_json(
-                ErrorCode::VersionUnsupported,
-                "error.android_command_pending_bridge",
-            ),
-        }
+        dispatch_command(&val)
     });
 
     let body =
@@ -71,14 +344,18 @@ pub unsafe extern "C" fn is7mc_core_free_string(ptr: *mut c_char) {
     }
 }
 
-fn make_error_json(code: ErrorCode, key: &str) -> String {
-    let err = LauncherError::new(code, key, false);
-    serde_json::json!({ "ok": false, "error": err }).to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[allow(unsafe_code)]
+    fn call_json(payload: &Value) -> Value {
+        let req = CString::new(payload.to_string()).unwrap();
+        let ptr = unsafe { is7mc_core_dispatch_json(req.as_ptr()) };
+        let text = unsafe { CStr::from_ptr(ptr).to_str().unwrap().to_owned() };
+        unsafe { is7mc_core_free_string(ptr) };
+        serde_json::from_str(&text).unwrap()
+    }
 
     #[test]
     #[allow(unsafe_code)]
@@ -89,10 +366,88 @@ mod tests {
         unsafe { is7mc_core_free_string(null_res) };
         assert!(s.contains("\"ok\":false"));
 
-        let req = CString::new(r#"{"command":"handshake"}"#).unwrap();
-        let ok_res = unsafe { is7mc_core_dispatch_json(req.as_ptr()) };
-        let ok_s = unsafe { CStr::from_ptr(ok_res).to_str().unwrap().to_owned() };
-        unsafe { is7mc_core_free_string(ok_res) };
-        assert!(ok_s.contains("\"ok\":true"));
+        // Invalid UTF-8 rejected without panicking.
+        let bad_utf8: [u8; 3] = [0xff, 0xfe, 0x00];
+        let utf8_res = unsafe { is7mc_core_dispatch_json(bad_utf8.as_ptr().cast()) };
+        let utf8_s = unsafe { CStr::from_ptr(utf8_res).to_str().unwrap().to_owned() };
+        unsafe { is7mc_core_free_string(utf8_res) };
+        assert!(utf8_s.contains("error.invalid_utf8"));
+
+        // Payload over 256 KiB rejected cleanly.
+        let huge = format!(
+            "{{\"command\":\"handshake\",\"pad\":\"{}\"}}",
+            "a".repeat(MAX_PAYLOAD_BYTES + 16)
+        );
+        let huge_c = CString::new(huge).unwrap();
+        let huge_res = unsafe { is7mc_core_dispatch_json(huge_c.as_ptr()) };
+        let huge_s = unsafe { CStr::from_ptr(huge_res).to_str().unwrap().to_owned() };
+        unsafe { is7mc_core_free_string(huge_res) };
+        assert!(huge_s.contains("error.payload_too_large"));
+
+        let hs = call_json(&json!({ "command": "handshake" }));
+        assert_eq!(hs["ok"], true);
+        assert_eq!(hs["schema"], CONTRACT_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn full_android_core_lifecycle_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let init = call_json(&json!({
+            "command": "init",
+            "data_dir": dir.path().to_string_lossy(),
+        }));
+        assert_eq!(init["ok"], true, "{init}");
+
+        let snap = call_json(&json!({ "command": "get_snapshot" }));
+        assert_eq!(snap["ok"], true, "{snap}");
+        let profile_id = snap["data"]["profiles"][0]["profile_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        let versions = call_json(&json!({ "command": "list_versions", "engine": "classic" }));
+        assert_eq!(versions["ok"], true, "{versions}");
+        assert!(versions["data"].as_array().unwrap().len() >= 2);
+
+        let bad_user = call_json(&json!({ "command": "create_offline_profile", "name": "a" }));
+        assert_eq!(bad_user["ok"], false, "{bad_user}");
+
+        let created = call_json(&json!({
+            "command": "create_offline_profile",
+            "name": "IS7Android",
+        }));
+        assert_eq!(created["ok"], true, "{created}");
+        let acct_id = created["data"]["account_id"].as_str().unwrap().to_string();
+
+        let selected = call_json(&json!({
+            "command": "select_account",
+            "account_id": acct_id,
+        }));
+        assert_eq!(selected["ok"], true, "{selected}");
+        let generation = selected["data"]["generation"].as_u64().unwrap();
+
+        let saved = call_json(&json!({
+            "command": "save_profile",
+            "profile_id": profile_id,
+            "expected_generation": generation,
+            "patch": {
+                "engine": "classic",
+                "target_version": "1.21.11",
+                "flavor": "optimized-fabric",
+                "pvp_preset": "pvp-fps",
+            },
+        }));
+        assert_eq!(saved["ok"], true, "{saved}");
+        assert_eq!(saved["data"]["profile"]["pvp_preset"], "pvp-fps");
+
+        let lang = call_json(&json!({ "command": "set_language", "language": "en" }));
+        assert_eq!(lang["ok"], true, "{lang}");
+        assert_eq!(lang["data"]["language"], "en");
+
+        let preview = call_json(&json!({ "command": "cache_preview" }));
+        assert_eq!(preview["ok"], true, "{preview}");
+
+        let bye = call_json(&json!({ "command": "shutdown" }));
+        assert_eq!(bye["ok"], true, "{bye}");
     }
 }

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Launcher Memory/CPU Leak Elimination & Android ARM64 Client Foundation
+- **Zero-polling game exit watcher & clean child reaping (`crates/launcher-core/src/lib.rs`, `apps/desktop/src-tauri/src/lib.rs`):**
+  - Replaced the `800ms` polling loop (`child.try_wait()`) with event-driven `tokio::select!` on `child.wait()` + `oneshot` stop signal (`running_stop_tx`), eliminating idle CPU polling during gameplay and preventing zombie handles when stopping a game.
+  - Added async `child.wait()` reaping for `open_external_url` and `open_instance_folder` processes.
+  - Fixed Tauri broadcast listener exiting permanently on `RecvError::Lagged(_)`.
+- **Throttled progress & shared bounded resources (`crates/launcher-core/src/lib.rs`, `news_feed.rs`, `updater.rs`, `crates/account-core/src/lib.rs`):**
+  - Added `80ms` atomic throttle (`should_emit_progress`) before all 5 download progress `tokio::spawn` callbacks (always forwarding `0` and completion).
+  - Reused shared `OnceLock<reqwest::Client>` pools with bounded idle connections/timeouts across `AccountBroker`, `news_feed`, and `updater`.
+  - Pruned stale/expired entries and capped `pending_browser` / `pending_codes` maps at `8` entries in `account-core` (`prune_stale_pending_entries_bounds_memory`).
+- **Frontend leak & idle CPU/GPU fixes (`apps/desktop/src/App.tsx`, `AccountModal.tsx`, `styles.css`, `App.test.tsx`):**
+  - Patched non-terminal `onEvent` progress updates in-place instead of calling `getSnapshot()` on every event; guarded `getSnapshot()` with `snapshotInFlightRef` and `disposed` cleanup.
+  - Added `copyIpTimerRef` cleanup, `mountedRef` guard in `AccountModal` OAuth polling, and `visibilitychange` + running-game pause (`.app-paused` pauses animations/transitions and `BlurWord` interval / `ShowcaseDeck` rotation).
+- **Android ARM64 Client foundation (`crates/android-jni`, `apps/android`):**
+  - Upgraded `crates/android-jni` to route bounded UTF-8 JSON commands (`handshake`, `init`, `get_snapshot`, `list_versions`, `create_offline_profile`, `select_account`, `remove_account`, `save_profile`, `set_language`, `get_server_status`, `cache_preview`, `cache_cleanup`, `shutdown`) into `LauncherOrchestrator` on a compact 2-thread Tokio runtime (`is7mc-android-core`), with full `catch_unwind` FFI guards and unit tests.
+  - Added NDK C JNI shim (`is7mc_jni_bridge.c` + `CMakeLists.txt`), updated Gradle/Manifest, implemented clean Kotlin MVVM (`LauncherModels`, `LauncherRepository` with `Dispatchers.IO` + atomic persistence, `LauncherViewModel`), Compose sheets (`HomeScreen`, `VersionSheet`, `AccountSheet`, `SettingsSheet`), and leak-safe `EngineHostActivity` (`SurfaceView` lifecycle).
+  - Android Gradle APK build & physical ARM64 QA remain `BLOCKED / NOT_RUN` on this host (Android SDK/NDK/Gradle not installed).
+- **Verification:** `pnpm typecheck = 0`, `vitest 8/8 PASS`, `pnpm build = 0` (`3.59s`), `cargo fmt --all -- --check = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0` (zero warnings), **`68/68` Rust workspace tests PASS** (1 ignored live Modrinth test), `cargo check -p ld-client-desktop = 0`.
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
 ## 0.9.0 — 2026-12-21

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import backdropTutien from "./assets/backdrop-tutien.jpg";
 import is7mcLogo from "./assets/is7mc-logo.png";
@@ -56,6 +56,11 @@ export function App() {
   const [hasUpdate, setHasUpdate] = useState(false);
   const [authShakeKey, setAuthShakeKey] = useState(0);
   const [authShaking, setAuthShaking] = useState(false);
+  const [isHidden, setIsHidden] = useState(
+    () => typeof document !== "undefined" && document.visibilityState === "hidden",
+  );
+  const copyIpTimerRef = useRef<number | null>(null);
+  const snapshotInFlightRef = useRef(false);
 
   const loadAll = useCallback(async () => {
     const [snap, vers] = await Promise.all([
@@ -64,6 +69,19 @@ export function App() {
     ]);
     setSnapshot(snap);
     setVersions(vers);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibility = () => setIsHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (copyIpTimerRef.current !== null) {
+        window.clearTimeout(copyIpTimerRef.current);
+        copyIpTimerRef.current = null;
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -116,32 +134,56 @@ export function App() {
 
     void loadAll().finally(scheduleDismiss);
 
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     void launcherApi
       .onEvent((ev) => {
+        if (disposed) return;
         if (ev.error) setError(ev.error);
-        void launcherApi.getSnapshot().then(setSnapshot);
+        if (!ev.terminal && ev.state !== "playing") {
+          setSnapshot((prev) =>
+            prev ? { ...prev, active_operation: ev } : prev,
+          );
+          return;
+        }
+        if (snapshotInFlightRef.current) return;
+        snapshotInFlightRef.current = true;
+        void launcherApi
+          .getSnapshot()
+          .then((fresh) => {
+            if (!disposed) setSnapshot(fresh);
+          })
+          .finally(() => {
+            snapshotInFlightRef.current = false;
+          });
       })
       .then((fn) => {
-        unlisten = fn;
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       });
     void launcherApi
       .getServerStatus(true)
-      .then((status) =>
-        setSnapshot((prev) => (prev ? { ...prev, server_status: status } : prev)),
-      )
+      .then((status) => {
+        if (!disposed) {
+          setSnapshot((prev) => (prev ? { ...prev, server_status: status } : prev));
+        }
+      })
       .catch(() => {});
     // Defer background GitHub update check so initial startup render stays instant.
     const updateTimer = window.setTimeout(() => {
       void launcherApi
         .checkUpdate()
         .then((offer) => {
-          if (offer?.available) setHasUpdate(true);
+          if (!disposed && offer?.available) setHasUpdate(true);
         })
         .catch(() => {});
     }, 1200);
 
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
       window.clearTimeout(safetyTimer);
       window.clearTimeout(updateTimer);
@@ -159,8 +201,10 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [authShaking, authShakeKey]);
 
+  const uiPaused = isHidden || Boolean(snapshot?.running_session_id);
+
   useEffect(() => {
-    if (modal !== "none") return;
+    if (modal !== "none" || uiPaused) return;
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -178,7 +222,7 @@ export function App() {
       window.clearInterval(interval);
       if (fadeTimer !== undefined) window.clearTimeout(fadeTimer);
     };
-  }, [modal]);
+  }, [modal, uiPaused]);
 
   const lang: Language = snapshot?.settings.language ?? "vi";
   const words = lang === "en" ? HERO_WORDS_EN : HERO_WORDS_VI;
@@ -254,7 +298,13 @@ export function App() {
     try {
       await navigator.clipboard.writeText(host);
       setCopiedIp(true);
-      window.setTimeout(() => setCopiedIp(false), 1800);
+      if (copyIpTimerRef.current !== null) {
+        window.clearTimeout(copyIpTimerRef.current);
+      }
+      copyIpTimerRef.current = window.setTimeout(() => {
+        setCopiedIp(false);
+        copyIpTimerRef.current = null;
+      }, 1800);
     } catch {
       // Clipboard may be restricted in headless test environments.
     }
@@ -283,7 +333,7 @@ export function App() {
         : "Vanilla";
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${uiPaused ? "app-paused" : ""}`}>
       {/* ── Architectural Obsidian Backdrop (Website-IS7MC) ── */}
       <div className="backdrop-layers" aria-hidden="true">
         <img src={backdropTutien} alt="" className="backdrop-img" decoding="async" />
@@ -604,7 +654,7 @@ export function App() {
             <ShowcaseDeck
               serverStatus={status}
               lang={lang}
-              pausedExternally={modal !== "none"}
+              pausedExternally={modal !== "none" || uiPaused}
               onCopyIp={() => void handleCopyIp()}
               onOpenExternal={(url) => void launcherApi.openExternalUrl(url)}
             />

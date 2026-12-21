@@ -4041,6 +4041,14 @@ a:focus-visible {
   color: #6ee7b7;
 }
 
+/* ── Pause Animations When Hidden or Playing (0% idle GPU/CPU) ── */
+
+.app-shell.app-paused,
+.app-shell.app-paused * {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
 /* ── Reduced Motion ── */
 
 @media (prefers-reduced-motion: reduce) {

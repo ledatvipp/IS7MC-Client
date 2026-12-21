@@ -503,4 +503,74 @@ describe("IS7MC Desktop UI", () => {
       ),
     );
   });
+
+  it("patches non-terminal progress events in-place without refetching snapshot and pauses when hidden", async () => {
+    const { launcherApi } = await import("../api");
+    let emitEvent: ((ev: any) => void) | undefined;
+    vi.mocked(launcherApi.onEvent).mockImplementation(async (cb) => {
+      emitEvent = cb;
+      return () => {};
+    });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("CHƠI NGAY")).toBeInTheDocument());
+    const callsAfterBoot = vi.mocked(launcherApi.getSnapshot).mock.calls.length;
+
+    // Non-terminal download progress updates progress UI without calling getSnapshot().
+    emitEvent?.({
+      schema: 1,
+      operation_id: "op-1",
+      generation: 1,
+      sequence: 2,
+      kind: "progress",
+      state: "downloading",
+      phase: "downloading_mods",
+      bytes_received: 5,
+      bytes_verified: 5,
+      bytes_total: 10,
+      message_key: "phase.downloading_mods",
+      terminal: false,
+    });
+    await waitFor(() => expect(screen.getByText(/50%/)).toBeInTheDocument());
+    expect(vi.mocked(launcherApi.getSnapshot).mock.calls.length).toBe(callsAfterBoot);
+
+    // Terminal event triggers a fresh snapshot fetch.
+    emitEvent?.({
+      schema: 1,
+      operation_id: "op-1",
+      generation: 1,
+      sequence: 100,
+      kind: "terminal",
+      state: "completed",
+      phase: "exited",
+      bytes_received: 10,
+      bytes_verified: 10,
+      bytes_total: 10,
+      message_key: "state.completed",
+      terminal: true,
+    });
+    await waitFor(() =>
+      expect(vi.mocked(launcherApi.getSnapshot).mock.calls.length).toBe(callsAfterBoot + 1),
+    );
+
+    // Hiding the document pauses all launcher animations/timers via .app-paused.
+    const originalVis = Object.getOwnPropertyDescriptor(document, "visibilityState");
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() =>
+      expect(document.querySelector(".app-shell")).toHaveClass("app-paused"),
+    );
+    if (originalVis) {
+      Object.defineProperty(document, "visibilityState", originalVis);
+    } else {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "visible",
+      });
+    }
+    fireEvent(document, new Event("visibilitychange"));
+  });
 });

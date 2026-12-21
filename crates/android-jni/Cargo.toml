@@ -11,5 +11,14 @@ crate-type = ["rlib", "cdylib"]
 workspace = true
 
 [dependencies]
+account-core = { path = "../account-core" }
+content-store = { path = "../content-store" }
 launcher-contracts = { path = "../launcher-contracts" }
+launcher-core = { path = "../launcher-core" }
+serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
