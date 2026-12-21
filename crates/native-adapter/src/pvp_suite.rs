@@ -1,10 +1,11 @@
 //! 1:1 native Rust PvP & FPS Boost suite configuration adapter for IS7 Horizon.
 //!
-//! Writes ONLY official Horizon client-side options in `horizon-extras.txt` and `options.txt`
-//! (verified directly against `engines/horizon/crates/horizon-client-render/src/{pvp.rs,extras.rs,settings.rs}`).
+//! Writes ONLY official Horizon client-side options in `horizon-extras.txt`, `horizon-graphics.txt`,
+//! and `options.txt` (verified directly against
+//! `engines/horizon/crates/horizon-client-render/src/{pvp.rs,extras.rs,graphics.rs,settings.rs}`).
 //! 100% anti-cheat clean: zero gameplay automation, zero reach changes, zero packet modification.
 //! Always performs non-destructive atomic merges so user edits (`hudPlace:*`, `lastShaderPack`,
-//! `fov`, `key_*`, `soundCategory_*`, etc.) are preserved intact.
+//! `pickedShaderPack`, `graphicsApi`, `fov`, `key_*`, `soundCategory_*`, etc.) are preserved intact.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -12,6 +13,7 @@ use std::path::Path;
 use launcher_contracts::{default_modules_for_preset, ErrorCode, LauncherError, LauncherResult};
 
 pub const HORIZON_EXTRAS_FILE: &str = "horizon-extras.txt";
+pub const HORIZON_GRAPHICS_FILE: &str = "horizon-graphics.txt";
 pub const MINECRAFT_OPTIONS_FILE: &str = "options.txt";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +21,7 @@ pub struct HorizonPvpSuiteConfig {
     pub preset: String,
     pub enabled_modules: Vec<String>,
     pub extras_entries: BTreeMap<&'static str, String>,
+    pub graphics_entries: BTreeMap<&'static str, String>,
     pub options_entries: BTreeMap<&'static str, String>,
 }
 
@@ -27,6 +30,7 @@ pub struct AppliedPvpSuite {
     pub preset: String,
     pub enabled_count: usize,
     pub extras_keys_written: usize,
+    pub graphics_keys_written: usize,
     pub options_keys_written: usize,
 }
 
@@ -47,7 +51,13 @@ pub fn resolve_horizon_pvp_suite(
     let has = |m: &str| active.contains(m);
     let vanilla_clean = preset == "vanilla-clean" && custom_modules.is_none();
 
-    let fps_opt = !vanilla_clean && (has("fps-core") || has("extra-culling") || has("fast-load"));
+    let fps_core = !vanilla_clean && has("fps-core");
+    let extra_culling = !vanilla_clean && has("extra-culling");
+    let network_krypton = !vanilla_clean && has("network-krypton");
+    let fast_load = !vanilla_clean && has("fast-load");
+    let totem_kit = !vanilla_clean && has("totem-kit");
+    let shaders_iris = !vanilla_clean && has("shaders-iris");
+    let fps_opt = fps_core || extra_culling || fast_load;
     let hud_suite = !vanilla_clean && has("hud-suite");
     let custom_crosshair = !vanilla_clean && has("custom-crosshair");
     let low_fire = !vanilla_clean && has("low-fire");
@@ -65,8 +75,8 @@ pub fn resolve_horizon_pvp_suite(
 
     // Performance & stability extras (never alters gameplay rules).
     ex.insert("hideBlockParticles", b(fps_opt));
-    ex.insert("uiSoundReserve", b(fps_opt));
-    ex.insert("autoReconnect", b(fps_opt));
+    ex.insert("uiSoundReserve", b(network_krypton));
+    ex.insert("autoReconnect", b(network_krypton));
 
     // HUD Suite (1:1 parity with AxolotlClient / EvergreenHUD / Uku's Armor HUD / FPS Display).
     // All widgets read client state only and never send extra packets.
@@ -81,7 +91,7 @@ pub fn resolve_horizon_pvp_suite(
     ex.insert("hudArmourPercent", b(hud_suite));
     ex.insert("hudEffects", b(hud_suite));
     ex.insert("hudEffectsCorner", "top_right".to_string());
-    ex.insert("hudHeld", b(hud_suite));
+    ex.insert("hudHeld", b(hud_suite || totem_kit));
     ex.insert("hudHeldCorner", "bottom_right".to_string());
     ex.insert("hudPing", b(hud_suite));
     ex.insert("hudPingCorner", "top_left".to_string());
@@ -152,7 +162,10 @@ pub fn resolve_horizon_pvp_suite(
         "shieldSize",
         if low_fire { "70" } else { "100" }.to_string(),
     );
-    ex.insert("totemSize", if low_fire { "60" } else { "100" }.to_string());
+    ex.insert(
+        "totemSize",
+        if low_fire || totem_kit { "60" } else { "100" }.to_string(),
+    );
 
     // Hit Color flash & numeric enchantments ("Sharpness 5").
     ex.insert("hit", b(hit_color));
@@ -179,6 +192,7 @@ pub fn resolve_horizon_pvp_suite(
     ex.insert("chatCompact", b(chat_qol));
     ex.insert("chatCopy", b(chat_qol));
     ex.insert("chatSearch", b(chat_qol));
+    ex.insert("chatAnimation", b(chat_qol));
 
     // Dynamic Lights (1:1 parity with LambDynamicLights).
     ex.insert("dynamicLights", b(dynamic_lights));
@@ -193,6 +207,44 @@ pub fn resolve_horizon_pvp_suite(
     ex.insert("combatRules", "false".to_string());
     ex.insert("sneakSnap", b(legacy_18));
     ex.insert("legacyCrouchPose", b(legacy_18));
+
+    // Horizon native graphics & culling stack (`horizon-graphics.txt`, verified against
+    // `engines/horizon/crates/horizon-client-render/src/graphics.rs`).
+    let mut gfx: BTreeMap<&'static str, String> = BTreeMap::new();
+    gfx.insert(
+        "entityCulling",
+        if fps_core { "async" } else { "off" }.to_string(),
+    );
+    gfx.insert(
+        "particleCulling",
+        if fps_core { "async" } else { "off" }.to_string(),
+    );
+    gfx.insert(
+        "gpuCulling",
+        if fps_core { "auto" } else { "off" }.to_string(),
+    );
+    gfx.insert("caveCulling", "true".to_string());
+    gfx.insert("batchTranslucent", "true".to_string());
+    gfx.insert(
+        "parallelTick",
+        if fps_core { "auto" } else { "off" }.to_string(),
+    );
+    gfx.insert("framePacing", "efficient".to_string());
+    gfx.insert(
+        "leafCulling",
+        if extra_culling { "hidden" } else { "off" }.to_string(),
+    );
+    gfx.insert("blockEntityCacheSigns", "true".to_string());
+    gfx.insert(
+        "blockEntityCacheShulkerBoxes",
+        b(extra_culling || totem_kit),
+    );
+    gfx.insert("blockEntityCacheChests", b(extra_culling));
+    gfx.insert("blockEntityCacheDecoratedPots", b(extra_culling));
+    gfx.insert("blockEntityCacheBells", b(extra_culling));
+    gfx.insert("blockEntityCacheBanners", b(extra_culling));
+    gfx.insert("blockEntityCacheCopperGolemStatues", b(extra_culling));
+    gfx.insert("shadowCache", b(shaders_iris));
 
     // Vanilla `options.txt` entries synced alongside `horizon-extras.txt`.
     let mut opt: BTreeMap<&'static str, String> = BTreeMap::new();
@@ -211,6 +263,7 @@ pub fn resolve_horizon_pvp_suite(
         preset: preset.to_string(),
         enabled_modules,
         extras_entries: ex,
+        graphics_entries: gfx,
         options_entries: opt,
     }
 }
@@ -261,8 +314,9 @@ fn write_text_atomic(path: &Path, content: &str) -> LauncherResult<()> {
     Ok(())
 }
 
-/// Applies the resolved 1:1 PvP & FPS Boost suite directly to `game_dir/horizon-extras.txt`
-/// and `game_dir/options.txt` atomically without overwriting unrelated user settings.
+/// Applies the resolved 1:1 PvP & FPS Boost suite directly to `game_dir/horizon-extras.txt`,
+/// `game_dir/horizon-graphics.txt`, and `game_dir/options.txt` atomically without overwriting
+/// unrelated user settings.
 pub fn apply_horizon_pvp_suite(
     game_dir: &Path,
     preset: &str,
@@ -277,6 +331,11 @@ pub fn apply_horizon_pvp_suite(
     let merged_extras = merge_colon_kv_text(&existing_extras, &cfg.extras_entries);
     write_text_atomic(&extras_path, &merged_extras)?;
 
+    let graphics_path = game_dir.join(HORIZON_GRAPHICS_FILE);
+    let existing_graphics = std::fs::read_to_string(&graphics_path).unwrap_or_default();
+    let merged_graphics = merge_colon_kv_text(&existing_graphics, &cfg.graphics_entries);
+    write_text_atomic(&graphics_path, &merged_graphics)?;
+
     let options_path = game_dir.join(MINECRAFT_OPTIONS_FILE);
     let existing_options = std::fs::read_to_string(&options_path).unwrap_or_default();
     let merged_options = merge_colon_kv_text(&existing_options, &cfg.options_entries);
@@ -286,6 +345,7 @@ pub fn apply_horizon_pvp_suite(
         preset: cfg.preset,
         enabled_count: cfg.enabled_modules.len(),
         extras_keys_written: cfg.extras_entries.len(),
+        graphics_keys_written: cfg.graphics_entries.len(),
         options_keys_written: cfg.options_entries.len(),
     })
 }
@@ -309,6 +369,40 @@ mod tests {
         );
         assert_eq!(
             fps.extras_entries.get("combatRules").map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            fps.graphics_entries
+                .get("entityCulling")
+                .map(String::as_str),
+            Some("async")
+        );
+        assert_eq!(
+            fps.graphics_entries
+                .get("particleCulling")
+                .map(String::as_str),
+            Some("async")
+        );
+        assert_eq!(
+            fps.graphics_entries.get("gpuCulling").map(String::as_str),
+            Some("auto")
+        );
+        assert_eq!(
+            fps.graphics_entries.get("parallelTick").map(String::as_str),
+            Some("auto")
+        );
+        assert_eq!(
+            fps.graphics_entries.get("leafCulling").map(String::as_str),
+            Some("hidden")
+        );
+        assert_eq!(
+            fps.graphics_entries
+                .get("blockEntityCacheChests")
+                .map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            fps.graphics_entries.get("shadowCache").map(String::as_str),
             Some("false")
         );
         assert_eq!(
@@ -367,6 +461,10 @@ mod tests {
         );
         assert_eq!(
             pvp.options_entries.get("toggleSprint").map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            pvp.extras_entries.get("chatAnimation").map(String::as_str),
             Some("true")
         );
         assert_eq!(
@@ -430,17 +528,116 @@ mod tests {
             Some("1.0")
         );
         assert_eq!(
+            clean
+                .graphics_entries
+                .get("entityCulling")
+                .map(String::as_str),
+            Some("off")
+        );
+        assert_eq!(
+            clean
+                .graphics_entries
+                .get("leafCulling")
+                .map(String::as_str),
+            Some("off")
+        );
+        assert_eq!(
+            clean
+                .graphics_entries
+                .get("blockEntityCacheShulkerBoxes")
+                .map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            clean
+                .graphics_entries
+                .get("shadowCache")
+                .map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
             clean.options_entries.get("particles").map(String::as_str),
             Some("0")
         );
     }
 
     #[test]
-    fn merges_horizon_extras_and_options_without_clobbering_user_edits() {
+    fn resolves_isolated_totem_network_and_shader_modules() {
+        let totem = resolve_horizon_pvp_suite("fps-boost", Some(&["totem-kit".to_string()]));
+        assert_eq!(
+            totem.extras_entries.get("hudHeld").map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            totem.extras_entries.get("totemSize").map(String::as_str),
+            Some("60")
+        );
+        assert_eq!(
+            totem
+                .extras_entries
+                .get("autoReconnect")
+                .map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            totem
+                .graphics_entries
+                .get("blockEntityCacheShulkerBoxes")
+                .map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            totem
+                .graphics_entries
+                .get("blockEntityCacheChests")
+                .map(String::as_str),
+            Some("false")
+        );
+
+        let net = resolve_horizon_pvp_suite("fps-boost", Some(&["network-krypton".to_string()]));
+        assert_eq!(
+            net.extras_entries.get("autoReconnect").map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            net.extras_entries.get("uiSoundReserve").map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            net.extras_entries
+                .get("hideBlockParticles")
+                .map(String::as_str),
+            Some("false")
+        );
+
+        let shader = resolve_horizon_pvp_suite("fps-boost", Some(&["shaders-iris".to_string()]));
+        assert_eq!(
+            shader
+                .graphics_entries
+                .get("shadowCache")
+                .map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            shader
+                .graphics_entries
+                .get("entityCulling")
+                .map(String::as_str),
+            Some("off")
+        );
+    }
+
+    #[test]
+    fn merges_horizon_extras_graphics_and_options_without_clobbering_user_edits() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join(HORIZON_EXTRAS_FILE),
             "hudPlace:fps,0.1,0.1,120\nlastShaderPack:BSL_v8.zip\nlowFire:0\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join(HORIZON_GRAPHICS_FILE),
+            "pickedShaderPack:BSL_v8.zip\ngraphicsApi:vulkan\nentityCulling:off\n",
         )
         .unwrap();
         std::fs::write(
@@ -451,13 +648,23 @@ mod tests {
 
         let applied = apply_horizon_pvp_suite(dir.path(), "pvp-fps", None).unwrap();
         assert!(applied.extras_keys_written > 20);
+        assert_eq!(applied.graphics_keys_written, 16);
         assert_eq!(applied.options_keys_written, 4);
 
         let extras = std::fs::read_to_string(dir.path().join(HORIZON_EXTRAS_FILE)).unwrap();
         assert!(extras.contains("hudPlace:fps,0.1,0.1,120"));
         assert!(extras.contains("lastShaderPack:BSL_v8.zip"));
         assert!(extras.contains("lowFire:40"));
+        assert!(extras.contains("chatAnimation:true"));
         assert_eq!(extras.matches("lowFire:").count(), 1);
+
+        let gfx = std::fs::read_to_string(dir.path().join(HORIZON_GRAPHICS_FILE)).unwrap();
+        assert!(gfx.contains("pickedShaderPack:BSL_v8.zip"));
+        assert!(gfx.contains("graphicsApi:vulkan"));
+        assert!(gfx.contains("entityCulling:async"));
+        assert!(gfx.contains("leafCulling:hidden"));
+        assert!(gfx.contains("gpuCulling:auto"));
+        assert_eq!(gfx.matches("entityCulling:").count(), 1);
 
         let opts = std::fs::read_to_string(dir.path().join(MINECRAFT_OPTIONS_FILE)).unwrap();
         assert!(opts.contains("fov:0.5"));

@@ -112,7 +112,7 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     descVi: "Render nhanh, giảm RAM, ẩn thực thể sau tường.",
     descEn: "Faster rendering, lower RAM & hidden entity culling.",
     fabricLabel: "Sodium · Extra · Lithium · FerriteCore · Dynamic FPS · EntityCulling",
-    rustLabel: "Rust Native · Particles Decreased · Hide Block Particles",
+    rustLabel: "Rust Native · EntityCulling & ParticleCulling (async) · GPU Culling · Parallel Tick",
   },
   {
     id: "extra-culling",
@@ -122,7 +122,7 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     descVi: "Cắt mặt khối thừa & bỏ vòng lặp client không cần thiết.",
     descEn: "Skips hidden block faces & redundant client ticks.",
     fabricLabel: "MoreCulling · BadOptimizations",
-    rustLabel: "Rust Native · Hi-Z & MDI Terrain Culling",
+    rustLabel: "Rust Native · LeafCulling (hidden) · 7× BlockEntity Cache",
   },
   {
     id: "network-krypton",
@@ -132,7 +132,7 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     descVi: "Giảm CPU xử lý gói tin & ổn định ping khi PvP.",
     descEn: "Lower packet overhead & steadier multiplayer pacing.",
     fabricLabel: "Krypton",
-    rustLabel: "Rust Native · Auto-Reconnect & UI Sound Reserve",
+    rustLabel: "Rust Native · Tokio Netcode · Auto-Reconnect · UI Sound Reserve",
   },
   {
     id: "fast-load",
@@ -222,10 +222,10 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     group: "qol",
     nameVi: "Fullbright (Nhìn Đêm)",
     nameEn: "Fullbright",
-    descVi: "Sáng rõ hang động/đêm tối, bật tắt nhanh bằng phím G.",
-    descEn: "Bright caves & nights toggled quickly with G.",
+    descVi: "Sáng rõ hang động/đêm tối (phím G). Trên server multiplayer, Horizon tự tắt để tuân thủ fair-play.",
+    descEn: "Bright caves & nights toggled with G (held off on remote multiplayer for fair play on Horizon).",
     fabricLabel: "Gamma Utils",
-    rustLabel: "Rust Native · fullbright",
+    rustLabel: "Rust Native · fullbright (G · SP/LAN)",
     keybindHint: "G",
   },
   {
@@ -236,7 +236,7 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     descVi: "Phóng to 4× mượt mà, tự giảm độ nhạy chuột khi giữ phím C.",
     descEn: "Smooth 4× zoom with auto sensitivity scaling on C.",
     fabricLabel: "AxolotlClient Zoom",
-    rustLabel: "Rust Native · zoomLevel:4",
+    rustLabel: "Rust Native · Built-in Smooth Zoom (C · 4×)",
     keybindHint: "C",
   },
   {
@@ -247,7 +247,7 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     descVi: "Hiện bão hòa thức ăn, kéo chuột mượt, avatar chat & gộp tin lặp.",
     descEn: "Saturation preview, mouse tweaks, chat heads & compact chat.",
     fabricLabel: "AppleSkin · Mouse Tweaks · Chat Heads",
-    rustLabel: "Rust Native · Chat QoL (Timestamp/Copy/Ctrl+F)",
+    rustLabel: "Rust Native · Chat QoL (Timestamp/Compact/Copy/Ctrl+F/Anim)",
   },
   {
     id: "totem-kit",
@@ -257,7 +257,7 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     descVi: "Đếm totem, xem nhanh shulker box & menu cấu hình mod.",
     descEn: "Totem pop counter, shulker previews & Mod Menu.",
     fabricLabel: "TotemCounter · ShulkerBoxTooltip · Mod Menu",
-    rustLabel: "Rust Native · Held Item Count",
+    rustLabel: "Rust Native · Held/Totem Count · Totem 60% · Shulker Cache",
   },
   {
     id: "dynamic-lights",
@@ -277,7 +277,7 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     descVi: "Cài Iris Shaders trên Fabric (Horizon có sẵn bộ shader riêng).",
     descEn: "Installs Iris Shaders on Fabric (Horizon ships native shaders).",
     fabricLabel: "Iris Shaders",
-    rustLabel: "Rust Native · Built-in Shader Packs",
+    rustLabel: "Rust Native · Built-in Shaders · shadowCache",
   },
 ];
 
