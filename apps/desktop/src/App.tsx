@@ -20,6 +20,7 @@ import type {
   LauncherSnapshot,
   ProfilePatch,
   PvpPresetId,
+  UpdateOffer,
 } from "./types";
 
 const HERO_WORDS_VI = ["chinh phục", "sinh tồn", "tu tiên", "đột phá"] as const;
@@ -53,7 +54,11 @@ export function App() {
   const [copiedIp, setCopiedIp] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
   const [wordExiting, setWordExiting] = useState(false);
-  const [hasUpdate, setHasUpdate] = useState(false);
+  const [updateOffer, setUpdateOffer] = useState<UpdateOffer | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [updateStatusNote, setUpdateStatusNote] = useState<string | null>(null);
+  const [updateIsError, setUpdateIsError] = useState(false);
   const [authShakeKey, setAuthShakeKey] = useState(0);
   const [authShaking, setAuthShaking] = useState(false);
   const [isHidden, setIsHidden] = useState(
@@ -177,7 +182,7 @@ export function App() {
       void launcherApi
         .checkUpdate()
         .then((offer) => {
-          if (!disposed && offer?.available) setHasUpdate(true);
+          if (!disposed) setUpdateOffer(offer);
         })
         .catch(() => {});
     }, 1200);
@@ -310,6 +315,74 @@ export function App() {
     }
   };
 
+  const currentVersion = snapshot?.launcher_version ?? "0.9.0";
+  const hasUpdate = Boolean(updateOffer?.available && updateOffer.target_version);
+
+  const handleCheckUpdate = useCallback(
+    async (silent = false): Promise<UpdateOffer> => {
+      if (!silent) {
+        setCheckingUpdate(true);
+        setUpdateIsError(false);
+      }
+      try {
+        const offer = await launcherApi.checkUpdate();
+        setUpdateOffer(offer);
+        if (!silent) {
+          setUpdateStatusNote(
+            offer.available && offer.target_version
+              ? lang === "vi"
+                ? `Có bản mới từ GitHub: v${offer.target_version} (${offer.channel})`
+                : `GitHub update available: v${offer.target_version} (${offer.channel})`
+              : lang === "vi"
+                ? `Đang dùng bản mới nhất v${offer.current_version} (${offer.channel})`
+                : `Up to date: v${offer.current_version} (${offer.channel})`,
+          );
+        }
+        return offer;
+      } catch (err) {
+        if (!silent) {
+          setUpdateIsError(true);
+          setUpdateStatusNote(
+            lang === "vi"
+              ? "Không thể kết nối GitHub Releases để kiểm tra cập nhật."
+              : "Could not reach GitHub Releases to check for updates.",
+          );
+        }
+        throw err;
+      } finally {
+        if (!silent) setCheckingUpdate(false);
+      }
+    },
+    [lang],
+  );
+
+  const handleApplyUpdate = useCallback(
+    async (offer: UpdateOffer): Promise<void> => {
+      setApplyingUpdate(true);
+      setUpdateIsError(false);
+      setUpdateStatusNote(null);
+      try {
+        await launcherApi.applyLauncherUpdate(offer);
+        setUpdateStatusNote(
+          lang === "vi"
+            ? "Đã tải, xác thực SHA-256 và đang khởi động lại launcher..."
+            : "Verified SHA-256 and restarting updated launcher...",
+        );
+      } catch (err) {
+        setUpdateIsError(true);
+        setUpdateStatusNote(
+          lang === "vi"
+            ? "Cập nhật tự động thất bại — hãy kiểm tra SHA-256 hoặc tải từ GitHub."
+            : "Auto-update failed — please verify SHA-256 or download from GitHub.",
+        );
+        throw err;
+      } finally {
+        setApplyingUpdate(false);
+      }
+    },
+    [lang],
+  );
+
   const handleSpotlight = (e: React.MouseEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
@@ -364,13 +437,38 @@ export function App() {
           <span className="brand-wordmark">IS7MC</span>
           <button
             type="button"
-            className="version-pill-btn"
+            className={`version-pill-btn ${hasUpdate ? "is-update-ready" : ""}`}
             onClick={() => setModal("news")}
-            title={lang === "vi" ? "Xem tin tức & changelog" : "View news & changelog"}
-            aria-label={`v${snapshot?.launcher_version ?? "0.8.1"} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`}
+            title={
+              hasUpdate
+                ? lang === "vi"
+                  ? `Có bản cập nhật mới v${updateOffer?.target_version} — nhấn để xem & cập nhật`
+                  : `Update v${updateOffer?.target_version} available — click to view & update`
+                : lang === "vi"
+                  ? "Xem tin tức & changelog"
+                  : "View news & changelog"
+            }
+            aria-label={
+              hasUpdate
+                ? `v${currentVersion} → v${updateOffer?.target_version} — ${lang === "vi" ? "Cập nhật mới" : "Update available"}`
+                : `v${currentVersion} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`
+            }
           >
-            <span className="version-pill-dot" aria-hidden="true" />
-            <span>v{snapshot?.launcher_version ?? "0.8.1"}</span>
+            {hasUpdate && <span className="version-pill-sheen" aria-hidden="true" />}
+            {hasUpdate ? (
+              <svg className="version-pill-spark" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 20h14" />
+              </svg>
+            ) : (
+              <span className="version-pill-dot" aria-hidden="true" />
+            )}
+            <span className={hasUpdate ? "version-pill-delta" : undefined}>
+              {hasUpdate
+                ? `v${currentVersion} → v${updateOffer?.target_version}`
+                : `v${currentVersion}`}
+            </span>
             <span className={`version-pill-tag ${hasUpdate ? "has-update" : ""}`}>
               {hasUpdate
                 ? lang === "vi"
@@ -761,9 +859,15 @@ export function App() {
       {modal === "news" && (
         <NewsOverlay
           lang={lang}
+          currentVersion={currentVersion}
+          updateOffer={updateOffer}
+          checkingUpdate={checkingUpdate}
+          applyingUpdate={applyingUpdate}
+          updateStatusNote={updateStatusNote}
+          updateIsError={updateIsError}
           onFetchFeed={() => launcherApi.getNewsFeed()}
-          onCheckUpdate={() => launcherApi.checkUpdate()}
-          onApplyUpdate={(offer) => launcherApi.applyLauncherUpdate(offer)}
+          onCheckUpdate={() => handleCheckUpdate(false)}
+          onApplyUpdate={(offer) => handleApplyUpdate(offer)}
           onOpenExternal={(url) => launcherApi.openExternalUrl(url)}
           onClose={() => setModal("none")}
         />
@@ -831,8 +935,14 @@ export function App() {
           onCachePreview={() => launcherApi.cachePreview()}
           onCacheClean={(previewId) => launcherApi.cacheCleanup(previewId, true)}
           onExportDiag={(consent) => launcherApi.exportDiagnostics(consent)}
-          onCheckUpdate={() => launcherApi.checkUpdate()}
-          onApplyUpdate={(offer) => launcherApi.applyLauncherUpdate(offer)}
+          currentVersion={currentVersion}
+          updateOffer={updateOffer}
+          checkingUpdate={checkingUpdate}
+          applyingUpdate={applyingUpdate}
+          updateStatusNote={updateStatusNote}
+          updateIsError={updateIsError}
+          onCheckUpdate={() => handleCheckUpdate(false)}
+          onApplyUpdate={(offer) => handleApplyUpdate(offer)}
           onOpenExternal={(url) => launcherApi.openExternalUrl(url)}
           onClose={() => setModal("none")}
         />

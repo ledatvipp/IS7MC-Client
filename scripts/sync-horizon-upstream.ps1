@@ -4,7 +4,8 @@ param(
     [switch]$SkipVerify,
     [switch]$RunTests,
     [switch]$Build,
-    [switch]$Strip
+    [switch]$Strip,
+    [switch]$AutoCommitAndPush
 )
 
 $ErrorActionPreference = "Stop"
@@ -137,4 +138,16 @@ if ($Build) {
     }
     $hash = (Get-FileHash $dstExe -Algorithm SHA256).Hash
     Write-Host "[IS7MC Sync] Rebuilt & verified $dstExe (SHA-256: $hash)"
+}
+
+if ($AutoCommitAndPush) {
+    $shortSha = (git -C $horizonDir rev-parse --short $latestSha).Trim()
+    Write-Host "[IS7MC Sync] Staging & pushing patch + upstream-pins.json to origin main..."
+    git -C $repoRoot add "patches/horizon/is7mc-branding-and-pack-security.patch" "upstream-pins.json"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    git -C $repoRoot commit -m "chore(native): sync Horizon upstream to $shortSha"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    git -C $repoRoot push origin main
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Write-Host "[IS7MC Sync] Pushed Horizon sync commit ($shortSha) to origin/main."
 }

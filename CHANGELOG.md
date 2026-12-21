@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Signature IS7MC Update Button & Near-Autonomous GitHub Auto-Merge
+- **Signature IS7MC Update UI (`apps/desktop/src/components/UpdateActionButton.tsx`, `App.tsx`, `NewsOverlay.tsx`, `SettingsModal.tsx`, `styles.css`, `App.test.tsx`):**
+  - Replaced the generic `+` footer button and buried Settings ghost button with a dedicated obsidian-gold architectural HUD component (`UpdateActionButton`) featuring corner brackets, 4 live states (`idle`/`up-to-date`, `checking` cyan scan, `available` molten-gold CTA with `SHA-256` badge and version delta `vX → vY`, and `applying` progress sweep), orbital-sync hover/spin icon, and clean error/status line.
+  - Hydrated update state once in `App.tsx` so Topbar (`version-pill-btn.is-update-ready` showing `vX → vY` + shimmer `CẬP NHẬT`), `NewsOverlay`, and `SettingsModal` share a single live source without duplicate API calls. All animations respect `.app-paused` and `prefers-reduced-motion`.
+  - **Verification:** `pnpm typecheck = 0`, `vitest 9/9 PASS` (including new hydrated update CTA test), `pnpm build = 0` (`1.96s`).
+- **Near-autonomous GitHub auto-merge (`.github/workflows/sync-horizon-upstream.yml`, `.github/workflows/auto-merge-prs.yml`, `.github/dependabot.yml`, `scripts/sync-horizon-upstream.ps1`):**
+  - Enabled native GitHub repo settings (`allow_auto_merge=true`, `allow_squash_merge=true`, `delete_branch_on_merge=true`, `can_approve_pull_request_reviews=true`) and created labels `auto-merge` and `horizon-sync`.
+  - Upgraded `sync-horizon-upstream.yml` to run every 6 hours with `merge_mode` (`pr-auto-merge` / `direct-main`), `dry_run`, upstream commit summary, automated conflict Issue creation/commenting (never touching `main`), `server_packs` + `horizon-game` verification, and automatic squash-merge.
+  - Added `auto-merge-prs.yml` (strictly same-repo PRs only, label `auto-merge`, trusted author allowlist: `github-actions[bot]`, `dependabot[bot]`, `app/dependabot`, `ledatvipp`) + `dependabot.yml` (grouped weekly updates for `cargo`, `npm`, `github-actions`) + `-AutoCommitAndPush` flag in `scripts/sync-horizon-upstream.ps1`.
+  - **Verification:** YAML validation passed for all 3 workflow/config files; `cargo fmt --all -- --check = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0`, **`68/68` Rust workspace tests PASS** (`1` ignored live Modrinth test).
+
 ### Android ARM64 Wireframe D-Pad, Mobile Controls & IS7 Horizon Upstream Sync + Pack Hardening
 - **Android ARM64 clean-room controls & Rust JNI config (`crates/android-jni/src/lib.rs`, `apps/android`):**
   - Added `"torch-dpad"` preset to `VALID_TOUCH_PRESETS` and added `save_android_mobile_config` / `get_android_mobile_config` + `mobile_renderers` (`auto`, `vulkan`, `zink`, `gl4es`, `ltw`) to `crates/android-jni` with strict validation, bounds clamping (`resolution_scale` 50–100%, `gyro_sensitivity` 0.2–3.0×, `virtual_mouse_speed` 0.4–2.5×), and atomic JSON persistence.

@@ -573,4 +573,41 @@ describe("IS7MC Desktop UI", () => {
     }
     fireEvent(document, new Event("visibilitychange"));
   });
+
+  it("renders signature update pill delta and hydrated UpdateActionButton inside NewsOverlay", async () => {
+    const { launcherApi } = await import("../api");
+    const mockOffer = {
+      offer_id: "offer-095",
+      available: true,
+      channel: "stable",
+      current_version: "0.7.0",
+      target_version: "0.9.5",
+      download_url: "https://github.com/ledatvipp/IS7MC-Client/releases/download/v0.9.5/ld-client-desktop.exe",
+      sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      release_url: "https://github.com/ledatvipp/IS7MC-Client/releases/tag/v0.9.5",
+      manifest_verified: true,
+      can_rollback: true,
+    };
+    vi.mocked(launcherApi.checkUpdate).mockResolvedValue(mockOffer);
+    vi.mocked(launcherApi.applyLauncherUpdate).mockResolvedValue(undefined);
+
+    render(<App />);
+    await waitFor(
+      () => {
+        const pill = document.querySelector(".version-pill-btn");
+        expect(pill).toHaveClass("is-update-ready");
+        expect(pill).toHaveTextContent("v0.7.0 → v0.9.5");
+        expect(pill).toHaveTextContent("CẬP NHẬT");
+      },
+      { timeout: 3000 },
+    );
+
+    fireEvent.click(document.querySelector(".version-pill-btn") as HTMLElement);
+    await waitFor(() => expect(screen.getByText("SHA-256")).toBeInTheDocument());
+    const updateBtn = screen.getByRole("button", { name: /Tải & Cập nhật v0\.9\.5/i });
+    fireEvent.click(updateBtn);
+    await waitFor(() =>
+      expect(launcherApi.applyLauncherUpdate).toHaveBeenCalledWith(mockOffer),
+    );
+  });
 });

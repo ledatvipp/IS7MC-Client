@@ -1,0 +1,70 @@
+name: Auto-Merge Trusted PRs
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge-pr:
+    if: >
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'auto-merge') &&
+      (
+        github.event.pull_request.user.login == 'github-actions[bot]' ||
+        github.event.pull_request.user.login == 'dependabot[bot]' ||
+        github.event.pull_request.user.login == 'app/dependabot' ||
+        github.event.pull_request.user.login == 'ledatvipp'
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable GitHub native auto-merge (squash)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --delete-branch || \
+            echo "Native auto-merge already armed or waiting for CI checks on PR #$PR_NUMBER."
+
+  merge-after-ci:
+    if: >
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Squash-merge eligible open auto-merge PRs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        shell: bash
+        run: |
+          PR_JSON=$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --head "$HEAD_BRANCH" \
+            --label auto-merge \
+            --json number,author,isCrossRepository,mergeable)
+          echo "$PR_JSON"
+          PR_NUMBERS=$(echo "$PR_JSON" | python3 -c '
+          import json, sys
+          allowed = {"github-actions[bot]", "dependabot[bot]", "app/dependabot", "ledatvipp"}
+          items = json.load(sys.stdin)
+          for pr in items:
+              if not pr.get("isCrossRepository") and pr.get("author", {}).get("login") in allowed:
+                  print(pr["number"])
+          ')
+          for pr in $PR_NUMBERS; do
+            echo "Merging trusted PR #$pr after CI success..."
+            gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --squash --delete-branch || \
+              gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash --delete-branch || \
+              echo "PR #$pr could not be merged automatically yet."
+          done

@@ -15,6 +15,7 @@ import type {
   PvpPresetId,
   UpdateOffer,
 } from "../types";
+import { UpdateActionButton } from "./UpdateActionButton";
 
 interface SettingsModalProps {
   lang: Language;
@@ -31,6 +32,12 @@ interface SettingsModalProps {
   onCachePreview: () => Promise<CachePreview>;
   onCacheClean: (previewId: string) => Promise<CacheCleanupResult>;
   onExportDiag: (consent: boolean) => Promise<DiagnosticsExportResult>;
+  currentVersion?: string;
+  updateOffer?: UpdateOffer | null;
+  checkingUpdate?: boolean;
+  applyingUpdate?: boolean;
+  updateStatusNote?: string | null;
+  updateIsError?: boolean;
   onCheckUpdate: () => Promise<UpdateOffer>;
   onApplyUpdate?: (offer: UpdateOffer) => Promise<void>;
   onOpenExternal?: (url: string) => Promise<void>;
@@ -94,6 +101,12 @@ export function SettingsModal({
   onCachePreview,
   onCacheClean,
   onExportDiag,
+  currentVersion = "0.9.0",
+  updateOffer: controlledOffer,
+  checkingUpdate: controlledChecking,
+  applyingUpdate: controlledApplying,
+  updateStatusNote: controlledNote,
+  updateIsError: controlledError,
   onCheckUpdate,
   onApplyUpdate,
   onOpenExternal,
@@ -117,8 +130,18 @@ export function SettingsModal({
   const [consent, setConsent] = useState(false);
   const [preview, setPreview] = useState<CachePreview | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
-  const [updateOffer, setUpdateOffer] = useState<UpdateOffer | null>(null);
-  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [localOffer, setLocalOffer] = useState<UpdateOffer | null>(null);
+  const [localChecking, setLocalChecking] = useState(false);
+  const [localApplying, setLocalApplying] = useState(false);
+  const [localUpdateNote, setLocalUpdateNote] = useState<string | null>(null);
+  const [localUpdateError, setLocalUpdateError] = useState(false);
+
+  const isUpdateControlled = controlledOffer !== undefined;
+  const effectiveOffer = isUpdateControlled ? controlledOffer : localOffer;
+  const effectiveChecking = controlledChecking ?? localChecking;
+  const effectiveApplying = controlledApplying ?? localApplying;
+  const effectiveUpdateNote = controlledNote !== undefined ? controlledNote : localUpdateNote;
+  const effectiveUpdateError = controlledError ?? localUpdateError;
 
   const [aiBusy, setAiBusy] = useState(false);
   const [aiRec, setAiRec] = useState<AiTuneRecommendation | null>(null);
@@ -958,6 +981,84 @@ export function SettingsModal({
               <div className="setting-row">
                 <span className="setting-index">04</span>
                 <div>
+                  <div className="setting-label">
+                    {lang === "vi" ? "Cập nhật Launcher" : "Launcher Update"}
+                  </div>
+                </div>
+                <div className="setting-update-slot">
+                  <UpdateActionButton
+                    variant="settings"
+                    lang={lang}
+                    currentVersion={currentVersion}
+                    offer={effectiveOffer}
+                    checking={effectiveChecking}
+                    applying={effectiveApplying}
+                    statusNote={effectiveUpdateNote}
+                    isError={effectiveUpdateError}
+                    onCheck={() => {
+                      if (isUpdateControlled) {
+                        void onCheckUpdate().catch(() => {});
+                        return;
+                      }
+                      setLocalChecking(true);
+                      setLocalUpdateError(false);
+                      void onCheckUpdate()
+                        .then((u) => {
+                          setLocalOffer(u);
+                          setLocalUpdateNote(
+                            u.available && u.target_version
+                              ? lang === "vi"
+                                ? `Có bản mới từ GitHub: v${u.target_version} (${u.channel})`
+                                : `GitHub update available: v${u.target_version} (${u.channel})`
+                              : lang === "vi"
+                                ? `Đang dùng bản mới nhất v${u.current_version} (${u.channel})`
+                                : `Up to date: v${u.current_version} (${u.channel})`,
+                          );
+                        })
+                        .catch(() => {
+                          setLocalUpdateError(true);
+                          setLocalUpdateNote(
+                            lang === "vi"
+                              ? "Không thể kết nối GitHub Releases để kiểm tra cập nhật."
+                              : "Could not reach GitHub Releases to check for updates.",
+                          );
+                        })
+                        .finally(() => setLocalChecking(false));
+                    }}
+                    onApply={() => {
+                      if (!effectiveOffer || !onApplyUpdate) return;
+                      if (isUpdateControlled) {
+                        void onApplyUpdate(effectiveOffer).catch(() => {});
+                        return;
+                      }
+                      setLocalApplying(true);
+                      setLocalUpdateError(false);
+                      void onApplyUpdate(effectiveOffer)
+                        .then(() => {
+                          setLocalUpdateNote(
+                            lang === "vi"
+                              ? "Đã xác thực SHA-256, đang khởi động lại launcher..."
+                              : "Verified SHA-256, restarting updated launcher...",
+                          );
+                        })
+                        .catch(() => {
+                          setLocalUpdateError(true);
+                          setLocalUpdateNote(
+                            lang === "vi"
+                              ? "Cập nhật tự động thất bại — hãy thử tải từ GitHub."
+                              : "Auto-update failed — please download from GitHub.",
+                          );
+                        })
+                        .finally(() => setLocalApplying(false));
+                    }}
+                    onOpenExternal={onOpenExternal}
+                  />
+                </div>
+              </div>
+
+              <div className="setting-row">
+                <span className="setting-index">05</span>
+                <div>
                   <div className="setting-label">{lang === "vi" ? "Bảo trì" : "Maintenance"}</div>
                 </div>
                 <div className="action-wrap">
@@ -992,51 +1093,6 @@ export function SettingsModal({
                       }}
                     >
                       {t(lang, "cacheClean")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={async () => {
-                      const u = await onCheckUpdate();
-                      setUpdateOffer(u.available ? u : null);
-                      setStatusNote(
-                        u.available && u.target_version
-                          ? lang === "vi"
-                            ? `Có bản mới từ GitHub: v${u.target_version} (${u.channel})`
-                            : `GitHub update available: v${u.target_version} (${u.channel})`
-                          : `v${u.current_version} (${u.channel}) · available=${u.available}`,
-                      );
-                    }}
-                  >
-                    {t(lang, "checkUpdate")}
-                  </button>
-                  {updateOffer?.available && updateOffer.download_url && onApplyUpdate && (
-                    <button
-                      type="button"
-                      className="btn-primary sm"
-                      disabled={applyingUpdate}
-                      onClick={async () => {
-                        setApplyingUpdate(true);
-                        try {
-                          await onApplyUpdate(updateOffer);
-                          setStatusNote(
-                            lang === "vi"
-                              ? "Đã xác thực SHA-256, đang khởi động lại launcher..."
-                              : "Verified SHA-256, restarting updated launcher...",
-                          );
-                        } catch {
-                          setStatusNote(
-                            lang === "vi"
-                              ? "Cập nhật tự động thất bại — hãy thử tải từ GitHub."
-                              : "Auto-update failed — please download from GitHub.",
-                          );
-                        } finally {
-                          setApplyingUpdate(false);
-                        }
-                      }}
-                    >
-                      {lang === "vi" ? "Cập nhật ngay" : "Update now"}
                     </button>
                   )}
                   {onOpenExternal && (

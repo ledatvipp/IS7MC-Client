@@ -2,12 +2,31 @@ name: Sync Horizon Upstream
 
 on:
   schedule:
-    - cron: "0 2 * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
+    inputs:
+      merge_mode:
+        description: "How to land verified Horizon upstream updates"
+        required: false
+        default: "pr-auto-merge"
+        type: choice
+        options:
+          - pr-auto-merge
+          - direct-main
+      dry_run:
+        description: "Check, merge locally & compile without pushing or opening a PR"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
   pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-horizon-upstream
+  cancel-in-progress: false
 
 jobs:
   sync-horizon:
@@ -17,6 +36,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: true
+          fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check upstream Horizon main
@@ -26,27 +46,58 @@ jobs:
           cd engines/horizon
           git fetch origin main
           LATEST=$(git rev-parse origin/main)
+          SHORT_LATEST=$(git rev-parse --short "$LATEST")
           LATEST_DATE=$(git show -s --format=%cI "$LATEST")
           PINNED=$(python3 -c 'import json; d=json.load(open("../../upstream-pins.json")); print(next(x["commit_sha"] for x in d["pinned"] if x["id"]=="horizon-upstream"))')
           echo "pinned=$PINNED" >> "$GITHUB_OUTPUT"
           echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "short_latest=$SHORT_LATEST" >> "$GITHUB_OUTPUT"
           echo "latest_date=$LATEST_DATE" >> "$GITHUB_OUTPUT"
           if [ "$PINNED" = "$LATEST" ]; then
             echo "update=false" >> "$GITHUB_OUTPUT"
             echo "Already up to date with horizon-rust/horizon ($LATEST)"
           else
+            COUNT=$(git rev-list --count "$PINNED..$LATEST" 2>/dev/null || echo "?")
+            git log --oneline "$PINNED..$LATEST" 2>/dev/null | head -n 30 > /tmp/horizon-commits.txt || true
+            echo "commit_count=$COUNT" >> "$GITHUB_OUTPUT"
             echo "update=true" >> "$GITHUB_OUTPUT"
-            echo "New upstream Horizon commit available: $PINNED -> $LATEST"
+            echo "New upstream Horizon commits available: $COUNT ($PINNED -> $LATEST)"
           fi
 
       - name: Apply IS7MC fork patch onto new upstream
+        id: apply
         if: steps.check.outputs.update == 'true'
         shell: bash
         run: |
           cd engines/horizon
           git checkout -B is7mc-fork "${{ steps.check.outputs.latest }}"
-          git apply --3way "../../patches/horizon/is7mc-branding-and-pack-security.patch"
-          git diff "${{ steps.check.outputs.latest }}" --output="../../patches/horizon/is7mc-branding-and-pack-security.patch"
+          if git apply --3way "../../patches/horizon/is7mc-branding-and-pack-security.patch"; then
+            git diff "${{ steps.check.outputs.latest }}" --output="../../patches/horizon/is7mc-branding-and-pack-security.patch"
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            CONFLICTS=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            echo "conflicts=$CONFLICTS" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Open or update conflict issue on manual intervention needed
+        if: failure() && steps.apply.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHORT_SHA: ${{ steps.check.outputs.short_latest }}
+          FULL_SHA: ${{ steps.check.outputs.latest }}
+          CONFLICTS: ${{ steps.apply.outputs.conflicts }}
+        shell: bash
+        run: |
+          TITLE="chore(horizon): manual conflict resolution needed for ${SHORT_SHA}"
+          BODY="Automated sync of \`engines/horizon\` onto \`${FULL_SHA}\` hit 3-way patch conflicts.\n\nConflicted files:\n- ${CONFLICTS}\n\n\`main\` was not modified. Run \`scripts/sync-horizon-upstream.ps1 -ExportLocalFirst\` locally to resolve and re-export the patch."
+          EXISTING=$(gh issue list --state open --label horizon-sync --json number,title --jq ".[0].number // empty")
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --label horizon-sync --title "$TITLE" --body "$BODY"
+          fi
 
       - name: Update upstream-pins.json
         if: steps.check.outputs.update == 'true'
@@ -76,24 +127,53 @@ jobs:
           cargo test --locked --lib -p horizon-client server_packs
           cargo check --locked -p horizon-game
 
+      - name: Commit & push directly to main (when merge_mode=direct-main)
+        if: steps.check.outputs.update == 'true' && inputs.dry_run != true && inputs.merge_mode == 'direct-main'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches/horizon/is7mc-branding-and-pack-security.patch upstream-pins.json
+          git commit -m "chore(native): sync Horizon upstream to ${{ steps.check.outputs.short_latest }}"
+          git push origin HEAD:main
+
+      - name: Compose PR body
+        id: prbody
+        if: steps.check.outputs.update == 'true' && inputs.dry_run != true && inputs.merge_mode != 'direct-main'
+        shell: bash
+        run: |
+          {
+            echo "Automated sync of \`engines/horizon\` from \`${{ steps.check.outputs.pinned }}\` to \`${{ steps.check.outputs.latest }}\` (${{ steps.check.outputs.commit_count }} commits)."
+            echo ""
+            echo "Re-applied \`patches/horizon/is7mc-branding-and-pack-security.patch\` with \`--3way\`, passed \`server_packs\` unit tests, and verified \`cargo check --locked -p horizon-game\`."
+            if [ -s /tmp/horizon-commits.txt ]; then
+              echo ""
+              echo "### Upstream commits"
+              echo '```text'
+              cat /tmp/horizon-commits.txt
+              echo '```'
+            fi
+          } > /tmp/horizon-pr-body.md
+
       - name: Open or update sync PR
         id: cpr
-        if: steps.check.outputs.update == 'true'
+        if: steps.check.outputs.update == 'true' && inputs.dry_run != true && inputs.merge_mode != 'direct-main'
         uses: peter-evans/create-pull-request@v7
         with:
           branch: chore/sync-horizon-upstream
-          title: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.latest }}"
-          body: |
-            Automated daily sync of `engines/horizon` from `${{ steps.check.outputs.pinned }}` to `${{ steps.check.outputs.latest }}`.
-            Re-applied `patches/horizon/is7mc-branding-and-pack-security.patch` with `--3way`, passed `server_packs` unit tests, and verified `cargo check --locked -p horizon-game`.
-          commit-message: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.latest }}"
+          labels: auto-merge,horizon-sync
+          title: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.short_latest }}"
+          body-path: /tmp/horizon-pr-body.md
+          commit-message: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.short_latest }}"
           delete-branch: true
 
-      - name: Enable auto-merge on sync PR
-        if: steps.check.outputs.update == 'true' && steps.cpr.outputs.pull-request-number != ''
+      - name: Enable auto-merge and merge when ready
+        if: steps.check.outputs.update == 'true' && inputs.dry_run != true && inputs.merge_mode != 'direct-main' && steps.cpr.outputs.pull-request-number != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
         shell: bash
         run: |
-          gh pr merge "$PR_NUMBER" --auto --squash || echo "Auto-merge not enabled on repository; PR #$PR_NUMBER ready for review."
+          gh pr merge "$PR_NUMBER" --auto --squash --delete-branch || \
+            gh pr merge "$PR_NUMBER" --squash --delete-branch || \
+            echo "Auto-merge armed or waiting on required checks for PR #$PR_NUMBER."

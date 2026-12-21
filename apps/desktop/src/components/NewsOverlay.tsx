@@ -2,9 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import is7mcLogo from "../assets/is7mc-logo.png";
 import { t } from "../i18n";
 import type { Language, NewsEntry, NewsFeed, UpdateOffer } from "../types";
+import { UpdateActionButton } from "./UpdateActionButton";
 
 interface NewsOverlayProps {
   lang: Language;
+  currentVersion?: string;
+  updateOffer?: UpdateOffer | null;
+  checkingUpdate?: boolean;
+  applyingUpdate?: boolean;
+  updateStatusNote?: string | null;
+  updateIsError?: boolean;
   onFetchFeed: () => Promise<NewsFeed>;
   onCheckUpdate: () => Promise<UpdateOffer>;
   onApplyUpdate?: (offer: UpdateOffer) => Promise<void>;
@@ -40,6 +47,12 @@ function AuthorAvatar({ src, name }: { src?: string | null; name: string }) {
 
 export function NewsOverlay({
   lang,
+  currentVersion = "0.9.0",
+  updateOffer: controlledOffer,
+  checkingUpdate: controlledChecking,
+  applyingUpdate: controlledApplying,
+  updateStatusNote: controlledNote,
+  updateIsError: controlledError,
   onFetchFeed,
   onCheckUpdate,
   onApplyUpdate,
@@ -50,10 +63,18 @@ export function NewsOverlay({
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [pendingOffer, setPendingOffer] = useState<UpdateOffer | null>(null);
-  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [localMsg, setLocalMsg] = useState<string | null>(null);
+  const [localError, setLocalError] = useState(false);
+  const [localChecking, setLocalChecking] = useState(false);
+  const [localOffer, setLocalOffer] = useState<UpdateOffer | null>(null);
+  const [localApplying, setLocalApplying] = useState(false);
+
+  const isControlled = controlledOffer !== undefined;
+  const effectiveOffer = isControlled ? controlledOffer : localOffer;
+  const effectiveChecking = controlledChecking ?? localChecking;
+  const effectiveApplying = controlledApplying ?? localApplying;
+  const effectiveNote = controlledNote !== undefined ? controlledNote : localMsg;
+  const effectiveIsError = controlledError ?? localError;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,15 +89,15 @@ export function NewsOverlay({
 
   useEffect(() => {
     void load();
-    // Silently pre-check GitHub Releases so the update button is ready immediately.
-    void onCheckUpdate()
-      .then((offer) => {
-        if (offer.available) {
-          setPendingOffer(offer);
-        }
-      })
-      .catch(() => {});
-  }, [load, onCheckUpdate]);
+    // Pre-check only when uncontrolled so hydrated App state avoids duplicate API calls.
+    if (!isControlled) {
+      void onCheckUpdate()
+        .then((offer) => {
+          setLocalOffer(offer);
+        })
+        .catch(() => {});
+    }
+  }, [load, onCheckUpdate, isControlled]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -108,11 +129,16 @@ export function NewsOverlay({
   }, [paused, count, activeIndex, goTo]);
 
   const handleCheckUpdate = async () => {
-    setCheckingUpdate(true);
+    if (isControlled) {
+      void onCheckUpdate().catch(() => {});
+      return;
+    }
+    setLocalChecking(true);
+    setLocalError(false);
     try {
       const offer = await onCheckUpdate();
-      setPendingOffer(offer.available ? offer : null);
-      setUpdateMsg(
+      setLocalOffer(offer);
+      setLocalMsg(
         offer.available && offer.target_version
           ? lang === "vi"
             ? `Có bản mới từ GitHub: v${offer.target_version} (${offer.channel})`
@@ -121,29 +147,42 @@ export function NewsOverlay({
             ? `Đang dùng bản mới nhất v${offer.current_version} (${offer.channel})`
             : `Up to date: v${offer.current_version} (${offer.channel})`,
       );
+    } catch {
+      setLocalError(true);
+      setLocalMsg(
+        lang === "vi"
+          ? "Không thể kết nối GitHub Releases để kiểm tra cập nhật."
+          : "Could not reach GitHub Releases to check for updates.",
+      );
     } finally {
-      setCheckingUpdate(false);
+      setLocalChecking(false);
     }
   };
 
   const handleApplyUpdate = async () => {
-    if (!pendingOffer || !onApplyUpdate) return;
-    setApplyingUpdate(true);
+    if (!effectiveOffer || !onApplyUpdate) return;
+    if (isControlled) {
+      void onApplyUpdate(effectiveOffer).catch(() => {});
+      return;
+    }
+    setLocalApplying(true);
+    setLocalError(false);
     try {
-      await onApplyUpdate(pendingOffer);
-      setUpdateMsg(
+      await onApplyUpdate(effectiveOffer);
+      setLocalMsg(
         lang === "vi"
           ? "Đã tải, xác thực SHA-256 và đang khởi động lại launcher..."
           : "Verified SHA-256 and restarting updated launcher...",
       );
     } catch {
-      setUpdateMsg(
+      setLocalError(true);
+      setLocalMsg(
         lang === "vi"
           ? "Cập nhật tự động thất bại — hãy kiểm tra SHA-256 hoặc tải từ GitHub."
           : "Auto-update failed — please verify SHA-256 or download from GitHub.",
       );
     } finally {
-      setApplyingUpdate(false);
+      setLocalApplying(false);
     }
   };
 
@@ -404,52 +443,19 @@ export function NewsOverlay({
             </div>
 
             <div className="news-sidebar-footer">
-              {updateMsg && <p className="news-update-note">{updateMsg}</p>}
-              {pendingOffer?.available && pendingOffer.download_url && pendingOffer.sha256 && onApplyUpdate && (
-                <button
-                  type="button"
-                  className="btn-primary sm"
-                  style={{ width: "100%", marginBottom: 6 }}
-                  onClick={() => void handleApplyUpdate()}
-                  disabled={applyingUpdate}
-                >
-                  {applyingUpdate
-                    ? lang === "vi"
-                      ? "Đang tải & xác thực..."
-                      : "Downloading & verifying..."
-                    : lang === "vi"
-                      ? `Tải & Cập nhật v${pendingOffer.target_version ?? ""}`
-                      : `Update to v${pendingOffer.target_version ?? ""}`}
-                </button>
-              )}
-              {pendingOffer?.release_url && onOpenExternal && (
-                <button
-                  type="button"
-                  className="btn-ghost subtle"
-                  style={{ width: "100%", marginBottom: 6, height: 28, fontSize: 11 }}
-                  onClick={() => void onOpenExternal(pendingOffer.release_url!)}
-                >
-                  {lang === "vi" ? "Xem trên GitHub" : "View on GitHub"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="news-footer-btn"
-                onClick={() => void handleCheckUpdate()}
-                disabled={checkingUpdate}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                <span>
-                  {checkingUpdate
-                    ? lang === "vi"
-                      ? "ĐANG KIỂM TRA..."
-                      : "CHECKING..."
-                    : t(lang, "newsCheckUpdate")}
-                </span>
-              </button>
+              <UpdateActionButton
+                variant="sidebar"
+                lang={lang}
+                currentVersion={currentVersion}
+                offer={effectiveOffer}
+                checking={effectiveChecking}
+                applying={effectiveApplying}
+                statusNote={effectiveNote}
+                isError={effectiveIsError}
+                onCheck={() => void handleCheckUpdate()}
+                onApply={() => void handleApplyUpdate()}
+                onOpenExternal={onOpenExternal}
+              />
             </div>
           </aside>
         </div>
