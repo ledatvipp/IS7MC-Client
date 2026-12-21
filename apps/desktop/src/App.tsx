@@ -72,6 +72,13 @@ export function App() {
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+    const setPreloaderProgress = (ratio: number, statusText: string) => {
+      const fill = document.getElementById("boot-preloader-fill");
+      if (fill) fill.style.transform = `scaleX(${Math.min(1, Math.max(0, ratio))})`;
+      const statusEl = document.getElementById("boot-preloader-status");
+      if (statusEl) statusEl.textContent = statusText;
+    };
+
     const dismissPreloader = () => {
       if (dismissed) return;
       dismissed = true;
@@ -80,17 +87,19 @@ export function App() {
       el.classList.add("is-ready");
       removeTimer = window.setTimeout(() => {
         el.remove();
-      }, reduced ? 0 : 280);
+      }, reduced ? 0 : 400);
     };
 
     const scheduleDismiss = () => {
+      setPreloaderProgress(1, "IS7MC NETWORK // SẴN SÀNG");
       const elapsed = performance.now() - startTs;
-      const minMs = reduced ? 0 : 320;
+      const minMs = reduced ? 0 : 1150;
       const wait = Math.max(0, minMs - elapsed);
       dismissTimer = window.setTimeout(dismissPreloader, wait);
     };
 
-    const safetyTimer = window.setTimeout(dismissPreloader, 2200);
+    setPreloaderProgress(0.55, "IS7MC NETWORK // ĐANG TẢI CẤU HÌNH...");
+    const safetyTimer = window.setTimeout(dismissPreloader, 3000);
 
     void loadAll().finally(scheduleDismiss);
 

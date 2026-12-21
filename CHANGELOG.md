@@ -4,6 +4,13 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.7.5 — 2026-12-21
+
+### Upgraded Boot Preloader Visuals & Smooth 1.15s Timing
+- **Redesigned `#boot-preloader` (`apps/desktop/index.html`, zero inline `<script>`, CSP-safe):** added dual **cyan + amber** ambient glow matching the new `IS7MC CLIENT` logo, masked architectural grid, 4 subtle corner brackets, counter-rotating dual rings (`116px` amber outer + `96px` cyan inner), enlarged `74×74` logo with `bpPopIn`, `28px` gradient title, live status line (`#boot-preloader-status`), and GPU-composited `#boot-preloader-fill` progress bar with shimmer (`prefers-reduced-motion` aware).
+- **Smooth `1.15s` progression (`apps/desktop/src/App.tsx`):** steps progress `0.28` → `0.55` (*`ĐANG TẢI CẤU HÌNH...`*) → `1.0` (*`SẴN SÀNG`*), holds `minMs = 1150ms` (`0ms` under reduced motion), fades out (`scale(1.03)`, `0.38s`), and removes the overlay node from the DOM (`3000ms` safety cap).
+- **Verification:** `pnpm typecheck = 0`, `vitest 5/5 PASS`, `pnpm build = 0`, release `ld-client-desktop.exe` **`6,351,872` bytes** (SHA-256 `6D81E7456518551D14401E01D2D2B9D9BC029970C06EA239D196BE2A29E7F654`), live captures at [desktop-preloader-v13-verified.png](docs/QA/runs/m1-20261220/desktop-preloader-v13-verified.png) and [desktop-home-v13-verified.png](docs/QA/runs/m1-20261220/desktop-home-v13-verified.png).
+
 ## 0.7.4 — 2026-12-21
 
 ### New `IS7MC CLIENT` Logo, Preloader Emblem & Multi-Size Windows Taskbar/Exe Icon
