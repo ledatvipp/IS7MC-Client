@@ -21,7 +21,8 @@ const MODRINTH_API_BASE: &str = "https://api.modrinth.com/v2/project";
 const MODRINTH_CDN_PREFIX: &str = "https://cdn.modrinth.com/";
 const MANAGED_MANIFEST_FILE: &str = ".is7mc-managed-mods.json";
 const MANAGED_MANIFEST_SCHEMA: u32 = 1;
-const MOD_CONCURRENCY: usize = 4;
+const MOD_CONCURRENCY: usize = 8;
+const MOD_SYNC_TTL_SECS: u64 = 6 * 3600;
 const USER_AGENT: &str = concat!(
     "IS7MC-Launcher/",
     env!("CARGO_PKG_VERSION"),
@@ -123,7 +124,64 @@ pub struct ManagedModRecord {
 pub struct ManagedModsManifest {
     pub schema: u32,
     pub mc_version: String,
+    #[serde(default)]
+    pub synced_at_unix: u64,
     pub mods: Vec<ManagedModRecord>,
+}
+
+fn now_unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn is_manifest_fresh_and_intact(
+    mods_dir: &Path,
+    manifest: &ManagedModsManifest,
+    mc_version: &str,
+    now_secs: u64,
+) -> bool {
+    if manifest.schema != MANAGED_MANIFEST_SCHEMA
+        || manifest.mc_version != mc_version
+        || manifest.mods.is_empty()
+        || manifest.synced_at_unix == 0
+    {
+        return false;
+    }
+    if now_secs.saturating_sub(manifest.synced_at_unix) > MOD_SYNC_TTL_SECS {
+        return false;
+    }
+    manifest.mods.iter().all(|rec| {
+        if !is_safe_mod_filename(&rec.filename) {
+            return false;
+        }
+        let Ok(meta) = std::fs::metadata(mods_dir.join(&rec.filename)) else {
+            return false;
+        };
+        if !meta.is_file() {
+            return false;
+        }
+        if rec.size > 0 {
+            meta.len() == rec.size
+        } else {
+            meta.len() > 0
+        }
+    })
+}
+
+fn cached_file_fast_ok(path: &Path, expected_size: u64, expected_sha1: &str) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    if expected_size > 0 {
+        meta.len() == expected_size
+    } else {
+        file_matches_sha1(path, expected_sha1)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -284,7 +342,7 @@ async fn download_mod_to_cache(
         ));
     }
     let cached_path = cache_root.join(&item.sha1).join(&item.filename);
-    if file_matches_sha1(&cached_path, &item.sha1) {
+    if cached_file_fast_ok(&cached_path, item.size, &item.sha1) {
         return Ok(cached_path);
     }
     if let Some(parent) = cached_path.parent() {
@@ -414,16 +472,24 @@ async fn sync_file_to_mods_dir(
     item: &ResolvedModFile,
 ) -> LauncherResult<()> {
     let dest = mods_dir.join(&item.filename);
-    if file_matches_sha1(&dest, &item.sha1) {
+    if cached_file_fast_ok(&dest, item.size, &item.sha1) {
         return Ok(());
     }
     let tmp = mods_dir.join(format!("{}.part", item.filename));
-    tokio::fs::copy(src, &tmp)
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
-    tokio::fs::rename(&tmp, &dest)
-        .await
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
+    // Prefer zero-copy hard link on the same volume (D:\); fall back to copy if cross-device.
+    if tokio::fs::hard_link(src, &tmp).await.is_err() {
+        tokio::fs::copy(src, &tmp).await.map_err(|_| {
+            LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
+        })?;
+    }
+    if tokio::fs::rename(&tmp, &dest).await.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(LauncherError::new(
+            ErrorCode::DiskFull,
+            "error.disk_write_failed",
+            true,
+        ));
+    }
     Ok(())
 }
 
@@ -445,69 +511,94 @@ where
         .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
 
     let prev_manifest = read_managed_manifest(&mods_dir);
+    let total_steps = OPTIMIZED_FABRIC_MODS.len() as u64;
+    let on_progress = Arc::new(on_progress);
+
+    // Fast path: if manifest is fresh within TTL and every managed JAR matches its recorded size,
+    // skip all 7 Modrinth API requests so repeat launches start instantly.
+    if let Some(ref prev) = prev_manifest {
+        if is_manifest_fresh_and_intact(&mods_dir, prev, mc_version, now_unix_secs()) {
+            on_progress(total_steps, total_steps);
+            return Ok(SyncedFabricMods {
+                mods_dir,
+                installed_files: prev.mods.iter().map(|m| m.filename.clone()).collect(),
+                skipped_slugs: Vec::new(),
+                used_offline_cache: false,
+            });
+        }
+    }
+
     let offline_ready = prev_manifest
         .as_ref()
         .map(|m| verify_offline_manifest(&mods_dir, m, mc_version))
         .unwrap_or(false);
 
-    let total_steps = OPTIMIZED_FABRIC_MODS.len() as u64;
-    let on_progress = Arc::new(on_progress);
     on_progress(0, total_steps);
 
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
+        .pool_max_idle_per_host(12)
+        .pool_idle_timeout(Duration::from_secs(60))
+        .tcp_nodelay(true)
         .user_agent(USER_AGENT)
         .build()
         .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.http_init", false))?;
+
+    // Resolve all curated Modrinth project versions concurrently instead of serially.
+    let mc_ver_owned = mc_version.to_string();
+    let meta_results = stream::iter(OPTIMIZED_FABRIC_MODS.iter().copied())
+        .map(|spec| {
+            let client = client.clone();
+            let cancel = cancel.clone();
+            let mc_ver = mc_ver_owned.clone();
+            async move {
+                if cancel.is_cancelled() {
+                    return Err(LauncherError::new(
+                        ErrorCode::Cancelled,
+                        "state.cancelled",
+                        true,
+                    ));
+                }
+                let url = format!(
+                    "{MODRINTH_API_BASE}/{}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22{mc_ver}%22%5D",
+                    spec.slug
+                );
+                let resp = match client.get(&url).send().await {
+                    Ok(r) if r.status().is_success() => r,
+                    _ => return Ok((spec.slug, None, true)),
+                };
+                let versions: Vec<ModrinthVersion> = match resp.json().await {
+                    Ok(v) => v,
+                    Err(_) => return Ok((spec.slug, None, true)),
+                };
+                Ok((spec.slug, pick_best_modrinth_version(spec.slug, &versions), false))
+            }
+        })
+        .buffer_unordered(OPTIMIZED_FABRIC_MODS.len())
+        .collect::<Vec<_>>()
+        .await;
 
     let mut raw_resolved: Vec<ResolvedModFile> = Vec::with_capacity(OPTIMIZED_FABRIC_MODS.len());
     let mut skipped_slugs: Vec<String> = Vec::new();
     let mut network_failed = false;
 
-    for spec in OPTIMIZED_FABRIC_MODS {
-        if cancel.is_cancelled() {
+    for res in meta_results {
+        let (slug, picked, failed) = res?;
+        if failed {
+            if offline_ready {
+                network_failed = true;
+                break;
+            }
             return Err(LauncherError::new(
-                ErrorCode::Cancelled,
-                "state.cancelled",
+                ErrorCode::ServerUnreachable,
+                "error.modrinth_unreachable",
                 true,
             ));
         }
-        let url = format!(
-            "{MODRINTH_API_BASE}/{}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22{mc_version}%22%5D",
-            spec.slug
-        );
-        let resp = match client.get(&url).send().await {
-            Ok(r) if r.status().is_success() => r,
-            _ => {
-                if offline_ready {
-                    network_failed = true;
-                    break;
-                }
-                return Err(LauncherError::new(
-                    ErrorCode::ServerUnreachable,
-                    "error.modrinth_unreachable",
-                    true,
-                ));
-            }
-        };
-        let versions: Vec<ModrinthVersion> = match resp.json().await {
-            Ok(v) => v,
-            Err(_) => {
-                if offline_ready {
-                    network_failed = true;
-                    break;
-                }
-                return Err(LauncherError::new(
-                    ErrorCode::ServerUnreachable,
-                    "error.modrinth_bad_response",
-                    true,
-                ));
-            }
-        };
-        match pick_best_modrinth_version(spec.slug, &versions) {
+        match picked {
             Some(file) => raw_resolved.push(file),
-            None => skipped_slugs.push(spec.slug.to_string()),
+            None => skipped_slugs.push(slug.to_string()),
         }
     }
 
@@ -573,6 +664,7 @@ where
     let new_manifest = ManagedModsManifest {
         schema: MANAGED_MANIFEST_SCHEMA,
         mc_version: mc_version.to_string(),
+        synced_at_unix: now_unix_secs(),
         mods: records.clone(),
     };
     write_manifest_atomic(&mods_dir, &new_manifest)?;
@@ -708,6 +800,7 @@ mod tests {
         let prev = ManagedModsManifest {
             schema: MANAGED_MANIFEST_SCHEMA,
             mc_version: "1.21.11".to_string(),
+            synced_at_unix: now_unix_secs(),
             mods: vec![
                 ManagedModRecord {
                     slug: "sodium".to_string(),
@@ -731,6 +824,55 @@ mod tests {
         assert!(!mods_dir.join("old-sodium.jar").exists());
         assert!(mods_dir.join("new-sodium.jar").exists());
         assert!(mods_dir.join("my-custom-mod.jar").exists());
+    }
+
+    #[test]
+    fn manifest_ttl_fast_path_accepts_fresh_intact_and_rejects_stale_or_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mods_dir = dir.path().join("mods");
+        std::fs::create_dir_all(&mods_dir).unwrap();
+        std::fs::write(mods_dir.join("sodium.jar"), b"abcdef").unwrap();
+        let now = 1_760_000_000;
+        let fresh = ManagedModsManifest {
+            schema: MANAGED_MANIFEST_SCHEMA,
+            mc_version: "1.21.11".to_string(),
+            synced_at_unix: now - 60,
+            mods: vec![ManagedModRecord {
+                slug: "sodium".to_string(),
+                version_number: "0.8.0".to_string(),
+                filename: "sodium.jar".to_string(),
+                sha1: "0123456789abcdef0123456789abcdef01234567".to_string(),
+                size: 6,
+            }],
+        };
+        assert!(is_manifest_fresh_and_intact(
+            &mods_dir, &fresh, "1.21.11", now
+        ));
+        assert!(!is_manifest_fresh_and_intact(
+            &mods_dir, &fresh, "1.21.10", now
+        ));
+        assert!(!is_manifest_fresh_and_intact(
+            &mods_dir,
+            &fresh,
+            "1.21.11",
+            now + MOD_SYNC_TTL_SECS + 10
+        ));
+
+        // Corrupted size invalidates fast path immediately.
+        let mut wrong_size = fresh.clone();
+        wrong_size.mods[0].size = 999;
+        assert!(!is_manifest_fresh_and_intact(
+            &mods_dir,
+            &wrong_size,
+            "1.21.11",
+            now
+        ));
+
+        // Missing file invalidates fast path immediately.
+        std::fs::remove_file(mods_dir.join("sodium.jar")).unwrap();
+        assert!(!is_manifest_fresh_and_intact(
+            &mods_dir, &fresh, "1.21.11", now
+        ));
     }
 
     #[tokio::test]

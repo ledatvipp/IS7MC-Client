@@ -402,7 +402,11 @@ pub fn discover_java_runtimes(managed_runtimes_dir: Option<&Path>) -> Vec<Discov
 pub fn jvm_preset_args(preset: &str, ram_mib: u32) -> LauncherResult<Vec<String>> {
     validate_jvm_preset(preset)?;
     let clamped = ram_mib.clamp(1024, 32768);
-    let min_mib = (clamped / 2).max(512);
+    let min_mib = if preset == "high-throughput" {
+        (clamped / 2).max(512)
+    } else {
+        (clamped / 2).clamp(512, 2048)
+    };
     let mut args = vec![format!("-Xms{min_mib}M"), format!("-Xmx{clamped}M")];
     match preset {
         "safe" => {
@@ -414,10 +418,17 @@ pub fn jvm_preset_args(preset: &str, ram_mib: u32) -> LauncherResult<Vec<String>
                 "-XX:+UnlockExperimentalVMOptions".into(),
                 "-XX:+ParallelRefProcEnabled".into(),
                 "-XX:+DisableExplicitGC".into(),
+                "-XX:+PerfDisableSharedMem".into(),
                 "-XX:G1NewSizePercent=20".into(),
                 "-XX:G1ReservePercent=20".into(),
                 "-XX:MaxGCPauseMillis=50".into(),
                 "-XX:G1HeapRegionSize=32M".into(),
+                "-XX:G1MixedGCCountTarget=4".into(),
+                "-XX:InitiatingHeapOccupancyPercent=15".into(),
+                "-XX:G1MixedGCLiveThresholdPercent=90".into(),
+                "-XX:G1RSetUpdatingPauseTimePercent=5".into(),
+                "-XX:SurvivorRatio=32".into(),
+                "-XX:MaxTenuringThreshold=1".into(),
             ]);
         }
         "low-memory" => {
@@ -435,10 +446,17 @@ pub fn jvm_preset_args(preset: &str, ram_mib: u32) -> LauncherResult<Vec<String>
                 "-XX:+AlwaysPreTouch".into(),
                 "-XX:+ParallelRefProcEnabled".into(),
                 "-XX:+DisableExplicitGC".into(),
+                "-XX:+PerfDisableSharedMem".into(),
                 "-XX:G1NewSizePercent=30".into(),
                 "-XX:G1ReservePercent=20".into(),
                 "-XX:MaxGCPauseMillis=50".into(),
                 "-XX:G1HeapRegionSize=32M".into(),
+                "-XX:G1MixedGCCountTarget=4".into(),
+                "-XX:InitiatingHeapOccupancyPercent=15".into(),
+                "-XX:G1MixedGCLiveThresholdPercent=90".into(),
+                "-XX:G1RSetUpdatingPauseTimePercent=5".into(),
+                "-XX:SurvivorRatio=32".into(),
+                "-XX:MaxTenuringThreshold=1".into(),
             ]);
         }
         _ => {}

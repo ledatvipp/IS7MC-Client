@@ -4,6 +4,27 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.8.2 — 2026-12-21
+
+### Faster Downloads & Launch Pipeline, Horizon Game Log Fixes, Upgraded AI Tuner UI & Linux CI Fix
+- **Faster downloads & game startup (`crates/classic-adapter/src/fabric_mods.rs`, `installer.rs`, `java_runtime.rs`, `lib.rs`, `crates/launcher-core/src/lib.rs`):**
+  - Concurrent Modrinth metadata resolution (`buffer_unordered(7)`), `MOD_CONCURRENCY` `4` → `8`, 6-hour verified mod manifest TTL fast-path, and zero-copy `hard_link` sync (with copy fallback) into `mods/`.
+  - Boosted `LIB_CONCURRENCY` `12` → `24`, `ASSET_CONCURRENCY` `16` → `32`, `MAX_CONCURRENT` (Java) `12` → `24` with pooled keep-alive `reqwest` clients (`tcp_nodelay`, `connect_timeout(10s)`, `read_timeout(30s)`), removing the hard 45s total download timeout on large files.
+  - Added 3× retry with exponential backoff to Mojang Java runtime downloads.
+  - Added O(1) size fast-path checks for already-verified libraries/client/server/Java files, 6-hour cached Fabric Loader profile JSON, `.natives-stamp` extraction skip, and `.verified` asset-index stamp (only written when 0 asset downloads fail).
+  - Parallelized Classic Fabric mod sync + Java runtime ensure and Native Java 25 + Mojang 26.4.1 preparation with `tokio::try_join!`.
+  - Tuned G1GC startup/pause flags (`balanced` / `high-throughput`: `G1MixedGCCountTarget=4`, `InitiatingHeapOccupancyPercent=15`, `G1MixedGCLiveThresholdPercent=90`, `G1RSetUpdatingPauseTimePercent=5`, `SurvivorRatio=32`, `PerfDisableSharedMem`, `MaxTenuringThreshold=1`; capped `-Xms` to `2048M` on non-`high-throughput` presets for faster JVM boot).
+- **IS7 Horizon game log fixes (`engines/horizon`):**
+  - Guarded `World::mark_dirty` against Paper/Spigot virtual-GUI sentinel coordinate `i32::MIN >> 4` (`-134217728`), stopping 50+ `No data for position: chunk (-134217728, 0)` warnings per session.
+  - Demoted `Horizon: ignoring minecraft:ambient_entity_effect: no such vanilla particle in this version` from `warn!` to `debug!`.
+  - Filtered noisy `symphonia*` `Info` demuxer logs in `Logger::enabled` (preserving `Warn`/`Error`).
+- **Upgraded AI Điều chỉnh UI (`apps/desktop/src/components/SettingsModal.tsx`, `styles.css`):**
+  - Integrated hardware grade badge (`S` / `A` / `B` / `C`), unified CPU/GPU/RAM telemetry cards with inline score bars and bottleneck badge, AI diagnosis callout, structured 3-preset selector cards with category tags and quick specs (`chunks · FPS · RAM`), side-by-side Before → After diff grid with change highlights, and matching-state indicator.
+- **CI & Workspace hygiene (`apps/desktop/src/__tests__/App.test.tsx`, `apps/desktop/src-tauri/Cargo.toml`):**
+  - Fixed Linux CI `verify-linux` test mismatch on `.promo-title` regex (`IS7MC NETWORK` vs local `IS7MC.NET`).
+  - Inherited `repository.workspace = true` and `homepage.workspace = true` in `ld-client-desktop` to eliminate Cargo unused-field warnings.
+- **Verification:** `pnpm typecheck = 0`, `vitest 6/6 PASS`, `pnpm build = 0` (`1.81s`), `cargo fmt --all -- --check = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0` (zero warnings), **`61/61` Rust workspace tests PASS** (1 ignored live Modrinth test), release `ld-client-desktop.exe` **`6,346,240` bytes (`6.05 MiB`)** (SHA-256 `CB659F17D8FCABD9E1E6DAEE975FDAF337A05333C0FFD4D13104D2030B45193F`). Horizon source fixes are applied in `engines/horizon` (`horizon-client-lib` compiled cleanly); final `horizon-client.exe` relink was blocked by low free disk space on `D:` (`os error 112`, `0.28 GB` free) — free space on `D:` before rerunning the Horizon release link.
+
 ## 0.8.1 — 2026-12-21
 
 ### Linux x64 Support, CI Verification & Dual-Platform GitHub Releases

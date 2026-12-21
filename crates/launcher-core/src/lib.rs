@@ -988,36 +988,41 @@ impl LauncherOrchestrator {
                 )
                 .await?;
 
-                // 1b. When Fabric tối ưu is selected, sync curated Modrinth optimization mods (SHA-1 verified).
-                if profile.flavor == ClassicFlavor::OptimizedFabric {
-                    let this_mods = Arc::clone(self);
-                    sync_optimized_fabric_mods(
-                        &mc_root,
-                        &game_dir,
-                        &profile.target_version,
-                        &cancel,
-                        move |cur, total| {
-                            let t = Arc::clone(&this_mods);
-                            tokio::spawn(async move {
-                                t.emit_progress(
-                                    op_id,
-                                    gen,
-                                    OperationState::Downloading,
-                                    "downloading_mods",
-                                    cur,
-                                    total,
-                                )
-                                .await;
-                            });
-                        },
-                    )
-                    .await?;
-                }
-
-                // 2. Ensure exact required Java runtime (uses installed JDK 21/25 first).
+                // 1b + 2. Sync curated Modrinth optimization mods (when Fabric tối ưu) and ensure
+                // exact required Java runtime concurrently to cut first-run download time.
                 let req_java = installed.meta.java_version.major_version;
+                let this_mods = Arc::clone(self);
                 let this_java = Arc::clone(self);
-                let java = ensure_java_runtime(
+                let flavor = profile.flavor;
+                let mods_fut = async {
+                    if flavor == ClassicFlavor::OptimizedFabric {
+                        sync_optimized_fabric_mods(
+                            &mc_root,
+                            &game_dir,
+                            &profile.target_version,
+                            &cancel,
+                            move |cur, total| {
+                                let t = Arc::clone(&this_mods);
+                                tokio::spawn(async move {
+                                    t.emit_progress(
+                                        op_id,
+                                        gen,
+                                        OperationState::Downloading,
+                                        "downloading_mods",
+                                        cur,
+                                        total,
+                                    )
+                                    .await;
+                                });
+                            },
+                        )
+                        .await
+                        .map(Some)
+                    } else {
+                        Ok(None)
+                    }
+                };
+                let java_fut = ensure_java_runtime(
                     req_java,
                     &runtimes_dir,
                     &existing_runtimes,
@@ -1036,8 +1041,8 @@ impl LauncherOrchestrator {
                             .await;
                         });
                     },
-                )
-                .await?;
+                );
+                let (_mods_synced, java) = tokio::try_join!(mods_fut, java_fut)?;
 
                 // Refresh detected runtimes list in state.
                 {
@@ -1140,9 +1145,10 @@ impl LauncherOrchestrator {
                         .with_hint("switch_classic")
                     })?;
 
-                    // 1. Ensure Java 25 for Horizon 26.4.1 exporters.
+                    // 1 + 2. Ensure Java 25 and download Mojang 26.4.1 concurrently into D:\.
                     let this_j25 = Arc::clone(self);
-                    let jdk25 = ensure_java_runtime(
+                    let this_dl = Arc::clone(self);
+                    let j25_fut = ensure_java_runtime(
                         25,
                         &runtimes_dir,
                         &existing_runtimes,
@@ -1161,18 +1167,8 @@ impl LauncherOrchestrator {
                                 .await;
                             });
                         },
-                    )
-                    .await?;
-                    let java_home = jdk25
-                        .executable
-                        .parent()
-                        .and_then(std::path::Path::parent)
-                        .unwrap_or_else(|| std::path::Path::new("."))
-                        .to_path_buf();
-
-                    // 2. Download Mojang 26.4.1 (client + server jar) into D:\...\minecraft\.
-                    let this_dl = Arc::clone(self);
-                    let installed = install_mojang_version(
+                    );
+                    let dl_fut = install_mojang_version(
                         &mc_root,
                         HORIZON_RESOURCE_BUILD,
                         ClassicFlavor::Vanilla,
@@ -1194,8 +1190,14 @@ impl LauncherOrchestrator {
                                 .await;
                             });
                         },
-                    )
-                    .await?;
+                    );
+                    let (jdk25, installed) = tokio::try_join!(j25_fut, dl_fut)?;
+                    let java_home = jdk25
+                        .executable
+                        .parent()
+                        .and_then(std::path::Path::parent)
+                        .unwrap_or_else(|| std::path::Path::new("."))
+                        .to_path_buf();
 
                     let server_jar = installed.server_jar_path.ok_or_else(|| {
                         LauncherError::new(

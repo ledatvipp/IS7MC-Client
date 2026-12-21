@@ -22,8 +22,9 @@ const MOJANG_MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/versio
 const MOJANG_OBJECTS_BASE: &str = "https://resources.download.minecraft.net";
 const FABRIC_META_BASE: &str = "https://meta.fabricmc.net/v2/versions/loader";
 const FABRIC_MAVEN_BASE: &str = "https://maven.fabricmc.net/";
-const LIB_CONCURRENCY: usize = 12;
-const ASSET_CONCURRENCY: usize = 16;
+const LIB_CONCURRENCY: usize = 24;
+const ASSET_CONCURRENCY: usize = 32;
+const FABRIC_PROFILE_TTL_SECS: u64 = 6 * 3600;
 
 #[derive(Clone, Debug)]
 pub struct InstalledClassicVersion {
@@ -117,6 +118,8 @@ pub async fn fetch_mojang_catalog() -> LauncherResult<Vec<MojangCatalogVersion>>
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
         .read_timeout(std::time::Duration::from_secs(30))
+        .pool_max_idle_per_host(8)
+        .tcp_nodelay(true)
         .timeout(std::time::Duration::from_secs(30))
         .user_agent(concat!("IS7MC-Launcher/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -508,7 +511,117 @@ pub fn ensure_default_options_txt(
 struct DownloadTask {
     url: String,
     sha1: String,
+    size: Option<u64>,
     dest: PathBuf,
+}
+
+fn existing_file_fast_ok(path: &Path, expected_size: Option<u64>, expected_sha1: &str) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    if let Some(sz) = expected_size.filter(|&s| s > 0) {
+        return meta.len() == sz;
+    }
+    expected_sha1.is_empty() || file_matches_sha1(path, expected_sha1)
+}
+
+fn compute_natives_stamp(native_jars: &[PathBuf]) -> String {
+    let mut parts: Vec<String> = native_jars
+        .iter()
+        .filter_map(|p| {
+            let name = p.file_name()?.to_string_lossy();
+            let len = std::fs::metadata(p).ok()?.len();
+            Some(format!("{name}:{len}"))
+        })
+        .collect();
+    parts.sort();
+    parts.dedup();
+    parts.join("|")
+}
+
+fn has_extracted_native_file(natives_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(natives_dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+        (cfg!(windows) && name.ends_with(".dll"))
+            || (cfg!(target_os = "linux") && name.ends_with(".so"))
+            || (cfg!(target_os = "macos") && name.ends_with(".dylib"))
+    })
+}
+
+fn is_file_fresh(path: &Path, max_age_secs: u64) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    let Ok(modified) = meta.modified() else {
+        return false;
+    };
+    std::time::SystemTime::now()
+        .duration_since(modified)
+        .map(|d| d.as_secs() <= max_age_secs)
+        .unwrap_or(false)
+}
+
+async fn fetch_fabric_profile_and_cache(
+    client: &reqwest::Client,
+    target_version: &str,
+    fabric_channel: &str,
+    cache_path: &Path,
+) -> LauncherResult<FabricProfile> {
+    let list_url = format!("{FABRIC_META_BASE}/{target_version}");
+    let loaders_resp = client.get(&list_url).send().await.map_err(|_| {
+        LauncherError::new(
+            ErrorCode::ServerUnreachable,
+            "error.fabric_meta_unreachable",
+            true,
+        )
+    })?;
+    let loaders: Vec<FabricLoaderEntry> = loaders_resp
+        .json()
+        .await
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.fabric_meta_invalid", true))?;
+    let chosen = if fabric_channel == "latest" {
+        loaders.first()
+    } else {
+        loaders
+            .iter()
+            .find(|l| l.loader.stable)
+            .or_else(|| loaders.first())
+    }
+    .ok_or_else(|| {
+        LauncherError::new(
+            ErrorCode::VersionUnsupported,
+            "error.fabric_version_missing",
+            false,
+        )
+    })?;
+    let prof_url = format!(
+        "{FABRIC_META_BASE}/{target_version}/{}/profile/json",
+        chosen.loader.version
+    );
+    let prof_resp = client.get(&prof_url).send().await.map_err(|_| {
+        LauncherError::new(
+            ErrorCode::ServerUnreachable,
+            "error.fabric_meta_unreachable",
+            true,
+        )
+    })?;
+    let prof_text = prof_resp
+        .text()
+        .await
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.fabric_meta_invalid", true))?;
+    let parsed: FabricProfile = serde_json::from_str(&prof_text)
+        .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.fabric_meta_invalid", true))?;
+    if let Some(parent) = cache_path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let _ = tokio::fs::write(cache_path, prof_text).await;
+    Ok(parsed)
 }
 
 pub async fn install_mojang_version<F>(
@@ -525,7 +638,11 @@ where
 {
     let client = Arc::new(
         reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(45))
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .read_timeout(std::time::Duration::from_secs(30))
+            .pool_max_idle_per_host(32)
+            .pool_idle_timeout(std::time::Duration::from_secs(90))
+            .tcp_nodelay(true)
             .user_agent(concat!("IS7MC-Client/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|_| {
@@ -598,25 +715,37 @@ where
             )
         })?;
     on_progress("downloading_client", 1, 10);
-    download_sha1_file(
-        &client,
-        client_dl.url.as_deref().unwrap_or(""),
+    if !existing_file_fast_ok(
         &client_jar_path,
+        client_dl.size,
         client_dl.sha1.as_deref().unwrap_or(""),
-    )
-    .await?;
+    ) {
+        download_sha1_file(
+            &client,
+            client_dl.url.as_deref().unwrap_or(""),
+            &client_jar_path,
+            client_dl.sha1.as_deref().unwrap_or(""),
+        )
+        .await?;
+    }
 
     let server_jar_path = if include_server_jar {
         if let Some(server_dl) = meta.downloads.as_ref().and_then(|d| d.server.as_ref()) {
             if let Some(url) = server_dl.url.as_deref() {
                 on_progress("downloading_server", 2, 10);
-                download_sha1_file(
-                    &client,
-                    url,
+                if !existing_file_fast_ok(
                     &server_jar_path_buf,
+                    server_dl.size,
                     server_dl.sha1.as_deref().unwrap_or(""),
-                )
-                .await?;
+                ) {
+                    download_sha1_file(
+                        &client,
+                        url,
+                        &server_jar_path_buf,
+                        server_dl.sha1.as_deref().unwrap_or(""),
+                    )
+                    .await?;
+                }
                 Some(server_jar_path_buf)
             } else {
                 None
@@ -644,6 +773,7 @@ where
                 lib_tasks.push(DownloadTask {
                     url: url.to_string(),
                     sha1: art.sha1.clone().unwrap_or_default(),
+                    size: art.size,
                     dest: dest.clone(),
                 });
                 let key = maven_key_from_name(&lib.name);
@@ -663,6 +793,7 @@ where
                     lib_tasks.push(DownloadTask {
                         url: url.to_string(),
                         sha1: nat.sha1.clone().unwrap_or_default(),
+                        size: nat.size,
                         dest: dest.clone(),
                     });
                     native_jars.push(dest);
@@ -671,50 +802,44 @@ where
         }
     }
 
-    // 4. If OptimizedFabric, resolve latest stable Fabric Loader profile & override matching Maven keys.
+    // 4. If OptimizedFabric, resolve Fabric Loader profile (cached 6h locally) & override Maven keys.
     let mut main_class = meta.main_class.clone();
     if flavor == ClassicFlavor::OptimizedFabric {
         on_progress("resolving_fabric", 2, 10);
-        let list_url = format!("{FABRIC_META_BASE}/{target_version}");
-        let loaders_resp = client.get(&list_url).send().await.map_err(|_| {
-            LauncherError::new(
-                ErrorCode::ServerUnreachable,
-                "error.fabric_meta_unreachable",
-                true,
-            )
-        })?;
-        let loaders: Vec<FabricLoaderEntry> = loaders_resp.json().await.map_err(|_| {
-            LauncherError::new(ErrorCode::Unknown, "error.fabric_meta_invalid", true)
-        })?;
-        let chosen = if fabric_channel == "latest" {
-            loaders.first()
+        let fabric_cache_path = mc_root
+            .join("versions")
+            .join(format!("fabric-{target_version}-{fabric_channel}.json"));
+        let cached_profile: Option<FabricProfile> = std::fs::read_to_string(&fabric_cache_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<FabricProfile>(&s).ok());
+        let profile = if is_file_fresh(&fabric_cache_path, FABRIC_PROFILE_TTL_SECS) {
+            if let Some(p) = cached_profile {
+                p
+            } else {
+                fetch_fabric_profile_and_cache(
+                    &client,
+                    target_version,
+                    fabric_channel,
+                    &fabric_cache_path,
+                )
+                .await?
+            }
         } else {
-            loaders
-                .iter()
-                .find(|l| l.loader.stable)
-                .or_else(|| loaders.first())
-        }
-        .ok_or_else(|| {
-            LauncherError::new(
-                ErrorCode::VersionUnsupported,
-                "error.fabric_version_missing",
-                false,
+            match fetch_fabric_profile_and_cache(
+                &client,
+                target_version,
+                fabric_channel,
+                &fabric_cache_path,
             )
-        })?;
-        let prof_url = format!(
-            "{FABRIC_META_BASE}/{target_version}/{}/profile/json",
-            chosen.loader.version
-        );
-        let prof_resp = client.get(&prof_url).send().await.map_err(|_| {
-            LauncherError::new(
-                ErrorCode::ServerUnreachable,
-                "error.fabric_meta_unreachable",
-                true,
-            )
-        })?;
-        let profile: FabricProfile = prof_resp.json().await.map_err(|_| {
-            LauncherError::new(ErrorCode::Unknown, "error.fabric_meta_invalid", true)
-        })?;
+            .await
+            {
+                Ok(p) => p,
+                Err(e) => match cached_profile {
+                    Some(p) => p,
+                    None => return Err(e),
+                },
+            }
+        };
         main_class = profile.main_class;
         for flib in profile.libraries {
             let Some((key, rel)) = maven_coord_to_path(&flib.name) else {
@@ -726,13 +851,14 @@ where
             lib_tasks.push(DownloadTask {
                 url,
                 sha1: String::new(),
+                size: None,
                 dest: dest.clone(),
             });
             cp_by_key.insert(key, dest);
         }
     }
 
-    // Download libraries in parallel (skipping verified existing JARs).
+    // Download libraries in parallel (O(1) size check for existing verified JARs).
     let total_libs = lib_tasks.len() as u64;
     let done_libs = Arc::new(AtomicU64::new(0));
     let on_progress = Arc::new(on_progress);
@@ -749,9 +875,7 @@ where
                     true,
                 ));
             }
-            if !task.dest.exists()
-                || (!task.sha1.is_empty() && !file_matches_sha1(&task.dest, &task.sha1))
-            {
+            if !existing_file_fast_ok(&task.dest, task.size, &task.sha1) {
                 download_sha1_file(&client, &task.url, &task.dest, &task.sha1).await?;
             }
             let cur = done_libs.fetch_add(1, Ordering::Relaxed) + 1;
@@ -766,11 +890,24 @@ where
         r?;
     }
 
-    // 5. Extract native `.dll`s safely.
-    let mut seen_jars = HashSet::new();
-    for jar in &native_jars {
-        if seen_jars.insert(jar.clone()) && jar.exists() {
-            let _ = extract_natives_from_jar(jar, &natives_dir);
+    // 5. Extract native `.dll`s safely (skip when stamp matches existing extracted natives).
+    let natives_stamp_path = natives_dir.join(".natives-stamp");
+    let expected_natives_stamp = compute_natives_stamp(&native_jars);
+    let natives_up_to_date = !expected_natives_stamp.is_empty()
+        && std::fs::read_to_string(&natives_stamp_path)
+            .ok()
+            .is_some_and(|s| s.trim() == expected_natives_stamp)
+        && has_extracted_native_file(&natives_dir);
+    if !natives_up_to_date {
+        let mut seen_jars = HashSet::new();
+        for jar in &native_jars {
+            if seen_jars.insert(jar.clone()) && jar.exists() {
+                let _ = extract_natives_from_jar(jar, &natives_dir);
+            }
+        }
+        if !expected_natives_stamp.is_empty() && has_extracted_native_file(&natives_dir) {
+            let _ = std::fs::create_dir_all(&natives_dir);
+            let _ = std::fs::write(&natives_stamp_path, expected_natives_stamp);
         }
     }
 
@@ -778,56 +915,102 @@ where
     let idx_path = assets_dir
         .join("indexes")
         .join(format!("{}.json", meta.asset_index.id));
-    download_sha1_file(
-        &client,
-        &meta.asset_index.url,
+    if !existing_file_fast_ok(
         &idx_path,
+        Some(meta.asset_index.size),
         &meta.asset_index.sha1,
-    )
-    .await?;
+    ) {
+        download_sha1_file(
+            &client,
+            &meta.asset_index.url,
+            &idx_path,
+            &meta.asset_index.sha1,
+        )
+        .await?;
+    }
 
+    let asset_stamp_path = assets_dir
+        .join("indexes")
+        .join(format!("{}.verified", meta.asset_index.id));
     if let Ok(idx_raw) = tokio::fs::read_to_string(&idx_path).await {
         if let Ok(idx_json) = serde_json::from_str::<Value>(&idx_raw) {
             if let Some(objects) = idx_json.get("objects").and_then(Value::as_object) {
-                let mut asset_tasks: Vec<DownloadTask> = Vec::new();
-                for obj in objects.values() {
-                    if let Some(hash) = obj.get("hash").and_then(Value::as_str) {
-                        if hash.len() >= 2 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-                            let prefix = &hash[..2];
-                            let dest = assets_dir.join("objects").join(prefix).join(hash);
-                            if !dest.exists() {
-                                asset_tasks.push(DownloadTask {
-                                    url: format!("{MOJANG_OBJECTS_BASE}/{prefix}/{hash}"),
-                                    sha1: hash.to_string(),
-                                    dest,
-                                });
+                let expected_asset_stamp = format!("{}:{}", meta.asset_index.sha1, objects.len());
+                let stamp_matches = std::fs::read_to_string(&asset_stamp_path)
+                    .ok()
+                    .is_some_and(|s| s.trim() == expected_asset_stamp);
+                let sample_ok = if stamp_matches && !objects.is_empty() {
+                    let check_obj = |v: &Value| {
+                        let Some(hash) = v.get("hash").and_then(Value::as_str) else {
+                            return false;
+                        };
+                        hash.len() >= 2
+                            && assets_dir
+                                .join("objects")
+                                .join(&hash[..2])
+                                .join(hash)
+                                .is_file()
+                    };
+                    let mut vals = objects.values();
+                    let first_ok = vals.next().is_none_or(check_obj);
+                    let last_ok = vals.next_back().is_none_or(check_obj);
+                    first_ok && last_ok
+                } else {
+                    false
+                };
+
+                if !sample_ok {
+                    let mut asset_tasks: Vec<DownloadTask> = Vec::new();
+                    for obj in objects.values() {
+                        if let Some(hash) = obj.get("hash").and_then(Value::as_str) {
+                            if hash.len() >= 2 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                                let prefix = &hash[..2];
+                                let dest = assets_dir.join("objects").join(prefix).join(hash);
+                                if !dest.exists() {
+                                    asset_tasks.push(DownloadTask {
+                                        url: format!("{MOJANG_OBJECTS_BASE}/{prefix}/{hash}"),
+                                        sha1: hash.to_string(),
+                                        size: obj.get("size").and_then(Value::as_u64),
+                                        dest,
+                                    });
+                                }
                             }
                         }
                     }
-                }
-                let total_assets = asset_tasks.len() as u64;
-                if total_assets > 0 {
-                    let done_assets = Arc::new(AtomicUsize::new(0));
-                    let _ = stream::iter(asset_tasks.into_iter().map(|task| {
-                        let client = Arc::clone(&client);
-                        let cancel = cancel.clone();
-                        let done_assets = Arc::clone(&done_assets);
-                        let on_progress = Arc::clone(&on_progress);
-                        async move {
-                            if cancel.is_cancelled() {
-                                return;
+                    let total_assets = asset_tasks.len() as u64;
+                    let failed_assets = Arc::new(AtomicUsize::new(0));
+                    if total_assets > 0 {
+                        let done_assets = Arc::new(AtomicUsize::new(0));
+                        let _ = stream::iter(asset_tasks.into_iter().map(|task| {
+                            let client = Arc::clone(&client);
+                            let cancel = cancel.clone();
+                            let done_assets = Arc::clone(&done_assets);
+                            let failed_assets = Arc::clone(&failed_assets);
+                            let on_progress = Arc::clone(&on_progress);
+                            async move {
+                                if cancel.is_cancelled() {
+                                    failed_assets.fetch_add(1, Ordering::Relaxed);
+                                    return;
+                                }
+                                if download_sha1_file(&client, &task.url, &task.dest, &task.sha1)
+                                    .await
+                                    .is_err()
+                                {
+                                    failed_assets.fetch_add(1, Ordering::Relaxed);
+                                }
+                                let cur = done_assets.fetch_add(1, Ordering::Relaxed) + 1;
+                                if cur.is_multiple_of(25) || cur as u64 == total_assets {
+                                    on_progress("downloading_assets", cur as u64, total_assets);
+                                }
                             }
-                            let _ = download_sha1_file(&client, &task.url, &task.dest, &task.sha1)
-                                .await;
-                            let cur = done_assets.fetch_add(1, Ordering::Relaxed) + 1;
-                            if cur.is_multiple_of(25) || cur as u64 == total_assets {
-                                on_progress("downloading_assets", cur as u64, total_assets);
-                            }
-                        }
-                    }))
-                    .buffer_unordered(ASSET_CONCURRENCY)
-                    .collect::<Vec<_>>()
-                    .await;
+                        }))
+                        .buffer_unordered(ASSET_CONCURRENCY)
+                        .collect::<Vec<_>>()
+                        .await;
+                    }
+                    if failed_assets.load(Ordering::Relaxed) == 0 && !cancel.is_cancelled() {
+                        let _ = tokio::fs::write(&asset_stamp_path, expected_asset_stamp).await;
+                    }
                 }
             }
         }
@@ -926,5 +1109,33 @@ mod tests {
         let out = filter_mojang_catalog_from_1_21_4(&entries);
         let ids: Vec<&str> = out.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, vec!["26w14a", "26.4.1", "1.21.4"]);
+    }
+
+    #[test]
+    fn fast_existing_file_check_and_natives_stamp_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let jar = dir.path().join("lwjgl-natives-windows.jar");
+        std::fs::write(&jar, b"1234567890").unwrap();
+        assert!(existing_file_fast_ok(
+            &jar,
+            Some(10),
+            "ignored-when-size-known"
+        ));
+        assert!(!existing_file_fast_ok(
+            &jar,
+            Some(11),
+            "ignored-when-size-known"
+        ));
+        let sha1 = hex::encode(Sha1::digest(b"1234567890"));
+        assert!(existing_file_fast_ok(&jar, None, &sha1));
+        assert!(!existing_file_fast_ok(
+            &jar,
+            None,
+            "0000000000000000000000000000000000000000"
+        ));
+
+        let stamp = compute_natives_stamp(std::slice::from_ref(&jar));
+        assert_eq!(stamp, "lwjgl-natives-windows.jar:10");
+        assert!(!has_extracted_native_file(dir.path()));
     }
 }

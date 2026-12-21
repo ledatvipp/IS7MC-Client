@@ -15,7 +15,9 @@ use crate::{probe_java_executable, select_java_runtime, DiscoveredJava};
 
 pub const MOJANG_JAVA_INDEX_URL: &str =
     "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
-const MAX_CONCURRENT: usize = 12;
+const MAX_CONCURRENT: usize = 24;
+const JAVA_DOWNLOAD_MAX_ATTEMPTS: u32 = 3;
+const JAVA_DOWNLOAD_BACKOFF_MS: [u64; 3] = [300, 900, 1800];
 
 pub fn mojang_java_component(major: u32) -> &'static str {
     match major {
@@ -86,28 +88,70 @@ async fn fetch_verified_bytes(
             false,
         ));
     }
-    let resp = client.get(url).send().await.map_err(|_| {
-        LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true)
-    })?;
-    if !resp.status().is_success() {
-        return Err(LauncherError::new(
-            ErrorCode::ServerUnreachable,
-            "error.download_failed",
-            true,
-        ));
+    let mut last_err =
+        LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true);
+    for attempt in 0..JAVA_DOWNLOAD_MAX_ATTEMPTS {
+        let resp = match client.get(url).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r)
+                if (r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    || r.status().is_server_error())
+                    && attempt + 1 < JAVA_DOWNLOAD_MAX_ATTEMPTS =>
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    JAVA_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+                continue;
+            }
+            Ok(_) => {
+                return Err(LauncherError::new(
+                    ErrorCode::ServerUnreachable,
+                    "error.download_failed",
+                    true,
+                ));
+            }
+            Err(_) => {
+                last_err =
+                    LauncherError::new(ErrorCode::ServerUnreachable, "error.download_failed", true);
+                if attempt + 1 < JAVA_DOWNLOAD_MAX_ATTEMPTS {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        JAVA_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        };
+        let bytes = match resp.bytes().await {
+            Ok(b) => b,
+            Err(_) => {
+                last_err =
+                    LauncherError::new(ErrorCode::NetworkTimeout, "error.download_failed", true);
+                if attempt + 1 < JAVA_DOWNLOAD_MAX_ATTEMPTS {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        JAVA_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                    ))
+                    .await;
+                }
+                continue;
+            }
+        };
+        let actual = hex::encode(Sha1::digest(&bytes));
+        if !expected_sha1.is_empty() && !actual.eq_ignore_ascii_case(expected_sha1) {
+            last_err =
+                LauncherError::new(ErrorCode::ChecksumMismatch, "error.checksum_mismatch", true);
+            if attempt + 1 < JAVA_DOWNLOAD_MAX_ATTEMPTS {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    JAVA_DOWNLOAD_BACKOFF_MS[attempt as usize],
+                ))
+                .await;
+            }
+            continue;
+        }
+        return Ok(bytes.to_vec());
     }
-    let bytes = resp.bytes().await.map_err(|_| {
-        LauncherError::new(ErrorCode::NetworkTimeout, "error.download_failed", true)
-    })?;
-    let actual = hex::encode(Sha1::digest(&bytes));
-    if !expected_sha1.is_empty() && !actual.eq_ignore_ascii_case(expected_sha1) {
-        return Err(LauncherError::new(
-            ErrorCode::ChecksumMismatch,
-            "error.checksum_mismatch",
-            true,
-        ));
-    }
-    Ok(bytes.to_vec())
+    Err(last_err)
 }
 
 pub async fn ensure_java_runtime<F>(
@@ -144,7 +188,11 @@ where
     }
 
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(45))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .pool_max_idle_per_host(24)
+        .pool_idle_timeout(std::time::Duration::from_secs(60))
+        .tcp_nodelay(true)
         .user_agent(concat!("IS7MC-Client/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| {
@@ -236,7 +284,11 @@ where
                     true,
                 ));
             }
-            if !file_matches_sha1(&rf.dest, &rf.sha1) {
+            let size_ok = rf.size > 0
+                && std::fs::metadata(&rf.dest)
+                    .ok()
+                    .is_some_and(|m| m.is_file() && m.len() == rf.size);
+            if !size_ok && !file_matches_sha1(&rf.dest, &rf.sha1) {
                 if let Some(parent) = rf.dest.parent() {
                     tokio::fs::create_dir_all(parent).await.map_err(|_| {
                         LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)

@@ -325,7 +325,7 @@ describe("IS7MC Desktop UI", () => {
     expect(launcherApi.openExternalUrl).toHaveBeenCalledWith("https://www.is7mc.net/");
 
     expect(screen.getAllByText("is7mc.net").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("IS7MC.NET", { exact: true, selector: ".promo-title" })).toBeVisible();
+    expect(screen.getByText(/IS7MC/i, { selector: ".promo-title" })).toBeVisible();
 
     // Clicking any of the 3 window dots collapses the promo banner
     const dots = screen.getAllByRole("button", { name: /Thu nhỏ bảng quảng cáo/i });
@@ -445,6 +445,10 @@ describe("IS7MC Desktop UI", () => {
       expect(screen.getAllByText(/i7-1355U/).length).toBeGreaterThanOrEqual(1),
     );
     expect(launcherApi.recommendAiSettings).toHaveBeenCalledWith("p1");
+    expect(screen.getByRole("button", { name: /Quét lại/ })).toBeInTheDocument();
+    expect(screen.getByText("Cân bằng rộng (iGPU thế hệ mới)")).toBeInTheDocument();
+    expect(screen.getByText(/18c · 120 FPS · 4 GB/)).toBeInTheDocument();
+    expect(screen.getByText("Giới hạn")).toBeInTheDocument();
 
     // Switch to Max Visuals preset and apply & save
     fireEvent.click(screen.getByRole("tab", { name: /Tối đa Chất lượng/ }));
