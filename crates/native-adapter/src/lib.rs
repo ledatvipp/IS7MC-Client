@@ -3,6 +3,8 @@
 //! Keeps engine/resource pin (`26.4.1`) strictly distinct from target server protocol (`1.21.4`..`26.4.1`),
 //! strips debug control-socket env vars, and passes Microsoft sessions strictly via `--session-stdin`.
 
+pub mod pvp_suite;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

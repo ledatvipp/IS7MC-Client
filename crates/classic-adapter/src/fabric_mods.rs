@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt};
-use launcher_contracts::{ErrorCode, LauncherError, LauncherResult};
+use launcher_contracts::{default_modules_for_preset, ErrorCode, LauncherError, LauncherResult};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use tokio_util::sync::CancellationToken;
@@ -36,47 +36,291 @@ static MOD_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 pub struct CuratedModSpec {
     pub slug: &'static str,
     pub display_name: &'static str,
-    pub requires_fabric_api: bool,
+    pub category: &'static str,
+    pub module_id: &'static str,
+    pub requires: &'static [&'static str],
 }
 
-/// Curated anti-cheat-clean optimization mod stack for `ClassicFlavor::OptimizedFabric`.
-pub const OPTIMIZED_FABRIC_MODS: &[CuratedModSpec] = &[
+/// Complete curated, anti-cheat-safe Fabric FPS Boost & PvP mod catalog (verified live on
+/// Modrinth for both 1.21.4 and 1.21.11). Dependencies are resolved transitively.
+pub const CURATED_FABRIC_MODS: &[CuratedModSpec] = &[
+    // ── Libraries (auto-pulled transitively when required) ──
     CuratedModSpec {
         slug: "fabric-api",
         display_name: "Fabric API",
-        requires_fabric_api: false,
+        category: "lib",
+        module_id: "lib",
+        requires: &[],
     },
+    CuratedModSpec {
+        slug: "cloth-config",
+        display_name: "Cloth Config API",
+        category: "lib",
+        module_id: "lib",
+        requires: &[],
+    },
+    CuratedModSpec {
+        slug: "ukulib",
+        display_name: "ukulib",
+        category: "lib",
+        module_id: "lib",
+        requires: &[],
+    },
+    CuratedModSpec {
+        slug: "placeholder-api",
+        display_name: "Text Placeholder API",
+        category: "lib",
+        module_id: "lib",
+        requires: &[],
+    },
+    // ── Boost FPS Core ──
     CuratedModSpec {
         slug: "sodium",
         display_name: "Sodium",
-        requires_fabric_api: false,
+        category: "fps",
+        module_id: "fps-core",
+        requires: &[],
+    },
+    CuratedModSpec {
+        slug: "sodium-extra",
+        display_name: "Sodium Extra",
+        category: "fps",
+        module_id: "fps-core",
+        requires: &["sodium"],
+    },
+    CuratedModSpec {
+        slug: "reeses-sodium-options",
+        display_name: "Reese's Sodium Options",
+        category: "fps",
+        module_id: "fps-core",
+        requires: &["sodium"],
     },
     CuratedModSpec {
         slug: "lithium",
         display_name: "Lithium",
-        requires_fabric_api: false,
+        category: "fps",
+        module_id: "fps-core",
+        requires: &[],
     },
     CuratedModSpec {
         slug: "ferrite-core",
         display_name: "FerriteCore",
-        requires_fabric_api: false,
+        category: "fps",
+        module_id: "fps-core",
+        requires: &[],
     },
     CuratedModSpec {
         slug: "immediatelyfast",
         display_name: "ImmediatelyFast",
-        requires_fabric_api: false,
+        category: "fps",
+        module_id: "fps-core",
+        requires: &[],
     },
     CuratedModSpec {
         slug: "dynamic-fps",
         display_name: "Dynamic FPS",
-        requires_fabric_api: true,
+        category: "fps",
+        module_id: "fps-core",
+        requires: &["fabric-api"],
     },
     CuratedModSpec {
         slug: "entityculling",
         display_name: "Entity Culling",
-        requires_fabric_api: true,
+        category: "fps",
+        module_id: "fps-core",
+        requires: &["fabric-api"],
+    },
+    // ── Extra Culling & Client Loops ──
+    CuratedModSpec {
+        slug: "moreculling",
+        display_name: "MoreCulling",
+        category: "fps",
+        module_id: "extra-culling",
+        requires: &["cloth-config"],
+    },
+    CuratedModSpec {
+        slug: "badoptimizations",
+        display_name: "BadOptimizations",
+        category: "fps",
+        module_id: "extra-culling",
+        requires: &[],
+    },
+    // ── Network Stack Optimization ──
+    CuratedModSpec {
+        slug: "krypton",
+        display_name: "Krypton",
+        category: "fps",
+        module_id: "network-krypton",
+        requires: &[],
+    },
+    // ── Fast Quit & Resource Reload ──
+    CuratedModSpec {
+        slug: "fastquit",
+        display_name: "FastQuit",
+        category: "fps",
+        module_id: "fast-load",
+        requires: &["fabric-api", "cloth-config"],
+    },
+    CuratedModSpec {
+        slug: "language-reload",
+        display_name: "Language Reload",
+        category: "fps",
+        module_id: "fast-load",
+        requires: &["fabric-api"],
+    },
+    // ── All-in-one PvP HUD / Crosshair / Low Fire / Hit Color / Toggle Sprint / Zoom ──
+    CuratedModSpec {
+        slug: "axolotlclient",
+        display_name: "AxolotlClient",
+        category: "pvp",
+        module_id: "hud-suite",
+        requires: &["fabric-api"],
+    },
+    // ── Smooth Hurt Cam ──
+    CuratedModSpec {
+        slug: "betterhurtcam",
+        display_name: "BetterHurtCam",
+        category: "pvp",
+        module_id: "hurt-cam",
+        requires: &["ukulib"],
+    },
+    // ── Fullbright ──
+    CuratedModSpec {
+        slug: "gamma-utils",
+        display_name: "Gamma Utils",
+        category: "pvp",
+        module_id: "fullbright",
+        requires: &["fabric-api", "cloth-config"],
+    },
+    // ── PvP QoL (Hunger / Inventory / Chat) ──
+    CuratedModSpec {
+        slug: "appleskin",
+        display_name: "AppleSkin",
+        category: "qol",
+        module_id: "chat-qol",
+        requires: &["fabric-api"],
+    },
+    CuratedModSpec {
+        slug: "mouse-tweaks",
+        display_name: "Mouse Tweaks",
+        category: "qol",
+        module_id: "chat-qol",
+        requires: &["fabric-api"],
+    },
+    CuratedModSpec {
+        slug: "chat-heads",
+        display_name: "Chat Heads",
+        category: "qol",
+        module_id: "chat-qol",
+        requires: &[],
+    },
+    // ── PvP Pro Kit (Totem / Shulker / Mod Menu) ──
+    CuratedModSpec {
+        slug: "totemcounter",
+        display_name: "TotemCounter",
+        category: "pvp",
+        module_id: "totem-kit",
+        requires: &["ukulib"],
+    },
+    CuratedModSpec {
+        slug: "shulkerboxtooltip",
+        display_name: "ShulkerBoxTooltip",
+        category: "qol",
+        module_id: "totem-kit",
+        requires: &["fabric-api"],
+    },
+    CuratedModSpec {
+        slug: "modmenu",
+        display_name: "Mod Menu",
+        category: "qol",
+        module_id: "totem-kit",
+        requires: &["fabric-api", "placeholder-api"],
+    },
+    // ── Dynamic Lights ──
+    CuratedModSpec {
+        slug: "lambdynamiclights",
+        display_name: "LambDynamicLights",
+        category: "qol",
+        module_id: "dynamic-lights",
+        requires: &["fabric-api"],
+    },
+    // ── Shaders (Opt-in) ──
+    CuratedModSpec {
+        slug: "iris",
+        display_name: "Iris Shaders",
+        category: "qol",
+        module_id: "shaders-iris",
+        requires: &["sodium"],
     },
 ];
+
+/// Backwards-compatible alias for legacy callers referencing the baseline catalog.
+pub const OPTIMIZED_FABRIC_MODS: &[CuratedModSpec] = CURATED_FABRIC_MODS;
+
+/// Selects curated Fabric mods matching the active preset + optional custom module list,
+/// automatically including the transitive closure of required library dependencies.
+pub fn select_fabric_mods_for_profile(
+    preset: &str,
+    custom_modules: Option<&[String]>,
+) -> Vec<&'static CuratedModSpec> {
+    let active: HashSet<String> = match custom_modules {
+        Some(list) => list.iter().cloned().collect(),
+        None => default_modules_for_preset(preset).into_iter().collect(),
+    };
+
+    let axolotl_needed = [
+        "hud-suite",
+        "custom-crosshair",
+        "low-fire",
+        "hit-color",
+        "toggle-sprint",
+        "zoom",
+    ]
+    .iter()
+    .any(|m| active.contains(*m));
+
+    let mut wanted: HashSet<&'static str> = HashSet::new();
+    for spec in CURATED_FABRIC_MODS {
+        if spec.module_id == "lib" {
+            continue;
+        }
+        let selected = if spec.slug == "axolotlclient" {
+            axolotl_needed
+        } else {
+            active.contains(spec.module_id)
+        };
+        if selected {
+            wanted.insert(spec.slug);
+        }
+    }
+
+    // Transitive dependency closure (fixed-point iteration).
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for spec in CURATED_FABRIC_MODS {
+            if !wanted.contains(spec.slug) {
+                continue;
+            }
+            for &dep in spec.requires {
+                if wanted.insert(dep) {
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    CURATED_FABRIC_MODS
+        .iter()
+        .filter(|s| wanted.contains(s.slug))
+        .collect()
+}
+
+pub fn compute_profile_fingerprint(specs: &[&CuratedModSpec]) -> String {
+    let mut slugs: Vec<&str> = specs.iter().map(|s| s.slug).collect();
+    slugs.sort_unstable();
+    slugs.join(",")
+}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ModrinthVersion {
@@ -126,6 +370,8 @@ pub struct ManagedModsManifest {
     pub mc_version: String,
     #[serde(default)]
     pub synced_at_unix: u64,
+    #[serde(default)]
+    pub profile_fingerprint: String,
     pub mods: Vec<ManagedModRecord>,
 }
 
@@ -140,10 +386,12 @@ fn is_manifest_fresh_and_intact(
     mods_dir: &Path,
     manifest: &ManagedModsManifest,
     mc_version: &str,
+    expected_fingerprint: &str,
     now_secs: u64,
 ) -> bool {
     if manifest.schema != MANAGED_MANIFEST_SCHEMA
         || manifest.mc_version != mc_version
+        || manifest.profile_fingerprint != expected_fingerprint
         || manifest.mods.is_empty()
         || manifest.synced_at_unix == 0
     {
@@ -238,33 +486,35 @@ pub fn pick_best_modrinth_version(
     })
 }
 
-/// Filters resolved mod candidates: if `fabric-api` is missing, drops every mod marked
-/// `requires_fabric_api` so Fabric Loader never crashes on startup.
-pub fn filter_fabric_api_dependents(
-    resolved: Vec<ResolvedModFile>,
-    specs: &[CuratedModSpec],
+/// Fixed-point dependency filter: drops any resolved mod whose required curated dependency
+/// is absent so Fabric Loader never crashes on startup when a mod lags behind a new MC release.
+pub fn filter_missing_dependencies(
+    mut resolved: Vec<ResolvedModFile>,
+    specs: &[&CuratedModSpec],
     skipped_slugs: &mut Vec<String>,
 ) -> Vec<ResolvedModFile> {
-    let has_fabric_api = resolved.iter().any(|m| m.slug == "fabric-api");
-    if has_fabric_api {
-        return resolved;
-    }
-    let mut kept = Vec::with_capacity(resolved.len());
-    for item in resolved {
-        let needs_api = specs
-            .iter()
-            .find(|s| s.slug == item.slug)
-            .map(|s| s.requires_fabric_api)
-            .unwrap_or(false);
-        if needs_api {
-            if !skipped_slugs.contains(&item.slug) {
-                skipped_slugs.push(item.slug);
+    let mut removed_any = true;
+    while removed_any {
+        removed_any = false;
+        let present: HashSet<String> = resolved.iter().map(|m| m.slug.clone()).collect();
+        let mut next = Vec::with_capacity(resolved.len());
+        for item in resolved {
+            let missing_dep = specs
+                .iter()
+                .find(|s| s.slug == item.slug)
+                .is_some_and(|s| s.requires.iter().any(|&dep| !present.contains(dep)));
+            if missing_dep {
+                if !skipped_slugs.contains(&item.slug) {
+                    skipped_slugs.push(item.slug);
+                }
+                removed_any = true;
+            } else {
+                next.push(item);
             }
-        } else {
-            kept.push(item);
         }
+        resolved = next;
     }
-    kept
+    resolved
 }
 
 /// Removes ONLY previously launcher-managed JARs that are no longer active.
@@ -493,12 +743,38 @@ async fn sync_file_to_mods_dir(
     Ok(())
 }
 
-/// Resolves, downloads (SHA-1 verified), and syncs the curated optimization Fabric mod stack.
-/// Falls back to an already-verified offline manifest when Modrinth is unreachable.
+/// Resolves, downloads (SHA-1 verified), and syncs the baseline FPS-boost Fabric mod stack.
 pub async fn sync_optimized_fabric_mods<F>(
     mc_root: &Path,
     game_dir: &Path,
     mc_version: &str,
+    cancel: &CancellationToken,
+    on_progress: F,
+) -> LauncherResult<SyncedFabricMods>
+where
+    F: Fn(u64, u64) + Send + Sync + 'static,
+{
+    sync_fabric_mods_for_preset(
+        mc_root,
+        game_dir,
+        mc_version,
+        "fps-boost",
+        None,
+        cancel,
+        on_progress,
+    )
+    .await
+}
+
+/// Resolves, downloads (SHA-1 verified), and syncs the curated Fabric FPS/PvP mod stack
+/// for the requested preset and optional custom module overrides.
+/// Falls back to an already-verified offline manifest when Modrinth is unreachable.
+pub async fn sync_fabric_mods_for_preset<F>(
+    mc_root: &Path,
+    game_dir: &Path,
+    mc_version: &str,
+    preset: &str,
+    custom_modules: Option<&[String]>,
     cancel: &CancellationToken,
     on_progress: F,
 ) -> LauncherResult<SyncedFabricMods>
@@ -510,14 +786,17 @@ where
         .await
         .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
 
+    let selected_specs = select_fabric_mods_for_profile(preset, custom_modules);
+    let fingerprint = compute_profile_fingerprint(&selected_specs);
     let prev_manifest = read_managed_manifest(&mods_dir);
-    let total_steps = OPTIMIZED_FABRIC_MODS.len() as u64;
+    let total_steps = selected_specs.len().max(1) as u64;
     let on_progress = Arc::new(on_progress);
 
-    // Fast path: if manifest is fresh within TTL and every managed JAR matches its recorded size,
-    // skip all 7 Modrinth API requests so repeat launches start instantly.
+    // Fast path: if manifest is fresh within TTL, matches the selected profile fingerprint,
+    // and every managed JAR matches its recorded size, skip all Modrinth API requests.
     if let Some(ref prev) = prev_manifest {
-        if is_manifest_fresh_and_intact(&mods_dir, prev, mc_version, now_unix_secs()) {
+        if is_manifest_fresh_and_intact(&mods_dir, prev, mc_version, &fingerprint, now_unix_secs())
+        {
             on_progress(total_steps, total_steps);
             return Ok(SyncedFabricMods {
                 mods_dir,
@@ -538,16 +817,18 @@ where
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
-        .pool_max_idle_per_host(12)
+        .pool_max_idle_per_host(16)
         .pool_idle_timeout(Duration::from_secs(60))
         .tcp_nodelay(true)
         .user_agent(USER_AGENT)
         .build()
         .map_err(|_| LauncherError::new(ErrorCode::Unknown, "error.http_init", false))?;
 
-    // Resolve all curated Modrinth project versions concurrently instead of serially.
+    // Resolve all selected Modrinth project versions concurrently (capped at 10 in-flight).
     let mc_ver_owned = mc_version.to_string();
-    let meta_results = stream::iter(OPTIMIZED_FABRIC_MODS.iter().copied())
+    let meta_concurrency = selected_specs.len().clamp(1, 10);
+    let meta_specs: Vec<CuratedModSpec> = selected_specs.iter().map(|s| **s).collect();
+    let meta_results = stream::iter(meta_specs)
         .map(|spec| {
             let client = client.clone();
             let cancel = cancel.clone();
@@ -575,11 +856,11 @@ where
                 Ok((spec.slug, pick_best_modrinth_version(spec.slug, &versions), false))
             }
         })
-        .buffer_unordered(OPTIMIZED_FABRIC_MODS.len())
+        .buffer_unordered(meta_concurrency)
         .collect::<Vec<_>>()
         .await;
 
-    let mut raw_resolved: Vec<ResolvedModFile> = Vec::with_capacity(OPTIMIZED_FABRIC_MODS.len());
+    let mut raw_resolved: Vec<ResolvedModFile> = Vec::with_capacity(selected_specs.len());
     let mut skipped_slugs: Vec<String> = Vec::new();
     let mut network_failed = false;
 
@@ -614,8 +895,7 @@ where
         }
     }
 
-    let resolved =
-        filter_fabric_api_dependents(raw_resolved, OPTIMIZED_FABRIC_MODS, &mut skipped_slugs);
+    let resolved = filter_missing_dependencies(raw_resolved, &selected_specs, &mut skipped_slugs);
     let dl_total = resolved.len().max(1) as u64;
     let done = Arc::new(AtomicU64::new(0));
     let cache_root = mc_root.join("mod-cache");
@@ -665,6 +945,7 @@ where
         schema: MANAGED_MANIFEST_SCHEMA,
         mc_version: mc_version.to_string(),
         synced_at_unix: now_unix_secs(),
+        profile_fingerprint: fingerprint,
         mods: records.clone(),
     };
     write_manifest_atomic(&mods_dir, &new_manifest)?;
@@ -763,7 +1044,7 @@ mod tests {
     }
 
     #[test]
-    fn skips_fabric_api_dependents_when_fabric_api_missing() {
+    fn skips_transitive_dependents_when_required_libs_missing() {
         let mk_res = |slug: &str| ResolvedModFile {
             slug: slug.to_string(),
             version_number: "1.0".to_string(),
@@ -772,20 +1053,40 @@ mod tests {
             sha1: "0123456789abcdef0123456789abcdef01234567".to_string(),
             size: 100,
         };
-        let mut skipped = vec!["fabric-api".to_string()];
-        let filtered = filter_fabric_api_dependents(
+        let specs = select_fabric_mods_for_profile("pvp-pro", None);
+        let slugs: HashSet<&str> = specs.iter().map(|s| s.slug).collect();
+        assert!(slugs.contains("axolotlclient"));
+        assert!(slugs.contains("betterhurtcam"));
+        assert!(slugs.contains("ukulib"));
+        assert!(slugs.contains("placeholder-api"));
+        assert!(slugs.contains("cloth-config"));
+        assert!(slugs.contains("sodium-extra"));
+        assert!(slugs.contains("moreculling"));
+        assert!(slugs.contains("krypton"));
+        assert!(slugs.contains("totemcounter"));
+        assert!(slugs.contains("modmenu"));
+
+        let mut skipped = vec!["fabric-api".to_string(), "ukulib".to_string()];
+        let filtered = filter_missing_dependencies(
             vec![
                 mk_res("sodium"),
+                mk_res("sodium-extra"),
                 mk_res("dynamic-fps"),
-                mk_res("entityculling"),
+                mk_res("betterhurtcam"),
+                mk_res("totemcounter"),
+                mk_res("badoptimizations"),
             ],
-            OPTIMIZED_FABRIC_MODS,
+            &specs,
             &mut skipped,
         );
-        assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0].slug, "sodium");
+        let kept_slugs: Vec<&str> = filtered.iter().map(|m| m.slug.as_str()).collect();
+        assert_eq!(
+            kept_slugs,
+            vec!["sodium", "sodium-extra", "badoptimizations"]
+        );
         assert!(skipped.contains(&"dynamic-fps".to_string()));
-        assert!(skipped.contains(&"entityculling".to_string()));
+        assert!(skipped.contains(&"betterhurtcam".to_string()));
+        assert!(skipped.contains(&"totemcounter".to_string()));
     }
 
     #[test]
@@ -801,6 +1102,7 @@ mod tests {
             schema: MANAGED_MANIFEST_SCHEMA,
             mc_version: "1.21.11".to_string(),
             synced_at_unix: now_unix_secs(),
+            profile_fingerprint: "sodium".to_string(),
             mods: vec![
                 ManagedModRecord {
                     slug: "sodium".to_string(),
@@ -827,7 +1129,7 @@ mod tests {
     }
 
     #[test]
-    fn manifest_ttl_fast_path_accepts_fresh_intact_and_rejects_stale_or_missing() {
+    fn manifest_ttl_fast_path_accepts_fresh_intact_and_rejects_stale_or_changed_profile() {
         let dir = tempfile::tempdir().unwrap();
         let mods_dir = dir.path().join("mods");
         std::fs::create_dir_all(&mods_dir).unwrap();
@@ -837,6 +1139,7 @@ mod tests {
             schema: MANAGED_MANIFEST_SCHEMA,
             mc_version: "1.21.11".to_string(),
             synced_at_unix: now - 60,
+            profile_fingerprint: "sodium".to_string(),
             mods: vec![ManagedModRecord {
                 slug: "sodium".to_string(),
                 version_number: "0.8.0".to_string(),
@@ -846,15 +1149,23 @@ mod tests {
             }],
         };
         assert!(is_manifest_fresh_and_intact(
-            &mods_dir, &fresh, "1.21.11", now
-        ));
-        assert!(!is_manifest_fresh_and_intact(
-            &mods_dir, &fresh, "1.21.10", now
+            &mods_dir, &fresh, "1.21.11", "sodium", now
         ));
         assert!(!is_manifest_fresh_and_intact(
             &mods_dir,
             &fresh,
             "1.21.11",
+            "axolotlclient,sodium",
+            now
+        ));
+        assert!(!is_manifest_fresh_and_intact(
+            &mods_dir, &fresh, "1.21.10", "sodium", now
+        ));
+        assert!(!is_manifest_fresh_and_intact(
+            &mods_dir,
+            &fresh,
+            "1.21.11",
+            "sodium",
             now + MOD_SYNC_TTL_SECS + 10
         ));
 
@@ -865,13 +1176,14 @@ mod tests {
             &mods_dir,
             &wrong_size,
             "1.21.11",
+            "sodium",
             now
         ));
 
         // Missing file invalidates fast path immediately.
         std::fs::remove_file(mods_dir.join("sodium.jar")).unwrap();
         assert!(!is_manifest_fresh_and_intact(
-            &mods_dir, &fresh, "1.21.11", now
+            &mods_dir, &fresh, "1.21.11", "sodium", now
         ));
     }
 

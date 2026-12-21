@@ -16,6 +16,7 @@ export type AccountState =
   | "locked"
   | "error";
 export type GraphicsPreset = "auto" | "low" | "balanced" | "high";
+export type PvpPresetId = "fps-boost" | "pvp-fps" | "pvp-pro" | "vanilla-clean";
 export type Language = "vi" | "en";
 
 export interface PlatformInfo {
@@ -42,6 +43,8 @@ export interface LauncherProfile {
   jvm_preset?: string | null;
   gpu_backend?: string | null;
   fabric_channel?: "stable" | "latest" | null;
+  pvp_preset?: PvpPresetId | null;
+  pvp_modules?: string[] | null;
 }
 
 export interface ProfilePatch {
@@ -57,6 +60,8 @@ export interface ProfilePatch {
   jvm_preset?: string;
   gpu_backend?: string;
   fabric_channel?: "stable" | "latest";
+  pvp_preset?: PvpPresetId;
+  pvp_modules?: string[] | null;
 }
 
 export interface AccountSummary {

@@ -462,4 +462,45 @@ describe("IS7MC Desktop UI", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+
+  it("supports selecting PvP & Boost FPS presets in VersionModal and toggling modules in SettingsModal", async () => {
+    const { launcherApi } = await import("../api");
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Phiên bản" }));
+
+    // Selecting Fabric tối ưu shows the 4-preset PvP & Boost FPS selector
+    fireEvent.click(screen.getByRole("tab", { name: "Fabric tối ưu" }));
+    expect(screen.getByRole("tab", { name: /PvP \+ FPS/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /PvP Pro/ }));
+    expect(screen.getByRole("tab", { name: /PvP Pro/ })).toHaveAttribute("aria-selected", "true");
+
+    // Switching to IS7 Horizon keeps the 1:1 Rust PvP pack selector visible
+    fireEvent.click(screen.getByRole("tab", { name: /IS7 Horizon/ }));
+    expect(screen.getByRole("tab", { name: /PvP \+ FPS/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Open Settings -> PvP & Mods tab -> pick PvP Pro -> toggle Fullbright off -> Save
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
+    fireEvent.click(screen.getByRole("tab", { name: "PvP & Mods" }));
+    expect(screen.getByText(/GrimAC Safe/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /PvP Pro/ }));
+    const fullbrightSwitch = screen.getByRole("switch", { name: /Fullbright/i });
+    expect(fullbrightSwitch).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(fullbrightSwitch);
+    expect(fullbrightSwitch).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() =>
+      expect(launcherApi.saveProfile).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({
+          pvp_preset: "pvp-pro",
+          pvp_modules: expect.not.arrayContaining(["fullbright"]),
+        }),
+        expect.any(Number),
+      ),
+    );
+  });
 });

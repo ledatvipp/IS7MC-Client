@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
+import { PVP_MODULES, PVP_PRESETS, defaultModulesForPreset } from "../pvpCatalog";
 import type {
   AiPresetOption,
   AiTuneRecommendation,
@@ -11,6 +12,7 @@ import type {
   Language,
   LauncherProfile,
   ProfilePatch,
+  PvpPresetId,
   UpdateOffer,
 } from "../types";
 
@@ -97,13 +99,21 @@ export function SettingsModal({
   onOpenExternal,
   onClose,
 }: SettingsModalProps) {
-  const [tab, setTab] = useState<"basic" | "advanced">("basic");
+  const [tab, setTab] = useState<"basic" | "pvp" | "advanced">("basic");
   const [graphics, setGraphics] = useState<GraphicsPreset>(profile.graphics_preset);
   const [maxFps, setMaxFps] = useState<number>(profile.max_fps);
   const [renderDist, setRenderDist] = useState<number>(profile.render_distance);
   const [ramMib, setRamMib] = useState<number | null>(profile.ram_mib);
   const [gpuBackend, setGpuBackend] = useState<string>(profile.gpu_backend ?? "auto");
   const [jvmPreset, setJvmPreset] = useState<string>(profile.jvm_preset ?? "balanced");
+  const [pvpPreset, setPvpPreset] = useState<PvpPresetId>(
+    (profile.pvp_preset as PvpPresetId) ?? "fps-boost",
+  );
+  const [pvpModules, setPvpModules] = useState<string[]>(() =>
+    profile.pvp_modules && profile.pvp_modules.length > 0
+      ? profile.pvp_modules
+      : defaultModulesForPreset((profile.pvp_preset as PvpPresetId) ?? "fps-boost"),
+  );
   const [consent, setConsent] = useState(false);
   const [preview, setPreview] = useState<CachePreview | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -131,8 +141,21 @@ export function SettingsModal({
       ram_mib: ramMib,
       gpu_backend: gpuBackend,
       jvm_preset: jvmPreset,
+      pvp_preset: pvpPreset,
+      pvp_modules: pvpModules,
     });
     onClose();
+  };
+
+  const handlePickPvpPreset = (nextPreset: PvpPresetId) => {
+    setPvpPreset(nextPreset);
+    setPvpModules(defaultModulesForPreset(nextPreset));
+  };
+
+  const handleTogglePvpModule = (moduleId: string) => {
+    setPvpModules((prev) =>
+      prev.includes(moduleId) ? prev.filter((id) => id !== moduleId) : [...prev, moduleId],
+    );
   };
 
   const handleRunAiTune = async () => {
@@ -271,6 +294,15 @@ export function SettingsModal({
             onClick={() => setTab("basic")}
           >
             {t(lang, "tabBasic")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "pvp"}
+            className={`tab-btn ${tab === "pvp" ? "active" : ""}`}
+            onClick={() => setTab("pvp")}
+          >
+            {t(lang, "tabPvp")}
           </button>
           <button
             type="button"
@@ -751,6 +783,114 @@ export function SettingsModal({
                   {lang === "vi" ? "Quản lý" : "Manage"}
                 </button>
               </div>
+            </div>
+          ) : tab === "pvp" ? (
+            <div className="pvp-tab-wrap">
+              <div className="pvp-banner">
+                <div className="pvp-banner-copy">
+                  <div className="pvp-banner-title-row">
+                    <span className="pvp-banner-title">
+                      {profile.engine === "native"
+                        ? lang === "vi"
+                          ? "IS7 Horizon · Port 1:1 Rust Native"
+                          : "IS7 Horizon · 1:1 Rust Native Port"
+                        : lang === "vi"
+                          ? "Java Fabric · Tự động đồng bộ Modrinth (SHA-1)"
+                          : "Java Fabric · Auto-synced Modrinth Stack (SHA-1)"}
+                    </span>
+                    <span className="pvp-safe-badge">
+                      {lang === "vi" ? "Sạch Anti-Cheat (GrimAC Safe)" : "Anti-Cheat Safe"}
+                    </span>
+                  </div>
+                  <div className="pvp-banner-sub">
+                    {profile.engine === "native"
+                      ? lang === "vi"
+                        ? `Đang bật ${pvpModules.length}/${PVP_MODULES.length} module · Phím tắt: R-Shift (Sửa HUD) · C (Zoom) · G (Fullbright)`
+                        : `${pvpModules.length}/${PVP_MODULES.length} modules enabled · Hotkeys: R-Shift (HUD Editor) · C (Zoom) · G (Fullbright)`
+                      : lang === "vi"
+                        ? `Đang bật ${pvpModules.length}/${PVP_MODULES.length} module · Lưu vào hồ sơ & tự cài khi chọn loader Fabric tối ưu`
+                        : `${pvpModules.length}/${PVP_MODULES.length} modules enabled · Auto-installed on Optimized Fabric`}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pvp-presets-row" role="tablist" aria-label="PvP Presets">
+                {PVP_PRESETS.map((preset) => {
+                  const active = pvpPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`pvp-preset-card ${active ? "active" : ""}`}
+                      onClick={() => handlePickPvpPreset(preset.id)}
+                    >
+                      <div className="pvp-preset-top">
+                        <span className="pvp-preset-tag">
+                          {lang === "vi" ? preset.tagVi : preset.tagEn}
+                        </span>
+                        <span className="pvp-preset-count">
+                          {profile.engine === "native"
+                            ? `${preset.modules.length}`
+                            : preset.fabricCount}
+                        </span>
+                      </div>
+                      <span className="pvp-preset-name">
+                        {lang === "vi" ? preset.labelVi : preset.labelEn}
+                      </span>
+                      <span className="pvp-preset-desc">
+                        {lang === "vi" ? preset.descVi : preset.descEn}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(
+                [
+                  ["fps", lang === "vi" ? "01 // BOOST FPS & HIỆU NĂNG" : "01 // FPS & PERFORMANCE"],
+                  ["pvp", lang === "vi" ? "02 // PVP HUD & CHIẾN ĐẤU" : "02 // PVP HUD & COMBAT"],
+                  ["qol", lang === "vi" ? "03 // TIỆN ÍCH & HÌNH ẢNH" : "03 // UTILITIES & VISUALS"],
+                ] as const
+              ).map(([groupKey, groupTitle]) => (
+                <div key={groupKey} className="pvp-group">
+                  <div className="pvp-group-label">{groupTitle}</div>
+                  <div className="pvp-modules-grid">
+                    {PVP_MODULES.filter((m) => m.group === groupKey).map((mod) => {
+                      const on = pvpModules.includes(mod.id);
+                      const mappedLabel =
+                        profile.engine === "native" ? mod.rustLabel : mod.fabricLabel;
+                      return (
+                        <button
+                          key={mod.id}
+                          type="button"
+                          role="switch"
+                          aria-checked={on}
+                          className={`pvp-mod-card ${on ? "on" : ""}`}
+                          onClick={() => handleTogglePvpModule(mod.id)}
+                        >
+                          <div className="pvp-mod-head">
+                            <span className="pvp-mod-name">
+                              {lang === "vi" ? mod.nameVi : mod.nameEn}
+                              {mod.keybindHint && (
+                                <kbd className="pvp-kbd">{mod.keybindHint}</kbd>
+                              )}
+                            </span>
+                            <span className={`pvp-switch-pill ${on ? "on" : ""}`} aria-hidden="true">
+                              <span className="pvp-switch-knob" />
+                            </span>
+                          </div>
+                          <span className="pvp-mod-desc">
+                            {lang === "vi" ? mod.descVi : mod.descEn}
+                          </span>
+                          <span className="pvp-mod-origin">{mappedLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <div>

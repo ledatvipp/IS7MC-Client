@@ -507,6 +507,57 @@ pub fn ensure_default_options_txt(
     let _ = std::fs::write(options_path, content);
 }
 
+/// Non-destructively updates safe PvP QoL keys (`toggleSprint`, `toggleCrouch`, `damageTiltStrength`)
+/// inside `options.txt` for Classic Java without overwriting unrelated player settings.
+pub fn apply_classic_pvp_options(game_dir: &Path, toggle_sprint: bool, reduced_hurt_cam: bool) {
+    let options_path = game_dir.join("options.txt");
+    let existing = std::fs::read_to_string(&options_path).unwrap_or_default();
+    let tilt = if reduced_hurt_cam { "0.25" } else { "1.0" };
+    let sprint = if toggle_sprint { "true" } else { "false" };
+
+    let mut seen_sprint = false;
+    let mut seen_crouch = false;
+    let mut seen_tilt = false;
+    let mut lines = Vec::new();
+    for raw in existing.lines() {
+        let line = raw.trim_end_matches('\r');
+        if let Some((k, _)) = line.split_once(':') {
+            match k.trim() {
+                "toggleSprint" => {
+                    lines.push(format!("toggleSprint:{sprint}"));
+                    seen_sprint = true;
+                    continue;
+                }
+                "toggleCrouch" => {
+                    lines.push(format!("toggleCrouch:{sprint}"));
+                    seen_crouch = true;
+                    continue;
+                }
+                "damageTiltStrength" => {
+                    lines.push(format!("damageTiltStrength:{tilt}"));
+                    seen_tilt = true;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        lines.push(line.to_string());
+    }
+    if !seen_sprint {
+        lines.push(format!("toggleSprint:{sprint}"));
+    }
+    if !seen_crouch {
+        lines.push(format!("toggleCrouch:{sprint}"));
+    }
+    if !seen_tilt {
+        lines.push(format!("damageTiltStrength:{tilt}"));
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    let _ = std::fs::create_dir_all(game_dir);
+    let _ = std::fs::write(options_path, out);
+}
+
 #[derive(Clone)]
 struct DownloadTask {
     url: String,
@@ -1137,5 +1188,22 @@ mod tests {
         let stamp = compute_natives_stamp(std::slice::from_ref(&jar));
         assert_eq!(stamp, "lwjgl-natives-windows.jar:10");
         assert!(!has_extracted_native_file(dir.path()));
+    }
+
+    #[test]
+    fn classic_pvp_options_merge_preserves_existing_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("options.txt"),
+            "fov:0.6\nrenderDistance:14\n",
+        )
+        .unwrap();
+        apply_classic_pvp_options(dir.path(), true, true);
+        let out = std::fs::read_to_string(dir.path().join("options.txt")).unwrap();
+        assert!(out.contains("fov:0.6"));
+        assert!(out.contains("renderDistance:14"));
+        assert!(out.contains("toggleSprint:true"));
+        assert!(out.contains("toggleCrouch:true"));
+        assert!(out.contains("damageTiltStrength:0.25"));
     }
 }

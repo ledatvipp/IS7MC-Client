@@ -30,7 +30,7 @@ const VI = {
   fabricStable: "Ổn định",
   fabricLatest: "Mới nhất",
   fabricModSummary:
-    "Tự cài từ Modrinth (kiểm SHA-1): Fabric API · Sodium · Lithium · FerriteCore · ImmediatelyFast · Dynamic FPS · Entity Culling",
+    "Tự động cài từ Modrinth (SHA-1): bộ Boost FPS (Sodium, Extra, Lithium, FerriteCore, MoreCulling, Krypton...) + bộ PvP theo gói đã chọn.",
   stageFiles: "Tệp game",
   stageMods: "Mod",
   stageJava: "Java",
@@ -55,6 +55,7 @@ const VI = {
   select: "Chọn",
   active: "Đang dùng",
   tabBasic: "Cơ bản",
+  tabPvp: "PvP & Mods",
   tabAdvanced: "Nâng cao",
   graphics: "Đồ họa",
   gfxAuto: "Tự động",
@@ -181,7 +182,7 @@ const EN: Record<keyof typeof VI, string> = {
   fabricStable: "Stable",
   fabricLatest: "Latest",
   fabricModSummary:
-    "Auto-installed (SHA-1): Fabric API · Sodium · Lithium · FerriteCore · ImmediatelyFast · Dynamic FPS · Entity Culling",
+    "Auto-installed from Modrinth (SHA-1): FPS Boost stack (Sodium, Extra, Lithium, FerriteCore, MoreCulling, Krypton...) + selected PvP pack.",
   stageFiles: "Files",
   stageMods: "Mods",
   stageJava: "Java",
@@ -206,6 +207,7 @@ const EN: Record<keyof typeof VI, string> = {
   select: "Select",
   active: "Active",
   tabBasic: "Basic",
+  tabPvp: "PvP & Mods",
   tabAdvanced: "Advanced",
   graphics: "Graphics",
   gfxAuto: "Auto",

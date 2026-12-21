@@ -213,6 +213,95 @@ impl PlatformInfo {
     }
 }
 
+pub const VALID_PVP_PRESETS: &[&str] = &["fps-boost", "pvp-fps", "pvp-pro", "vanilla-clean"];
+
+pub const VALID_PVP_MODULES: &[&str] = &[
+    "fps-core",
+    "extra-culling",
+    "network-krypton",
+    "fast-load",
+    "hud-suite",
+    "custom-crosshair",
+    "low-fire",
+    "hit-color",
+    "toggle-sprint",
+    "hurt-cam",
+    "fullbright",
+    "zoom",
+    "chat-qol",
+    "totem-kit",
+    "dynamic-lights",
+    "legacy-18",
+    "shaders-iris",
+];
+
+pub fn default_modules_for_preset(preset: &str) -> Vec<String> {
+    let list: &[&str] = match preset {
+        "vanilla-clean" => &["fps-core"],
+        "fps-boost" => &["fps-core", "extra-culling", "network-krypton", "fast-load"],
+        "pvp-fps" => &[
+            "fps-core",
+            "extra-culling",
+            "network-krypton",
+            "fast-load",
+            "hud-suite",
+            "custom-crosshair",
+            "low-fire",
+            "hit-color",
+            "toggle-sprint",
+            "hurt-cam",
+            "fullbright",
+            "zoom",
+            "chat-qol",
+        ],
+        "pvp-pro" => &[
+            "fps-core",
+            "extra-culling",
+            "network-krypton",
+            "fast-load",
+            "hud-suite",
+            "custom-crosshair",
+            "low-fire",
+            "hit-color",
+            "toggle-sprint",
+            "hurt-cam",
+            "fullbright",
+            "zoom",
+            "chat-qol",
+            "totem-kit",
+            "dynamic-lights",
+            "legacy-18",
+        ],
+        _ => &["fps-core", "extra-culling", "network-krypton", "fast-load"],
+    };
+    list.iter().map(|s| (*s).to_string()).collect()
+}
+
+pub fn validate_pvp_preset(preset: &str) -> LauncherResult<()> {
+    if VALID_PVP_PRESETS.contains(&preset) {
+        Ok(())
+    } else {
+        Err(LauncherError::new(
+            ErrorCode::Unknown,
+            "error.invalid_pvp_preset",
+            true,
+        ))
+    }
+}
+
+pub fn validate_pvp_modules(modules: &[String]) -> LauncherResult<()> {
+    for m in modules {
+        if !VALID_PVP_MODULES.contains(&m.as_str()) {
+            return Err(LauncherError::new(
+                ErrorCode::Unknown,
+                "error.invalid_pvp_module",
+                true,
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LauncherProfile {
@@ -239,6 +328,10 @@ pub struct LauncherProfile {
     pub gpu_backend: Option<String>,
     #[serde(default)]
     pub fabric_channel: Option<String>,
+    #[serde(default)]
+    pub pvp_preset: Option<String>,
+    #[serde(default)]
+    pub pvp_modules: Option<Vec<String>>,
 }
 
 impl Default for LauncherProfile {
@@ -261,6 +354,8 @@ impl Default for LauncherProfile {
             jvm_preset: Some("balanced".to_string()),
             gpu_backend: Some("auto".to_string()),
             fabric_channel: Some("stable".to_string()),
+            pvp_preset: Some("fps-boost".to_string()),
+            pvp_modules: None,
         }
     }
 }
@@ -280,6 +375,8 @@ pub struct ProfilePatch {
     pub jvm_preset: Option<String>,
     pub gpu_backend: Option<String>,
     pub fabric_channel: Option<String>,
+    pub pvp_preset: Option<String>,
+    pub pvp_modules: Option<Option<Vec<String>>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -816,6 +913,28 @@ pub fn apply_profile_patch(
         }
         next.fabric_channel = Some(channel.clone());
     }
+    if let Some(ref pvp_preset) = patch.pvp_preset {
+        validate_pvp_preset(pvp_preset)?;
+        next.pvp_preset = Some(pvp_preset.clone());
+        if patch.pvp_modules.is_none() {
+            next.pvp_modules = None;
+        }
+    }
+    if let Some(ref pvp_modules_opt) = patch.pvp_modules {
+        match pvp_modules_opt {
+            None => next.pvp_modules = None,
+            Some(list) => {
+                validate_pvp_modules(list)?;
+                let mut dedup = Vec::with_capacity(list.len());
+                for m in list {
+                    if !dedup.contains(m) {
+                        dedup.push(m.clone());
+                    }
+                }
+                next.pvp_modules = Some(dedup);
+            }
+        }
+    }
     // Engine/flavor invariant: Native never runs Fabric Java mods.
     if next.engine == Engine::Native && next.flavor != ClassicFlavor::Vanilla {
         next.flavor = ClassicFlavor::Vanilla;
@@ -923,5 +1042,55 @@ mod tests {
         assert_eq!(p.resolution_scale, Some(100));
         assert_eq!(p.jvm_preset.as_deref(), Some("balanced"));
         assert_eq!(p.gpu_backend.as_deref(), Some("auto"));
+        assert_eq!(p.pvp_preset.as_deref(), Some("fps-boost"));
+        assert_eq!(p.pvp_modules, None);
+    }
+
+    #[test]
+    fn pvp_presets_and_modules_validate_and_patch() {
+        assert!(validate_pvp_preset("pvp-fps").is_ok());
+        assert!(validate_pvp_preset("pvp-pro").is_ok());
+        assert!(validate_pvp_preset("fps-boost").is_ok());
+        assert!(validate_pvp_preset("vanilla-clean").is_ok());
+        assert!(validate_pvp_preset("cheat-pack").is_err());
+
+        assert!(default_modules_for_preset("pvp-fps").contains(&"hud-suite".to_string()));
+        assert!(default_modules_for_preset("pvp-pro").contains(&"totem-kit".to_string()));
+        assert_eq!(
+            default_modules_for_preset("vanilla-clean"),
+            vec!["fps-core"]
+        );
+
+        let base = LauncherProfile::default();
+        let bad = ProfilePatch {
+            pvp_modules: Some(Some(vec!["killaura".to_string()])),
+            ..Default::default()
+        };
+        assert!(apply_profile_patch(&base, &bad).is_err());
+
+        let custom = ProfilePatch {
+            pvp_preset: Some("pvp-pro".to_string()),
+            pvp_modules: Some(Some(vec![
+                "fps-core".to_string(),
+                "hud-suite".to_string(),
+                "fps-core".to_string(),
+            ])),
+            ..Default::default()
+        };
+        let next = apply_profile_patch(&base, &custom).unwrap();
+        assert_eq!(next.pvp_preset.as_deref(), Some("pvp-pro"));
+        assert_eq!(
+            next.pvp_modules,
+            Some(vec!["fps-core".to_string(), "hud-suite".to_string()])
+        );
+
+        // Changing preset without specifying modules resets custom override to None.
+        let reset = ProfilePatch {
+            pvp_preset: Some("fps-boost".to_string()),
+            ..Default::default()
+        };
+        let next2 = apply_profile_patch(&next, &reset).unwrap();
+        assert_eq!(next2.pvp_preset.as_deref(), Some("fps-boost"));
+        assert_eq!(next2.pvp_modules, None);
     }
 }

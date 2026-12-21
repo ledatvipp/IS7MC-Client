@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import is7mcLogo from "../assets/is7mc-logo.png";
 import { t } from "../i18n";
+import { PVP_PRESETS, pvpPresetLabel } from "../pvpCatalog";
 import type {
   CatalogEntry,
   ClassicFlavor,
   Engine,
   Language,
   LauncherProfile,
+  PvpPresetId,
 } from "../types";
 
 type FabricChannel = "stable" | "latest";
@@ -21,6 +23,7 @@ interface VersionModalProps {
     version: string,
     flavor: ClassicFlavor,
     fabricChannel: FabricChannel,
+    pvpPreset: PvpPresetId,
   ) => Promise<void>;
   onClose: () => void;
 }
@@ -57,6 +60,9 @@ export function VersionModal({
   const [flavor, setFlavor] = useState<ClassicFlavor>(profile.flavor);
   const [fabricChannel, setFabricChannel] = useState<FabricChannel>(
     profile.fabric_channel === "latest" ? "latest" : "stable",
+  );
+  const [pvpPreset, setPvpPreset] = useState<PvpPresetId>(
+    (profile.pvp_preset as PvpPresetId) ?? "fps-boost",
   );
   const [showSnapshots, setShowSnapshots] = useState<boolean>(false);
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
@@ -156,11 +162,11 @@ export function VersionModal({
 
   const previewSub =
     engine === "native"
-      ? t(lang, "nativeDesc")
+      ? `${t(lang, "nativeDesc")} · ${pvpPresetLabel(lang, pvpPreset)}`
       : flavor === "optimized-fabric"
         ? lang === "vi"
-          ? `Java Classic · Fabric (${fabricChannel === "latest" ? "Mới nhất" : "Ổn định"}) · 7 mod tối ưu`
-          : `Java Classic · Fabric (${fabricChannel}) · 7 optimization mods`
+          ? `Java Classic · Fabric (${fabricChannel === "latest" ? "Mới nhất" : "Ổn định"}) · ${pvpPresetLabel(lang, pvpPreset)}`
+          : `Java Classic · Fabric (${fabricChannel}) · ${pvpPresetLabel(lang, pvpPreset)}`
         : t(lang, "classicDesc");
 
   const handleApply = async () => {
@@ -171,6 +177,7 @@ export function VersionModal({
         selectedEntry?.version ?? version,
         engine === "native" ? "vanilla" : flavor,
         fabricChannel,
+        pvpPreset,
       );
       onClose();
     } finally {
@@ -303,6 +310,51 @@ export function VersionModal({
                   <div className="inline-note">{t(lang, "fabricModSummary")}</div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* PvP & Boost FPS Pack Selector (for Fabric tối ưu and IS7 Horizon 1:1 port) */}
+          {(engine === "native" || flavor === "optimized-fabric") && (
+            <div className="field-group vm-pvp-section">
+              <div className="vm-label-row">
+                <span className="field-label">
+                  {lang === "vi" ? "GÓI PVP & BOOST FPS" : "PVP & FPS BOOST PACK"}
+                </span>
+                <span className="pvp-safe-badge">
+                  {lang === "vi" ? "100% Sạch Anti-Cheat" : "Anti-Cheat Safe"}
+                </span>
+              </div>
+              <div className="vm-pvp-grid" role="tablist" aria-label="PvP Preset">
+                {PVP_PRESETS.map((preset) => {
+                  const active = pvpPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`vm-pvp-pill ${active ? "active" : ""}`}
+                      onClick={() => setPvpPreset(preset.id)}
+                    >
+                      <span className="vm-pvp-pill-name">
+                        {lang === "vi" ? preset.labelVi : preset.labelEn}
+                      </span>
+                      <span className="vm-pvp-pill-meta">
+                        {engine === "native"
+                          ? lang === "vi"
+                            ? `${preset.modules.length} tính năng`
+                            : `${preset.modules.length} features`
+                          : preset.fabricCount}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="inline-note">
+                {lang === "vi"
+                  ? PVP_PRESETS.find((p) => p.id === pvpPreset)?.descVi
+                  : PVP_PRESETS.find((p) => p.id === pvpPreset)?.descEn}
+              </div>
             </div>
           )}
 

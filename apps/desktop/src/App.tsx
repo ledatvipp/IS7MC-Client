@@ -19,6 +19,7 @@ import type {
   LauncherError,
   LauncherSnapshot,
   ProfilePatch,
+  PvpPresetId,
 } from "./types";
 
 const HERO_WORDS_VI = ["chinh phục", "sinh tồn", "tu tiên", "đột phá"] as const;
@@ -212,12 +213,14 @@ export function App() {
     version: string,
     flavor: ClassicFlavor,
     fabricChannel: "stable" | "latest",
+    pvpPreset: PvpPresetId,
   ) => {
     await handleSaveProfile({
       engine,
       target_version: version,
       flavor,
       fabric_channel: fabricChannel,
+      pvp_preset: pvpPreset,
     });
   };
 

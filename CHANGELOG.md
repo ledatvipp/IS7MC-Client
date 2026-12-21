@@ -4,6 +4,23 @@
 
 - Rotate between SkyBlock and Tu Tiên illustrations in the IS7MC server banner. The backdrop stays still while a dialog is open, when the banner is collapsed, or when reduced motion is enabled.
 
+## 0.9.0 — 2026-12-21
+
+### Curated Fabric PvP & Boost FPS Modpacks + 1:1 Rust Native Horizon PvP Suite
+- **Shared PvP preset & module contracts (`crates/launcher-contracts/src/lib.rs`):** added `VALID_PVP_PRESETS` (`fps-boost`, `pvp-fps`, `pvp-pro`, `vanilla-clean`), `VALID_PVP_MODULES` (17 anti-cheat-clean modules), `default_modules_for_preset()`, strict allowlist validation, and backward-compatible `pvp_preset` / `pvp_modules` fields on `LauncherProfile` and `ProfilePatch`.
+- **Expanded Modrinth-verified Fabric PvP & FPS Boost catalog (`crates/classic-adapter/src/fabric_mods.rs`, `installer.rs`):**
+  - Researched and verified live on Modrinth API for both **1.21.4 and 1.21.11** (28 curated entries including auto-pulled transitive dependencies `fabric-api`, `cloth-config`, `ukulib`, `placeholder-api`):
+    - **FPS Core:** `sodium`, `sodium-extra`, `reeses-sodium-options`, `lithium`, `ferrite-core`, `immediatelyfast`, `dynamic-fps`, `entityculling`, `moreculling`, `badoptimizations`, `krypton`, `fastquit`, `language-reload`.
+    - **PvP & QoL (100% GrimAC Safe):** `axolotlclient` (Keystrokes, CPS, FPS, Ping, Combo, Reach display, Armor, Effects, Custom Crosshair, Low Fire, Hit Color, ToggleSprint, Zoom, HUD Editor), `betterhurtcam`, `gamma-utils`, `appleskin`, `mouse-tweaks`, `chat-heads`, `totemcounter`, `shulkerboxtooltip`, `modmenu`, `lambdynamiclights`, and opt-in `iris`.
+  - Added transitive dependency closure (`select_fabric_mods_for_profile`), fixed-point missing-dependency pruning (`filter_missing_dependencies`), `profile_fingerprint` invalidation inside `.is7mc-managed-mods.json` TTL fast-path, and non-destructive `apply_classic_pvp_options()` (`toggleSprint`, `toggleCrouch`, `damageTiltStrength`).
+- **1:1 Rust Native PvP & FPS Boost port for IS7 Horizon (`crates/native-adapter/src/pvp_suite.rs`, `crates/launcher-core/src/lib.rs`):**
+  - Exact 1:1 mapping to Horizon's official `horizon-extras.txt` and `options.txt` keys covering all 13 HUD widgets (Editor key `Right Shift`), Custom Crosshair & cyan Block Outline, Low Fire (`40%`), Shield (`70%`), Totem (`60%`), Hit Color & Numeric Enchants, Toggle Sprint/Sneak, Reduced Hurt Cam (`0.25`), Fullbright (`G`), Smooth Zoom (`C`), Chat QoL, Dynamic Lights, visual-only 1.8.9 combat feel (`combatRules:false`), and non-destructive atomic merging preserving `hudPlace:*`, `lastShaderPack`, `fov`, and keybinds.
+  - Auto-applies immediately on `save_profile()` and before launch for `Engine::Native`.
+- **Launcher UI (`apps/desktop/src/pvpCatalog.ts`, `VersionModal.tsx`, `SettingsModal.tsx`, `styles.css`, `i18n.ts`, `App.tsx`, `App.test.tsx`):**
+  - Added compact 4-preset PvP & Boost FPS selector with `100% Sạch Anti-Cheat` badge inside `VersionModal` for both **Fabric tối ưu** and **IS7 Horizon**.
+  - Added dedicated **`PvP & Mods`** tab in `SettingsModal` showing engine mode, hotkeys, 4 quick presets, and a 3-group toggle grid mapping each module 1:1 to its Fabric mod or Rust Native Horizon feature.
+- **Verification:** `pnpm typecheck = 0`, `vitest 7/7 PASS`, `pnpm build = 0` (`2.07s`), `cargo fmt --all -- --check = 0`, `cargo clippy --workspace --all-targets -- -D warnings = 0` (zero warnings), **`65/65` Rust workspace tests PASS** (1 ignored live Modrinth test), release `ld-client-desktop.exe` **`6,400,000` bytes (`6.10 MiB`)** (SHA-256 `6BD795CD710C531745B6157A05EAFC3726A4690A5A0ED11896FD94FA523D6188`).
+
 ## 0.8.2 — 2026-12-21
 
 ### Faster Downloads & Launch Pipeline, Horizon Game Log Fixes, Upgraded AI Tuner UI & Linux CI Fix

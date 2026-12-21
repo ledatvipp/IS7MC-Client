@@ -13,8 +13,11 @@ use account_core::{default_secret_store, AccountBroker, SecretStore};
 use chrono::Utc;
 use classic_adapter::{
     build_classic_launch_spec, discover_java_runtimes, discover_official_minecraft_dir,
-    fabric_mods::sync_optimized_fabric_mods,
-    installer::{ensure_default_options_txt, fetch_mojang_catalog, install_mojang_version},
+    fabric_mods::sync_fabric_mods_for_preset,
+    installer::{
+        apply_classic_pvp_options, ensure_default_options_txt, fetch_mojang_catalog,
+        install_mojang_version,
+    },
     java_runtime::ensure_java_runtime,
     list_official_installed_versions, preferred_windowless_java, select_java_runtime,
     DiscoveredJava,
@@ -25,14 +28,15 @@ use content_store::{
 };
 use diagnostics::export_diagnostics_zip;
 use launcher_contracts::{
-    apply_profile_patch, AccountKind, AccountSummary, AiTuneRecommendation, CacheCleanupResult,
-    CachePreview, CatalogEntry, ClassicFlavor, DeviceCodeChallenge, DiagnosticsExportResult,
-    Engine, EngineCapability, ErrorCode, EventKind, HardwareProfile, Language, LaunchScope,
-    LauncherError, LauncherProfile, LauncherResult, LauncherSettings, LauncherSnapshot,
-    ManifestPayload, MicrosoftBrowserAuthStart, MicrosoftPollResult, MicrosoftPollState, NewsFeed,
-    OperationEvent, OperationState, PlatformInfo, PlayPlan, ProfilePatch, SaveProfileResult,
-    ServerOnlineState, ServerStatusSnapshot, SupportStatus, UpdateOffer, CONTRACT_SCHEMA_VERSION,
-    DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
+    apply_profile_patch, default_modules_for_preset, AccountKind, AccountSummary,
+    AiTuneRecommendation, CacheCleanupResult, CachePreview, CatalogEntry, ClassicFlavor,
+    DeviceCodeChallenge, DiagnosticsExportResult, Engine, EngineCapability, ErrorCode, EventKind,
+    HardwareProfile, Language, LaunchScope, LauncherError, LauncherProfile, LauncherResult,
+    LauncherSettings, LauncherSnapshot, ManifestPayload, MicrosoftBrowserAuthStart,
+    MicrosoftPollResult, MicrosoftPollState, NewsFeed, OperationEvent, OperationState,
+    PlatformInfo, PlayPlan, ProfilePatch, SaveProfileResult, ServerOnlineState,
+    ServerStatusSnapshot, SupportStatus, UpdateOffer, CONTRACT_SCHEMA_VERSION, DEFAULT_SERVER_HOST,
+    DEFAULT_SERVER_PORT,
 };
 use manifest_core::{
     bundled_fallback_manifest, is_artifact_revoked, resolve_catalog_entry, HORIZON_RESOURCE_BUILD,
@@ -462,6 +466,20 @@ impl LauncherOrchestrator {
         st.profiles[idx] = updated.clone();
         st.generation += 1;
         self.persist_state(&st)?;
+        // Immediately sync 1:1 Rust PvP/FPS suite to Horizon instance config when changed.
+        if (patch.pvp_preset.is_some() || patch.pvp_modules.is_some())
+            && updated.engine == Engine::Native
+        {
+            let game_dir = self.layout.instance_game_dir(updated.game_dir_id);
+            if game_dir.is_dir() {
+                let preset = updated.pvp_preset.as_deref().unwrap_or("fps-boost");
+                let _ = native_adapter::pvp_suite::apply_horizon_pvp_suite(
+                    &game_dir,
+                    preset,
+                    updated.pvp_modules.as_deref(),
+                );
+            }
+        }
         Ok(SaveProfileResult {
             profile: updated,
             generation: st.generation,
@@ -994,13 +1012,25 @@ impl LauncherOrchestrator {
                 let this_mods = Arc::clone(self);
                 let this_java = Arc::clone(self);
                 let flavor = profile.flavor;
-                let mods_fut = async {
+                let pvp_preset = profile
+                    .pvp_preset
+                    .as_deref()
+                    .unwrap_or("fps-boost")
+                    .to_string();
+                let pvp_modules_owned = profile.pvp_modules.clone();
+                let target_version_owned = profile.target_version.clone();
+                let mc_root_mods = mc_root.clone();
+                let game_dir_mods = game_dir.clone();
+                let cancel_mods = cancel.clone();
+                let mods_fut = async move {
                     if flavor == ClassicFlavor::OptimizedFabric {
-                        sync_optimized_fabric_mods(
-                            &mc_root,
-                            &game_dir,
-                            &profile.target_version,
-                            &cancel,
+                        sync_fabric_mods_for_preset(
+                            &mc_root_mods,
+                            &game_dir_mods,
+                            &target_version_owned,
+                            &pvp_preset,
+                            pvp_modules_owned.as_deref(),
+                            &cancel_mods,
                             move |cur, total| {
                                 let t = Arc::clone(&this_mods);
                                 tokio::spawn(async move {
@@ -1022,27 +1052,40 @@ impl LauncherOrchestrator {
                         Ok(None)
                     }
                 };
-                let java_fut = ensure_java_runtime(
-                    req_java,
-                    &runtimes_dir,
-                    &existing_runtimes,
-                    &cancel,
-                    move |cur, total, _msg| {
-                        let t = Arc::clone(&this_java);
-                        tokio::spawn(async move {
-                            t.emit_progress(
-                                op_id,
-                                gen,
-                                OperationState::Downloading,
-                                "downloading_java",
-                                cur,
-                                total,
-                            )
-                            .await;
-                        });
-                    },
-                );
-                let (_mods_synced, java) = tokio::try_join!(mods_fut, java_fut)?;
+                let runtimes_dir_j = runtimes_dir.clone();
+                let existing_j = existing_runtimes.clone();
+                let cancel_j = cancel.clone();
+                let java_fut = async move {
+                    ensure_java_runtime(
+                        req_java,
+                        &runtimes_dir_j,
+                        &existing_j,
+                        &cancel_j,
+                        move |cur, total, _msg| {
+                            let t = Arc::clone(&this_java);
+                            tokio::spawn(async move {
+                                t.emit_progress(
+                                    op_id,
+                                    gen,
+                                    OperationState::Downloading,
+                                    "downloading_java",
+                                    cur,
+                                    total,
+                                )
+                                .await;
+                            });
+                        },
+                    )
+                    .await
+                };
+                let mods_handle = tokio::spawn(mods_fut);
+                let java_handle = tokio::spawn(java_fut);
+                let _mods_synced = mods_handle.await.map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.launch_failed", true)
+                })??;
+                let java = java_handle.await.map_err(|_| {
+                    LauncherError::new(ErrorCode::Unknown, "error.launch_failed", true)
+                })??;
 
                 // Refresh detected runtimes list in state.
                 {
@@ -1052,13 +1095,25 @@ impl LauncherOrchestrator {
                     }
                 }
 
-                // 3. Seed default options.txt only when absent.
+                // 3. Seed default options.txt only when absent, then merge safe PvP QoL options.
                 ensure_default_options_txt(
                     &game_dir,
                     profile.render_distance,
                     profile.max_fps,
                     profile.graphics_preset,
                 );
+                if profile.flavor == ClassicFlavor::OptimizedFabric {
+                    let pvp_preset_ref = profile.pvp_preset.as_deref().unwrap_or("fps-boost");
+                    let active_mods = profile
+                        .pvp_modules
+                        .clone()
+                        .unwrap_or_else(|| default_modules_for_preset(pvp_preset_ref));
+                    let toggle_sprint = active_mods.iter().any(|m| m == "toggle-sprint");
+                    let reduced_hurt_cam = active_mods.iter().any(|m| m == "hurt-cam");
+                    if toggle_sprint || reduced_hurt_cam {
+                        apply_classic_pvp_options(&game_dir, toggle_sprint, reduced_hurt_cam);
+                    }
+                }
 
                 self.emit_progress(op_id, gen, OperationState::Launching, "launching", 1, 1)
                     .await;
@@ -1285,12 +1340,17 @@ impl LauncherOrchestrator {
                     }
                 }
 
-                // Seed default options.txt (only when absent) so Horizon picks up defaults & lastServer.
+                // Seed default options.txt (only when absent), then apply 1:1 Rust PvP/FPS suite.
                 ensure_default_options_txt(
                     &game_dir,
                     profile.render_distance,
                     profile.max_fps,
                     profile.graphics_preset,
+                );
+                let _ = native_adapter::pvp_suite::apply_horizon_pvp_suite(
+                    &game_dir,
+                    profile.pvp_preset.as_deref().unwrap_or("fps-boost"),
+                    profile.pvp_modules.as_deref(),
                 );
 
                 self.emit_progress(op_id, gen, OperationState::Launching, "launching", 1, 1)
