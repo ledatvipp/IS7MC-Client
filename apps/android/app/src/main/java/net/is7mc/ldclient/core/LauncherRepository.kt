@@ -71,15 +71,7 @@ class LauncherRepository(context: Context) {
                         .toString(),
                 )
                 fetchCoreSnapshot()?.let { snap ->
-                    return@withContext Result.success(
-                        snap.copy(
-                            initialized = true,
-                            bridge = current.bridge,
-                            touchControls = current.touchControls,
-                            mobileConfig = current.mobileConfig,
-                            activeSheet = current.activeSheet,
-                        ),
-                    )
+                    return@withContext Result.success(current.withCore(snap))
                 }
             }
 
@@ -106,12 +98,7 @@ class LauncherRepository(context: Context) {
                     .toString()
                 CoreBridge.dispatchJson(req)
                 fetchCoreSnapshot()?.let { snap ->
-                    return@withContext snap.copy(
-                        initialized = true,
-                        bridge = current.bridge,
-                        touchControls = current.touchControls,
-                        activeSheet = current.activeSheet,
-                    )
+                    return@withContext current.withCore(snap)
                 }
             }
             val next = current.copy(activeAccountId = accountId, errorMessage = null)
@@ -135,14 +122,15 @@ class LauncherRepository(context: Context) {
                     .put("expected_generation", current.generation)
                     .put("patch", patch)
                     .toString()
-                CoreBridge.dispatchJson(req)
+                val saved = JSONObject(CoreBridge.dispatchJson(req)).optBoolean("ok", false)
                 fetchCoreSnapshot()?.let { snap ->
-                    return@withContext snap.copy(
-                        initialized = true,
-                        bridge = current.bridge,
-                        touchControls = current.touchControls,
-                        activeSheet = SheetRoute.NONE,
-                    )
+                    val notice = when {
+                        saved -> null
+                        current.language == AppLanguage.VI -> "Không lưu được lựa chọn phiên bản."
+                        else -> "Could not save the version choice."
+                    }
+                    return@withContext current.withCore(snap)
+                        .copy(activeSheet = SheetRoute.NONE, statusNotice = notice)
                 }
             }
             val next = current.copy(
@@ -242,6 +230,15 @@ class LauncherRepository(context: Context) {
                 parsed
             }
         }
+
+    private fun LauncherUiState.withCore(snap: LauncherUiState): LauncherUiState = copy(
+        generation = snap.generation,
+        language = snap.language,
+        profile = snap.profile,
+        accounts = snap.accounts,
+        activeAccountId = snap.activeAccountId,
+        errorMessage = null,
+    )
 
     private fun fetchCoreSnapshot(): LauncherUiState? {
         return try {

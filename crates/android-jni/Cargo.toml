@@ -22,3 +22,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# reqwest uses native-tls, and the NDK ships no OpenSSL to link against.
+[target.'cfg(target_os = "android")'.dependencies]
+openssl = { version = "0.10", features = ["vendored"] }

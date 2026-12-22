@@ -5,7 +5,7 @@ set(RUST_LIB_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libandr
 
 if(EXISTS "${RUST_LIB_PATH}")
     add_library(android_jni SHARED IMPORTED)
-    set_target_properties(android_jni PROPERTIES IMPORTED_LOCATION "${RUST_LIB_PATH}")
+    set_target_properties(android_jni PROPERTIES IMPORTED_LOCATION "${RUST_LIB_PATH}" IMPORTED_NO_SONAME TRUE)
 
     add_library(is7mc_android_jni SHARED is7mc_jni_bridge.c)
     target_link_libraries(is7mc_android_jni android_jni log)

@@ -58,19 +58,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
-        val readinessMsg = when (current.engineReadiness) {
-            net.is7mc.ldclient.core.EngineReadiness.M2_HORIZON_ANDROID_PENDING ->
-                if (current.language == AppLanguage.VI) {
-                    "IS7 Horizon ARM64 đang ở giai đoạn M2 (cần cross-compile Vulkan engine + kiểm thử thiết bị thật)."
-                } else {
-                    "IS7 Horizon ARM64 is gated on M2 (Vulkan engine cross-compile & real-device QA)."
-                }
-            net.is7mc.ldclient.core.EngineReadiness.M3_CLASSIC_ANDROID_JVM_PENDING ->
-                if (current.language == AppLanguage.VI) {
-                    "Classic Android đang ở giai đoạn M3 (cần tích hợp Java ARM64 runtime bridge)."
-                } else {
-                    "Classic Android is gated on M3 (Java ARM64 runtime bridge integration)."
-                }
+        val readinessMsg = if (current.language == AppLanguage.VI) {
+            "Bản Android chưa chạy được game. Hiện hãy chơi trên bản máy tính."
+        } else {
+            "The Android app cannot run the game yet. Play on the desktop launcher for now."
         }
         _uiState.update { it.copy(statusNotice = readinessMsg) }
     }
