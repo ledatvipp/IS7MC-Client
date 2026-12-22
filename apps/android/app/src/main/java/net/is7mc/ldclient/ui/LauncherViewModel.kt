@@ -83,6 +83,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun removeAccount(accountId: String) {
+        viewModelScope.launch {
+            _uiState.value = repository.removeAccount(_uiState.value, accountId)
+        }
+    }
+
+    /** Called while the home screen is visible; keeps the last value if a probe fails. */
+    suspend fun refreshServerStatus() {
+        val status = repository.serverStatus() ?: return
+        _uiState.update { it.copy(serverStatus = status) }
+    }
+
     fun saveProfile(nextProfile: ProfileState) {
         viewModelScope.launch {
             _uiState.value = repository.saveProfile(_uiState.value, nextProfile)

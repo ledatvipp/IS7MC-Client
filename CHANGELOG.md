@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Android: live server status, removing accounts, layout file crash
+- The home screen shows player count and ping while visible.
+- Saved accounts can be removed, with confirmation.
+- Fixed: importing an invalid touch-layout file, or a corrupt saved one, crashed the HUD editor.
+- **Verification:** NOT RUN on a device.
+
 ### Android layout fits the device
 - Home screen adapts to narrow, split-screen, landscape and tablet sizes; buttons grow with large system fonts; the account sheet scrolls above the keyboard.
 - **Verification:** NOT RUN on a device.

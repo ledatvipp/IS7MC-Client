@@ -69,6 +69,7 @@ import net.is7mc.ldclient.Is7mcBg
 import net.is7mc.ldclient.Is7mcBorder
 import net.is7mc.ldclient.Is7mcCyan
 import net.is7mc.ldclient.Is7mcElevated
+import net.is7mc.ldclient.Is7mcError
 import net.is7mc.ldclient.Is7mcGold
 import net.is7mc.ldclient.Is7mcOrange
 import net.is7mc.ldclient.Is7mcSecondary
@@ -102,6 +103,7 @@ fun HomeScreen(
     onSaveProfile: (ProfileState) -> Unit,
     onCreateOfflineAccount: (String) -> Unit,
     onSelectAccount: (String) -> Unit,
+    onRemoveAccount: (String) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSaveTouchControls: (TouchControlConfig) -> Unit,
     onSaveMobileConfig: (MobileRuntimeConfig) -> Unit,
@@ -172,6 +174,7 @@ fun HomeScreen(
                     errorMessage = state.errorMessage,
                     onCreateOffline = onCreateOfflineAccount,
                     onSelectAccount = onSelectAccount,
+                    onRemoveAccount = onRemoveAccount,
                 )
                 SheetRoute.SETTINGS -> SettingsSheet(
                     state = state,
@@ -454,10 +457,30 @@ private fun ActionDock(
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .background(Is7mcCyan, CircleShape),
+                        .background(
+                            when {
+                                !state.serverStatus.checked -> Is7mcCyan
+                                state.serverStatus.online -> Is7mcSuccess
+                                else -> Is7mcError
+                            },
+                            CircleShape,
+                        ),
                 )
-                Text(SERVER_ADDRESS, color = Is7mcText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(SERVER_ADDRESS, color = Is7mcText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    val status = state.serverStatus
+                    if (status.checked) {
+                        val line = if (status.online) {
+                            listOfNotNull(
+                                status.playersOnline?.let { "$it ${if (isVi) "người chơi" else "players"}" },
+                                status.latencyMs?.let { "$it ms" },
+                            ).joinToString(" · ").ifEmpty { "online" }
+                        } else {
+                            if (isVi) "Không kết nối được" else "Unreachable"
+                        }
+                        Text(line, color = Is7mcSecondary, fontSize = 11.sp)
+                    }
+                }
                 Text(
                     text = when {
                         copied -> if (isVi) "ĐÃ CHÉP" else "COPIED"

@@ -106,6 +106,52 @@ class LauncherRepository(context: Context) {
             next
         }
 
+    /** Live ping of the IS7MC server through the Rust core; null when the core is not packaged. */
+    suspend fun serverStatus(): ServerStatus? = withContext(Dispatchers.IO) {
+        if (!CoreBridge.isLoaded()) return@withContext null
+        runCatching {
+            val resp = JSONObject(
+                CoreBridge.dispatchJson(JSONObject().put("command", "get_server_status").toString()),
+            )
+            val data = resp.optJSONObject("data")
+            if (!resp.optBoolean("ok", false) || data == null) return@runCatching null
+            ServerStatus(
+                online = data.optString("state") == "online",
+                playersOnline = if (data.isNull("players_online")) null else data.optInt("players_online"),
+                latencyMs = if (data.isNull("latency_ms")) null else data.optInt("latency_ms"),
+                checked = data.optString("state") != "unknown",
+            )
+        }.getOrNull()
+    }
+
+    suspend fun removeAccount(current: LauncherUiState, accountId: String): LauncherUiState =
+        withContext(Dispatchers.IO) {
+            if (current.bridge is CoreBridge.BridgeAvailability.Loaded) {
+                val req = JSONObject()
+                    .put("command", "remove_account")
+                    .put("account_id", accountId)
+                    .put("confirm", true)
+                    .toString()
+                val removed = JSONObject(CoreBridge.dispatchJson(req)).optBoolean("ok", false)
+                val snap = fetchCoreSnapshot()
+                if (removed && snap != null) return@withContext current.withCore(snap)
+                return@withContext current.copy(
+                    errorMessage = if (current.language == AppLanguage.VI) {
+                        "Không xóa được tài khoản."
+                    } else {
+                        "Could not remove the account."
+                    },
+                )
+            }
+            val next = current.copy(
+                accounts = current.accounts.filterNot { it.accountId == accountId },
+                activeAccountId = current.activeAccountId.takeIf { it != accountId },
+                errorMessage = null,
+            )
+            saveFallbackState(next)
+            next
+        }
+
     suspend fun saveProfile(current: LauncherUiState, nextProfile: ProfileState): LauncherUiState =
         withContext(Dispatchers.IO) {
             if (current.bridge is CoreBridge.BridgeAvailability.Loaded) {

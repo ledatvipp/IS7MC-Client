@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,9 +81,12 @@ class EngineHostActivity : ComponentActivity(), SurfaceHolder.Callback {
             runCatching {
                 contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()?.let { raw ->
-                val imported = TouchLayout.fromJsonString(raw).clamped()
-                touchLayout = imported
-                persistLayout(imported)
+                runCatching { TouchLayout.fromJsonString(raw).clamped() }.onSuccess { imported ->
+                    touchLayout = imported
+                    persistLayout(imported)
+                }.onFailure {
+                    Toast.makeText(this, "File bố cục không hợp lệ / Invalid layout file", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -303,7 +307,8 @@ class EngineHostActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         val file = layoutFile()
         if (!file.isFile) return defaultTouchLayout(TouchLayoutPreset.TORCH_DPAD)
-        return TouchLayout.fromJsonString(file.readText())
+        return runCatching { TouchLayout.fromJsonString(file.readText()) }
+            .getOrDefault(defaultTouchLayout(TouchLayoutPreset.TORCH_DPAD))
     }
 
     private fun loadPersistedMobileConfig(): MobileRuntimeConfig {

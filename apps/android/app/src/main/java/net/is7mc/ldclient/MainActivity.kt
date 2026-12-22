@@ -7,8 +7,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.is7mc.ldclient.engine.EngineHostActivity
 import net.is7mc.ldclient.platform.CrashReporter
@@ -53,6 +56,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            // Only ping while the launcher is on screen.
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    vm.refreshServerStatus()
+                    delay(30_000)
+                }
+            }
+        }
         setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
             Is7mcTheme {
@@ -65,6 +77,7 @@ class MainActivity : ComponentActivity() {
                     onSaveProfile = vm::saveProfile,
                     onCreateOfflineAccount = vm::createOfflineAccount,
                     onSelectAccount = vm::selectAccount,
+                    onRemoveAccount = vm::removeAccount,
                     onSetLanguage = vm::setLanguage,
                     onSaveTouchControls = vm::saveTouchControls,
                     onSaveMobileConfig = vm::saveMobileConfig,

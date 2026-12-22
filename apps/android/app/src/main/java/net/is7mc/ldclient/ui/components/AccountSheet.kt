@@ -1,5 +1,8 @@
 package net.is7mc.ldclient.ui.components
 
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -47,10 +50,12 @@ fun AccountSheet(
     errorMessage: String?,
     onCreateOffline: (String) -> Unit,
     onSelectAccount: (String) -> Unit,
+    onRemoveAccount: (String) -> Unit,
 ) {
     val isVi = language == AppLanguage.VI
     var tab by remember { mutableStateOf(AccountKind.OFFLINE) }
     var offlineName by remember { mutableStateOf("") }
+    var pendingRemoval by remember { mutableStateOf<AccountSummary?>(null) }
 
     Column(
         modifier = Modifier
@@ -143,20 +148,48 @@ fun AccountSheet(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(acct.displayName, color = Is7mcText, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                acct.displayName,
+                                color = Is7mcText,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
                             Text(
                                 text = if (acct.kind == AccountKind.MICROSOFT) "MS" else "OFFLINE",
                                 color = if (selected) Is7mcSuccess else Is7mcSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                             )
+                            TextButton(onClick = { pendingRemoval = acct }) {
+                                Text(if (isVi) "Xóa" else "Remove", color = Is7mcError, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingRemoval?.let { acct ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text(if (isVi) "Xóa tài khoản?" else "Remove account?") },
+            text = { Text(acct.displayName) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveAccount(acct.accountId)
+                        pendingRemoval = null
+                    },
+                ) { Text(if (isVi) "Xóa" else "Remove", color = Is7mcError) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoval = null }) { Text(if (isVi) "Hủy" else "Cancel") }
+            },
+        )
     }
 }
