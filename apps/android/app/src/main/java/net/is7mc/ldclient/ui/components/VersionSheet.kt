@@ -1,6 +1,7 @@
 package net.is7mc.ldclient.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,8 +31,6 @@ import net.is7mc.ldclient.Is7mcBorder
 import net.is7mc.ldclient.Is7mcError
 import net.is7mc.ldclient.Is7mcGold
 import net.is7mc.ldclient.Is7mcOrange
-import net.is7mc.ldclient.Is7mcSecondary
-import net.is7mc.ldclient.Is7mcSuccess
 import net.is7mc.ldclient.Is7mcText
 import net.is7mc.ldclient.core.AppLanguage
 import net.is7mc.ldclient.core.ClassicFlavor
@@ -67,14 +66,12 @@ fun VersionSheet(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = if (isVi) "Chọn Engine & Phiên bản" else "Engine & Version",
+            text = if (isVi) "PHIÊN BẢN" else "VERSION",
             color = Is7mcText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
+            fontWeight = FontWeight.Black,
+            fontSize = 24.sp,
         )
 
-        // 01 // Engine
-        Text("01 // ENGINE", color = Is7mcGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             FilterChip(
                 selected = engine == EngineKind.NATIVE,
@@ -98,7 +95,6 @@ fun VersionSheet(
 
         // 02 // Loader (Classic only)
         if (engine == EngineKind.CLASSIC) {
-            Text("02 // LOADER", color = Is7mcGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 FilterChip(
                     selected = flavor == ClassicFlavor.OPTIMIZED_FABRIC,
@@ -115,10 +111,13 @@ fun VersionSheet(
             }
         }
 
-        // 03 // Game Version
-        Text("03 // VERSION", color = Is7mcGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            availableVersions.take(3).forEach { entry ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            availableVersions.forEach { entry ->
                 FilterChip(
                     selected = targetVersion == entry.version,
                     onClick = { targetVersion = entry.version },
@@ -136,9 +135,9 @@ fun VersionSheet(
             ) {
                 Text(
                     text = if (isVi) {
-                        "1.21.4 đang tạm khóa vào Online IS7MC do cảnh báo bảo mật ViaVersion."
+                        "1.21.4 tạm khóa vào server vì lý do bảo mật."
                     } else {
-                        "1.21.4 online join is blocked due to the ViaVersion security advisory."
+                        "1.21.4 cannot join the server for security reasons."
                     },
                     color = Is7mcText,
                     fontSize = 12.sp,
@@ -147,25 +146,8 @@ fun VersionSheet(
             }
         }
 
-        // 04 // PvP & Boost FPS Preset (for both IS7 Horizon and Fabric)
         if (engine == EngineKind.NATIVE || flavor == ClassicFlavor.OPTIMIZED_FABRIC) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    "04 // PVP & BOOST FPS",
-                    color = Is7mcGold,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "100% GrimAC Safe",
-                    color = Is7mcSuccess,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            Text("PVP & FPS", color = Is7mcGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PvpPresetId.entries.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -186,11 +168,6 @@ fun VersionSheet(
                                         color = Is7mcText,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = preset.badge,
-                                        color = Is7mcSecondary,
-                                        fontSize = 10.sp,
                                     )
                                 }
                             }

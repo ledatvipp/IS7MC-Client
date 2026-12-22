@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Android home screen, sheets and APK workflow
+- New home screen (portrait and landscape) with logo, account pill and copyable server address; developer status strip removed.
+- Version sheet lists every version; account sheet defaults to Offline and no longer shows a disabled Microsoft button.
+- Fixed: with the Rust core loaded, switching account or version reset the mobile settings on screen.
+- Added the `Android APK` workflow and vendored OpenSSL for the Android build.
+- **Verification:** Gradle build, JVM tests and device behaviour: NOT RUN. The app still cannot launch the game.
+
 ## 0.10.1 — 2026-12-22
 
 ### Top bar refresh

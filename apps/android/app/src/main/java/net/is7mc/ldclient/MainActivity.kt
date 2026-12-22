@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                             ?: CrashReporter.writeManualDiagnosticsSnapshot(
                                 this,
                                 buildString {
-                                    appendLine("IS7MC Android Diagnostics (v0.10.1)")
+                                    appendLine("IS7MC Android Diagnostics (v${BuildConfig.VERSION_NAME})")
                                     appendLine("Bridge: ${state.bridge}")
                                     appendLine("Engine: ${state.profile.engine.wireName} ${state.profile.targetVersion}")
                                     val caps = state.deviceCapabilities

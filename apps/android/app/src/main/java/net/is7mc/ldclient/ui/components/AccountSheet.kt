@@ -44,10 +44,9 @@ fun AccountSheet(
     errorMessage: String?,
     onCreateOffline: (String) -> Unit,
     onSelectAccount: (String) -> Unit,
-    onClose: () -> Unit,
 ) {
     val isVi = language == AppLanguage.VI
-    var tab by remember { mutableStateOf(AccountKind.MICROSOFT) }
+    var tab by remember { mutableStateOf(AccountKind.OFFLINE) }
     var offlineName by remember { mutableStateOf("") }
 
     Column(
@@ -82,23 +81,13 @@ fun AccountSheet(
         if (tab == AccountKind.MICROSOFT) {
             Text(
                 text = if (isVi) {
-                    "Đăng nhập Microsoft qua trình duyệt hệ thống (OAuth 2.0 + PKCE chính thức, không nhập mật khẩu trong ứng dụng)."
+                    "Đăng nhập Microsoft chưa hỗ trợ trên Android."
                 } else {
-                    "Sign in with Microsoft via the system browser (official OAuth 2.0 + PKCE, never an in-app password form)."
+                    "Microsoft sign-in is not available on Android yet."
                 },
                 color = Is7mcSecondary,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
             )
-            Button(
-                onClick = onClose,
-                enabled = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Text(if (isVi) "Chờ cấu hình Client ID Android" else "Android OAuth Client ID pending")
-            }
         } else {
             // Offline username field appears strictly in Offline mode.
             OutlinedTextField(
