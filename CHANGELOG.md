@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Android layout fits the device
+- Home screen adapts to narrow, split-screen, landscape and tablet sizes; buttons grow with large system fonts; the account sheet scrolls above the keyboard.
+- **Verification:** NOT RUN on a device.
+
 ### Smaller, smoother Android app
 - APK is now built with R8 and resource shrinking (still signed with a throwaway key).
 - The home screen stops animating in the background; developer status text removed from Settings.

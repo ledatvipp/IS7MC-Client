@@ -1,11 +1,11 @@
 package net.is7mc.ldclient.ui.components
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -195,7 +195,7 @@ fun SettingsSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Is7mcOrange),
                 ) {
@@ -309,7 +309,7 @@ fun SettingsSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Is7mcOrange),
                 ) {
@@ -322,7 +322,7 @@ fun SettingsSheet(
                 ) {
                     androidx.compose.material3.OutlinedButton(
                         onClick = onImportTouchLayout,
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, Is7mcBorder),
                     ) {
@@ -330,7 +330,7 @@ fun SettingsSheet(
                     }
                     androidx.compose.material3.OutlinedButton(
                         onClick = onExportTouchLayout,
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, Is7mcBorder),
                     ) {
@@ -342,7 +342,7 @@ fun SettingsSheet(
                     onClick = onOpenHudEditor,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, Is7mcGold),
                 ) {
@@ -384,7 +384,7 @@ fun SettingsSheet(
                     onClick = onImportResourcePack,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, Is7mcBorder),
                 ) {
@@ -398,7 +398,7 @@ fun SettingsSheet(
                     onClick = onShareDiagnostics,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, Is7mcBorder),
                 ) {
@@ -414,7 +414,7 @@ fun SettingsSheet(
                 ) {
                     androidx.compose.material3.OutlinedButton(
                         onClick = { onOpenExternal("https://www.is7mc.net/") },
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, Is7mcBorder),
                     ) {
@@ -422,7 +422,7 @@ fun SettingsSheet(
                     }
                     androidx.compose.material3.OutlinedButton(
                         onClick = { onOpenExternal("https://github.com/ledatvipp/IS7MC-Client") },
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, Is7mcBorder),
                     ) {
@@ -434,7 +434,7 @@ fun SettingsSheet(
                     onClick = onClose,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(if (isVi) "Đóng" else "Close")

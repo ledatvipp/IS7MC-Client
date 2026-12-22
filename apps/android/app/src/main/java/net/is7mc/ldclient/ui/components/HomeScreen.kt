@@ -1,5 +1,8 @@
 package net.is7mc.ldclient.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -118,36 +120,33 @@ fun HomeScreen(
             .background(Brush.verticalGradient(listOf(Color(0xFF111726), Is7mcBg, Is7mcBg)))
             .safeDrawingPadding(),
     ) {
-        val landscape = maxWidth > maxHeight
+        // Two columns only when both fit; a narrow split-screen window stays stacked.
+        val wide = maxWidth > maxHeight && maxWidth >= 560.dp
         val screenHeight = maxHeight
-        if (landscape) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                TopBar(state.activeAccount, isVi) { onOpenSheet(SheetRoute.ACCOUNT) }
+        val contentWidth = if (wide) minOf(maxWidth, 960.dp) else minOf(maxWidth, 520.dp)
+        val titleSize = ((if (wide) contentWidth / 2 else contentWidth).value * 0.115f).coerceIn(30f, 52f)
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .width(contentWidth)
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = screenHeight)
+                .padding(horizontal = if (wide) 24.dp else 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TopBar(state.activeAccount, isVi, contentWidth) { onOpenSheet(SheetRoute.ACCOUNT) }
+            if (wide) {
                 Row(
+                    modifier = Modifier.padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Hero(isVi, Modifier.weight(1f))
+                    Hero(isVi, titleSize, Modifier.weight(1f))
                     ActionDock(state, isVi, onPlayClick, onOpenSheet, onDismissNotice, Modifier.weight(1f))
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = screenHeight)
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TopBar(state.activeAccount, isVi) { onOpenSheet(SheetRoute.ACCOUNT) }
-                Hero(isVi, Modifier.padding(vertical = 24.dp))
+            } else {
+                Hero(isVi, titleSize, Modifier.padding(vertical = 24.dp))
                 ActionDock(state, isVi, onPlayClick, onOpenSheet, onDismissNotice, Modifier)
             }
         }
@@ -195,13 +194,13 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TopBar(account: AccountSummary?, isVi: Boolean, onAccountClick: () -> Unit) {
+private fun TopBar(account: AccountSummary?, isVi: Boolean, width: Dp, onAccountClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(R.drawable.is7mc_logo),
                 contentDescription = null,
@@ -209,16 +208,16 @@ private fun TopBar(account: AccountSummary?, isVi: Boolean, onAccountClick: () -
             )
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("IS7MC", color = Is7mcText, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                Text("IS7MC", color = Is7mcText, fontWeight = FontWeight.Black, fontSize = fixedSp(22f), maxLines = 1)
                 Text("v${BuildConfig.VERSION_NAME}", color = Is7mcSecondary, fontSize = 11.sp)
             }
         }
-        AccountPill(account, isVi, onAccountClick)
+        AccountPill(account, isVi, width * 0.3f, onAccountClick)
     }
 }
 
 @Composable
-private fun AccountPill(account: AccountSummary?, isVi: Boolean, onClick: () -> Unit) {
+private fun AccountPill(account: AccountSummary?, isVi: Boolean, textWidth: Dp, onClick: () -> Unit) {
     val accent = when (account?.kind) {
         AccountKind.MICROSOFT -> Is7mcSuccess
         AccountKind.OFFLINE -> Is7mcGold
@@ -254,7 +253,7 @@ private fun AccountPill(account: AccountSummary?, isVi: Boolean, onClick: () -> 
                     fontSize = 16.sp,
                 )
             }
-            Column(modifier = Modifier.widthIn(max = 130.dp)) {
+            Column(modifier = Modifier.widthIn(max = minOf(textWidth, 180.dp))) {
                 Text(
                     text = when (account?.kind) {
                         AccountKind.MICROSOFT -> "MICROSOFT"
@@ -265,6 +264,7 @@ private fun AccountPill(account: AccountSummary?, isVi: Boolean, onClick: () -> 
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
+                    maxLines = 1,
                 )
                 Text(
                     text = account?.displayName ?: if (isVi) "Đăng nhập" else "Sign in",
@@ -281,7 +281,7 @@ private fun AccountPill(account: AccountSummary?, isVi: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun Hero(isVi: Boolean, modifier: Modifier) {
+private fun Hero(isVi: Boolean, titleSize: Float, modifier: Modifier) {
     val words = if (isVi) HERO_WORDS_VI else HERO_WORDS_EN
     var index by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -306,8 +306,8 @@ private fun Hero(isVi: Boolean, modifier: Modifier) {
         Text(
             text = "IS7MC\nLAUNCHER",
             color = Is7mcGold,
-            fontSize = 44.sp,
-            lineHeight = 44.sp,
+            fontSize = fixedSp(titleSize),
+            lineHeight = fixedSp(titleSize * 1.05f),
             fontWeight = FontWeight.Black,
         )
         Text(
@@ -378,7 +378,8 @@ private fun ActionDock(
                 .clip(playShape)
                 .background(Brush.horizontalGradient(listOf(Is7mcGold, Is7mcOrange)))
                 .clickable(onClick = onPlayClick)
-                .height(60.dp),
+                .heightIn(min = 60.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -400,14 +401,14 @@ private fun ActionDock(
                 border = BorderStroke(1.dp, Is7mcBorder),
                 modifier = Modifier
                     .weight(1f)
-                    .height(60.dp),
+                    .heightIn(min = 60.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "$engineName · ${state.profile.targetVersion}",
                             color = Is7mcText,
@@ -469,4 +470,11 @@ private fun ActionDock(
             }
         }
     }
+}
+
+/** Display type that follows the system font size only up to 15%, so headings never push controls off screen. */
+@Composable
+private fun fixedSp(size: Float): TextUnit {
+    val scale = LocalDensity.current.fontScale
+    return (size * minOf(scale, 1.15f) / scale).sp
 }

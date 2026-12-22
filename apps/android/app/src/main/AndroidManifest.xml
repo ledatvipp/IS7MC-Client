@@ -15,6 +15,7 @@
         android:theme="@style/Theme.IS7MC.Launcher">
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize">
             <intent-filter>

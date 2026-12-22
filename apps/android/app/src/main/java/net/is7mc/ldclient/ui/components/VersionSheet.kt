@@ -1,12 +1,12 @@
 package net.is7mc.ldclient.ui.components
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -79,7 +79,7 @@ fun VersionSheet(
                     engine = EngineKind.NATIVE
                     targetVersion = versions.firstOrNull { it.engine == EngineKind.NATIVE }?.version ?: "26.4.1"
                 },
-                label = { Text("IS7 Horizon (Rust)") },
+                label = { Text("IS7 Horizon") },
                 modifier = Modifier.weight(1f),
             )
             FilterChip(
@@ -190,7 +190,7 @@ fun VersionSheet(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Is7mcOrange),
         ) {
