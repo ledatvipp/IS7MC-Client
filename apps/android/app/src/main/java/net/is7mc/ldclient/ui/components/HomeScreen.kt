@@ -58,6 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import net.is7mc.ldclient.BuildConfig
 import net.is7mc.ldclient.Is7mcBg
@@ -281,10 +284,14 @@ private fun AccountPill(account: AccountSummary?, isVi: Boolean, onClick: () -> 
 private fun Hero(isVi: Boolean, modifier: Modifier) {
     val words = if (isVi) HERO_WORDS_VI else HERO_WORDS_EN
     var index by remember { mutableIntStateOf(0) }
-    LaunchedEffect(words) {
-        while (true) {
-            delay(2600)
-            index = (index + 1) % words.size
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(words, lifecycle) {
+        // Stop animating (and waking the CPU) while the app is in the background.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(2600)
+                index = (index + 1) % words.size
+            }
         }
     }
 

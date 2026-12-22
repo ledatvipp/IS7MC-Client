@@ -29,13 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import net.is7mc.ldclient.CoreBridge
 import net.is7mc.ldclient.Is7mcBg
 import net.is7mc.ldclient.Is7mcBorder
 import net.is7mc.ldclient.Is7mcGold
 import net.is7mc.ldclient.Is7mcOrange
 import net.is7mc.ldclient.Is7mcSecondary
-import net.is7mc.ldclient.Is7mcSuccess
 import net.is7mc.ldclient.Is7mcText
 import net.is7mc.ldclient.core.AndroidRenderer
 import net.is7mc.ldclient.core.AppLanguage
@@ -367,48 +365,18 @@ fun SettingsSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = when (val b = state.bridge) {
-                                is CoreBridge.BridgeAvailability.Loaded ->
-                                    "JNI Core: Loaded (schema v${b.schemaVersion})"
-                                is CoreBridge.BridgeAvailability.Unavailable ->
-                                    "JNI Core: Pending (${b.reason})"
-                            },
-                            color = if (state.bridge is CoreBridge.BridgeAvailability.Loaded) Is7mcSuccess else Is7mcGold,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
                         state.deviceCapabilities?.let { caps ->
                             Text(
-                                text = "Thiết bị: ${caps.primaryAbi} · RAM ${caps.availRamMb}/${caps.totalRamMb} MiB",
+                                text = "${if (isVi) "Thiết bị" else "Device"}: ${caps.primaryAbi} · RAM ${caps.availRamMb}/${caps.totalRamMb} MiB",
                                 color = Is7mcText,
                                 fontSize = 12.sp,
                             )
                             Text(
-                                text = "Đồ họa: ${caps.vulkanVersionLabel} · ${caps.glesVersionLabel}",
+                                text = "${if (isVi) "Đồ họa" else "Graphics"}: ${caps.vulkanVersionLabel} · ${caps.glesVersionLabel}",
                                 color = Is7mcSecondary,
                                 fontSize = 12.sp,
                             )
                         }
-                        Text(
-                            text = "Engine Gate: ${state.engineReadiness.code}",
-                            color = Is7mcSecondary,
-                            fontSize = 12.sp,
-                        )
-                        Text(
-                            text = "Target ABI: arm64-v8a · minSdk 26 · targetSdk 36",
-                            color = Is7mcSecondary,
-                            fontSize = 12.sp,
-                        )
-                        Text(
-                            text = if (isVi) {
-                                "Trạng thái: Sẵn sàng mở trong Android Studio để biên dịch & kiểm thử thiết bị thật."
-                            } else {
-                                "Status: Ready to open in Android Studio for Gradle build & device QA."
-                            },
-                            color = Is7mcSecondary,
-                            fontSize = 11.sp,
-                        )
                     }
                 }
 

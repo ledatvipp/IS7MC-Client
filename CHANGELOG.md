@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Smaller, smoother Android app
+- APK is now built with R8 and resource shrinking (still signed with a throwaway key).
+- The home screen stops animating in the background; developer status text removed from Settings.
+- **Verification:** NOT RUN.
+
 ### Android home screen, sheets and APK workflow
 - New home screen (portrait and landscape) with logo, account pill and copyable server address; developer status strip removed.
 - Version sheet lists every version; account sheet defaults to Offline and no longer shows a disabled Microsoft button.
