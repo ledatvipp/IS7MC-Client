@@ -56,7 +56,7 @@ if ($DryRun) {
 
 if ($ExportLocalFirst) {
     Write-Host "[IS7MC Sync] Exporting current local IS7MC edits inside engines/horizon..."
-    git -C $horizonDir diff HEAD --output="$patchPath"
+    git -C $horizonDir diff HEAD --binary --output="$patchPath"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $patchBytes = (Get-Item $patchPath).Length
     Write-Host "[IS7MC Sync] Exported $patchBytes bytes to $patchPath"
@@ -78,7 +78,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "[IS7MC Sync] Refreshing UTF-8 patch file..."
-git -C $horizonDir diff $latestSha --output="$patchPath"
+git -C $horizonDir diff $latestSha --binary --output="$patchPath"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $horizonPin.upstream_base_from = $currentBase
