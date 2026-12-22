@@ -106,7 +106,7 @@ fun HomeScreen(
                     letterSpacing = 1.2.sp,
                 )
                 Text(
-                    text = "v0.10.0 · ARM64",
+                    text = "v0.10.1 · ARM64",
                     color = Is7mcSecondary,
                     fontSize = 10.sp,
                 )

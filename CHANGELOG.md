@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-22
+
+### Top bar refresh
+- Larger logo and wordmark; rebuilt update button showing the current and new version.
+- Account pill: softer layered shadow, gradient rim tinted by account type, rounded-square avatar.
+
 ## 0.10.0 — 2026-12-22
 
 > These binaries contain the launcher only. The Horizon engine changes below (`patches/horizon`) are not shipped in this release.

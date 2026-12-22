@@ -47,7 +47,7 @@ function AuthorAvatar({ src, name }: { src?: string | null; name: string }) {
 
 export function NewsOverlay({
   lang,
-  currentVersion = "0.10.0",
+  currentVersion = "0.10.1",
   updateOffer: controlledOffer,
   checkingUpdate: controlledChecking,
   applyingUpdate: controlledApplying,

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "account-core"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "android-jni"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "account-core",
  "content-store",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "classic-adapter"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "content-store",
  "futures-util",
@@ -461,7 +461,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "content-store"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "chrono",
  "fs2",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "diagnostics"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "chrono",
  "launcher-contracts",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-contracts"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "chrono",
  "serde",
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-core"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "account-core",
  "chrono",
@@ -1924,7 +1924,7 @@ dependencies = [
 
 [[package]]
 name = "ld-client-desktop"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "launcher-contracts",
  "launcher-core",
@@ -2026,7 +2026,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "manifest-core"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2136,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "native-adapter"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "content-store",
  "launcher-contracts",

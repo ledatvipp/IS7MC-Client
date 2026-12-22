@@ -171,8 +171,8 @@ a:focus-visible {
 .topbar {
   position: relative;
   z-index: 20;
-  height: 50px;
-  min-height: 58px;
+  height: 64px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   padding: 0 0 0 18px;
@@ -183,59 +183,64 @@ a:focus-visible {
 .topbar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   flex-shrink: 0;
 }
 
 .brand-logo-img {
-  width: 28px;
-  height: 28px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
+  filter: drop-shadow(0 3px 8px rgba(245, 158, 11, 0.28));
 }
 
 .brand-wordmark {
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 19px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.035em;
   color: #f8fafc;
 }
 
 .version-pill-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 6px;
-  border: 1px solid rgba(245, 158, 11, 0.28);
-  background: rgba(245, 158, 11, 0.08);
+  gap: 8px;
+  height: 30px;
+  margin-left: 3px;
+  padding: 0 5px 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(148, 163, 184, 0.07);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--amber-bright);
-  transition: border-color 0.16s, background 0.16s, color 0.16s;
+  color: #cbd5e1;
+  white-space: nowrap;
+  transition: border-color 0.16s, background 0.16s, color 0.16s, box-shadow 0.2s, transform 0.16s;
 }
 
 .version-pill-btn:hover {
-  border-color: rgba(251, 191, 36, 0.65);
-  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(245, 158, 11, 0.12);
   color: #ffffff;
 }
 
 .version-pill-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
 }
 
 .version-pill-tag {
-  padding-left: 6px;
-  border-left: 1px solid rgba(245, 158, 11, 0.25);
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.13);
   font-size: 9px;
   letter-spacing: 0.1em;
-  color: var(--cyan);
+  color: var(--amber-bright);
 }
 
 .topbar-drag {
@@ -248,91 +253,63 @@ a:focus-visible {
 .dynamic-island-wrap {
   position: absolute;
   left: 50%;
-  top: 11px;
+  top: 7px;
   transform: translateX(-50%);
   z-index: 20;
   pointer-events: none;
 }
 
+/* Gradient hairline: the surface is clipped to the padding box, the rim shows through the border. */
 .dynamic-island {
+  --di-accent: 56, 189, 248;
   position: relative;
   isolation: isolate;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  min-width: 288px;
-  height: 48px;
-  padding: 0 11px 0 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: linear-gradient(180deg, #0d111a 0%, #030408 42%, #060911 100%);
+  min-width: 292px;
+  height: 50px;
+  padding: 0 10px 0 7px;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #181e2c 0%, #0e121d 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(var(--di-accent), 0.42) 100%) border-box;
   color: var(--text-primary);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(245, 165, 36, 0.12),
-    0 14px 32px -6px rgba(0, 0, 0, 0.92),
-    0 4px 12px -2px rgba(0, 0, 0, 0.8),
-    0 0 0 1px rgba(0, 0, 0, 0.85);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 2px 4px rgba(0, 0, 0, 0.35),
+    0 10px 22px -8px rgba(0, 0, 0, 0.6),
+    0 14px 34px -14px rgba(var(--di-accent), 0.45);
   transition:
-    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
-    padding 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
-    border-color 0.22s ease,
+    transform 0.2s ease,
     box-shadow 0.25s ease,
     background 0.22s ease;
 }
 
-.dynamic-island::before {
-  content: "";
-  position: absolute;
-  inset: 1px 12px auto 12px;
-  height: 44%;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0) 100%);
-  pointer-events: none;
-  z-index: 0;
+.dynamic-island.microsoft {
+  --di-accent: 52, 211, 153;
 }
 
-.dynamic-island::after {
-  content: "";
-  position: absolute;
-  left: 24%;
-  right: 24%;
-  bottom: -1px;
-  height: 1.5px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(56, 189, 248, 0.68) 30%,
-    rgba(251, 191, 36, 0.82) 70%,
-    transparent
-  );
-  opacity: 0.8;
-  pointer-events: none;
-  transition: left 0.28s ease, right 0.28s ease, opacity 0.28s ease;
+.dynamic-island.offline {
+  --di-accent: 251, 191, 36;
 }
 
 .dynamic-island:hover {
-  transform: scale(1.035);
-  padding: 0 14px 0 10px;
-  border-color: rgba(251, 191, 36, 0.55);
-  background: linear-gradient(180deg, #121724 0%, #05070e 45%, #090d18 100%);
+  transform: translateY(-1px);
+  background:
+    linear-gradient(180deg, #1e2536 0%, #121725 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(var(--di-accent), 0.3) 45%, rgba(var(--di-accent), 0.7) 100%) border-box;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(251, 191, 36, 0.25),
-    0 18px 38px -8px rgba(0, 0, 0, 0.96),
-    0 0 28px -4px rgba(245, 165, 36, 0.24);
-}
-
-.dynamic-island:hover::after {
-  left: 14%;
-  right: 14%;
-  opacity: 1;
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 3px 6px rgba(0, 0, 0, 0.35),
+    0 14px 28px -10px rgba(0, 0, 0, 0.65),
+    0 16px 40px -12px rgba(var(--di-accent), 0.6);
 }
 
 .dynamic-island:active {
-  transform: scale(0.985);
+  transform: translateY(0) scale(0.99);
 }
 
 .dynamic-island > * {
@@ -342,22 +319,20 @@ a:focus-visible {
 
 .di-avatar-wrap {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
 }
 
 .di-avatar-ring {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 999px;
+  border-radius: 12px;
   overflow: hidden;
-  background: #0c101b;
-  box-shadow:
-    0 0 0 1.5px rgba(255, 255, 255, 0.2),
-    0 3px 10px rgba(0, 0, 0, 0.65);
+  background: #0a0d16;
+  box-shadow: inset 0 0 0 1px rgba(var(--di-accent), 0.55);
 }
 
 .di-live-pip {
@@ -367,7 +342,7 @@ a:focus-visible {
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  border: 2px solid #04060c;
+  border: 2px solid #121724;
   background: #94a3b8;
 }
 
@@ -467,11 +442,11 @@ a:focus-visible {
 .di-chevron-pill {
   width: 26px;
   height: 26px;
-  border-radius: 999px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid transparent;
   color: rgba(226, 232, 240, 0.85);
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.22s ease;
 }
@@ -484,6 +459,7 @@ a:focus-visible {
 }
 
 .dynamic-island.shake-alert {
+  --di-accent: 244, 63, 94;
   border-color: rgba(251, 113, 133, 0.85);
   color: #fecdd3;
   box-shadow:
@@ -495,19 +471,6 @@ a:focus-visible {
 
 .dynamic-island.shake-alert .di-eyebrow {
   color: #fda4af;
-}
-
-.dynamic-island.shake-alert::after {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(251, 113, 133, 0.9) 35%,
-    rgba(244, 63, 94, 0.95) 65%,
-    transparent
-  );
-  left: 14%;
-  right: 14%;
-  opacity: 1;
 }
 
 .btn-ios-play.shake-alert {
@@ -1093,13 +1056,6 @@ a:focus-visible {
 .promo-action-btn.primary:hover {
   background: rgba(245, 158, 11, 0.18);
   color: #fde68a;
-}
-
-.version-pill-tag.has-update {
-  color: #090b10;
-  background: linear-gradient(90deg, #fbbf24, #f97316);
-  padding: 1px 5px;
-  border-radius: 3px;
 }
 
 .showcase-pill-center {
@@ -4166,10 +4122,60 @@ a:focus-visible {
 .version-pill-btn.is-update-ready {
   position: relative;
   overflow: hidden;
-  border-color: rgba(251, 191, 36, 0.72);
-  background: linear-gradient(120deg, rgba(245, 158, 11, 0.24), rgba(249, 115, 22, 0.16));
-  color: #fef3c7;
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  gap: 9px;
+  height: 38px;
+  padding: 0 14px 0 5px;
+  border-radius: 12px;
+  border: 0;
+  background: linear-gradient(135deg, #fcd34d 0%, #f59e0b 48%, #ea6a12 100%);
+  color: #1a1003;
+  text-align: left;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -2px 0 rgba(120, 45, 0, 0.35),
+    0 8px 20px -8px rgba(245, 158, 11, 0.75);
+}
+
+.version-pill-btn.is-update-ready:hover {
+  color: #1a1003;
+  background: linear-gradient(135deg, #fde68a 0%, #fbbf24 48%, #f97316 100%);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -2px 0 rgba(120, 45, 0, 0.35),
+    0 12px 26px -8px rgba(245, 158, 11, 0.9);
+}
+
+/* Keep the sheen behind the label so it never washes the text out. */
+.version-pill-icon,
+.version-pill-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.version-pill-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #1a1206;
+  color: #fcd34d;
+  flex-shrink: 0;
+}
+
+.version-pill-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1;
+}
+
+.version-pill-title {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
 }
 
 .version-pill-sheen {
@@ -4181,14 +4187,10 @@ a:focus-visible {
   pointer-events: none;
 }
 
-.version-pill-spark {
-  color: #fbbf24;
-  flex-shrink: 0;
-}
-
 .version-pill-delta {
-  letter-spacing: 0.02em;
+  font-size: 9.5px;
   font-weight: 700;
+  color: rgba(26, 16, 3, 0.72);
 }
 
 .is7-update-card {

@@ -315,7 +315,7 @@ export function App() {
     }
   };
 
-  const currentVersion = snapshot?.launcher_version ?? "0.10.0";
+  const currentVersion = snapshot?.launcher_version ?? "0.10.1";
   const hasUpdate = Boolean(updateOffer?.available && updateOffer.target_version);
 
   const handleCheckUpdate = useCallback(
@@ -454,30 +454,30 @@ export function App() {
                 : `v${currentVersion} — ${lang === "vi" ? "Tin tức & Changelog" : "News & Changelog"}`
             }
           >
-            {hasUpdate && <span className="version-pill-sheen" aria-hidden="true" />}
             {hasUpdate ? (
-              <svg className="version-pill-spark" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3v12" />
-                <path d="m7 10 5 5 5-5" />
-                <path d="M5 20h14" />
-              </svg>
+              <>
+                <span className="version-pill-sheen" aria-hidden="true" />
+                <span className="version-pill-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 3v12" />
+                    <path d="m7 10 5 5 5-5" />
+                    <path d="M5 20h14" />
+                  </svg>
+                </span>
+                <span className="version-pill-copy">
+                  <span className="version-pill-title">{lang === "vi" ? "CẬP NHẬT" : "UPDATE"}</span>
+                  <span className="version-pill-delta">
+                    {`v${currentVersion} → v${updateOffer?.target_version}`}
+                  </span>
+                </span>
+              </>
             ) : (
-              <span className="version-pill-dot" aria-hidden="true" />
+              <>
+                <span className="version-pill-dot" aria-hidden="true" />
+                <span>{`v${currentVersion}`}</span>
+                <span className="version-pill-tag">{lang === "vi" ? "TIN TỨC" : "NEWS"}</span>
+              </>
             )}
-            <span className={hasUpdate ? "version-pill-delta" : undefined}>
-              {hasUpdate
-                ? `v${currentVersion} → v${updateOffer?.target_version}`
-                : `v${currentVersion}`}
-            </span>
-            <span className={`version-pill-tag ${hasUpdate ? "has-update" : ""}`}>
-              {hasUpdate
-                ? lang === "vi"
-                  ? "CẬP NHẬT"
-                  : "UPDATE"
-                : lang === "vi"
-                  ? "TIN TỨC"
-                  : "NEWS"}
-            </span>
           </button>
         </div>
 
