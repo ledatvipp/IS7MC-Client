@@ -1413,6 +1413,21 @@ impl LauncherOrchestrator {
                     None
                 };
                 let window_icon = find_minecraft_window_icon(&self.layout.root.join("minecraft"));
+                let effective_gpu_backend = match profile.gpu_backend.as_deref() {
+                    None | Some("auto") if cfg!(windows) => {
+                        let hw = hardware_tuner::cached_hardware_profile().await;
+                        if native_adapter::should_prefer_dx12_for_windows_gpu(&hw.gpu_name) {
+                            tracing::info!(
+                                gpu = %hw.gpu_name,
+                                "Auto-routing Windows Intel iGPU to DirectX 12 to avoid Vulkan TDR device-lost crashes"
+                            );
+                            Some("dx12")
+                        } else {
+                            profile.gpu_backend.as_deref()
+                        }
+                    }
+                    other => other,
+                };
                 let spec = native_adapter::build_native_launch_spec(
                     &self.layout.engines_dir(),
                     &resources_dir,
@@ -1423,7 +1438,7 @@ impl LauncherOrchestrator {
                     session_json,
                     offline_name,
                     window_icon.as_deref(),
-                    profile.gpu_backend.as_deref(),
+                    effective_gpu_backend,
                 )?;
 
                 let (stdout_io, stderr_io) =

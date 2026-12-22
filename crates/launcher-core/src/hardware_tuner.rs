@@ -237,6 +237,12 @@ async fn query_cim_hardware() -> Option<CimHardwareOutput> {
     None
 }
 
+/// Returns a process-wide cached hardware profile so launch-time GPU routing adds 0ms repeat overhead.
+pub async fn cached_hardware_profile() -> HardwareProfile {
+    static CACHED_HW: tokio::sync::OnceCell<HardwareProfile> = tokio::sync::OnceCell::const_new();
+    CACHED_HW.get_or_init(detect_hardware_profile).await.clone()
+}
+
 pub async fn detect_hardware_profile() -> HardwareProfile {
     let (total_ram_mib, available_ram_mib) = detect_ram_mib();
     let default_logical = std::thread::available_parallelism()
@@ -480,12 +486,21 @@ pub fn compute_generous_recommendation(
         }
     };
 
+    let recommended_gpu_backend = if engine == Engine::Native
+        && cfg!(windows)
+        && native_adapter::should_prefer_dx12_for_windows_gpu(&hw.gpu_name)
+    {
+        "dx12"
+    } else {
+        "auto"
+    };
+
     let balanced_patch = ProfilePatch {
         graphics_preset: Some(bal_gfx),
         render_distance: Some(bal_rd),
         max_fps: Some(bal_fps),
         ram_mib: Some(Some(bal_ram)),
-        gpu_backend: Some("auto".to_string()),
+        gpu_backend: Some(recommended_gpu_backend.to_string()),
         jvm_preset: jvm_for(bal_jvm),
         ..Default::default()
     };
@@ -512,7 +527,7 @@ pub fn compute_generous_recommendation(
             120
         }),
         ram_mib: Some(Some(quality_ram)),
-        gpu_backend: Some("auto".to_string()),
+        gpu_backend: Some(recommended_gpu_backend.to_string()),
         jvm_preset: jvm_for("balanced"),
         ..Default::default()
     };
@@ -538,7 +553,7 @@ pub fn compute_generous_recommendation(
         render_distance: Some(pvp_rd),
         max_fps: Some(pvp_fps),
         ram_mib: Some(Some(bal_ram)),
-        gpu_backend: Some("auto".to_string()),
+        gpu_backend: Some(recommended_gpu_backend.to_string()),
         jvm_preset: jvm_for(pvp_jvm),
         ..Default::default()
     };
@@ -753,5 +768,10 @@ mod tests {
         assert_eq!(rec.recommended.render_distance, Some(10));
         assert_eq!(rec.recommended.ram_mib, Some(Some(3072)));
         assert_eq!(rec.recommended.jvm_preset, None);
+        if cfg!(windows) {
+            assert_eq!(rec.recommended.gpu_backend.as_deref(), Some("dx12"));
+        } else {
+            assert_eq!(rec.recommended.gpu_backend.as_deref(), Some("auto"));
+        }
     }
 }

@@ -162,6 +162,36 @@ pub fn probe_horizon_launch_api(client_exe: &Path) -> Option<HorizonLaunchApiInf
     })
 }
 
+/// Returns `true` when Windows Horizon should prefer DirectX 12 over Vulkan for stability.
+/// Intel integrated GPUs (Iris Xe / UHD / HD) frequently hit Vulkan swapchain TDR device-lost
+/// crashes under custom server resource-pack GUI shaders (`driver 101.7076`).
+pub fn should_prefer_dx12_for_windows_gpu(gpu_name: &str) -> bool {
+    let lower = gpu_name
+        .to_ascii_lowercase()
+        .replace("(r)", "")
+        .replace("(tm)", "");
+    let is_discrete = [
+        "nvidia",
+        "geforce",
+        "rtx",
+        "gtx",
+        "radeon rx",
+        "radeon pro",
+        "arc a",
+        "arc b",
+    ]
+    .iter()
+    .any(|tok| lower.contains(tok));
+    if is_discrete {
+        return false;
+    }
+    lower.contains("intel")
+        && (lower.contains("iris")
+            || lower.contains("uhd")
+            || lower.contains("hd graphics")
+            || lower.contains("intel graphics"))
+}
+
 /// Maps Horizon Launch API `0.1.1` exit codes to typed launcher error codes and i18n keys.
 pub fn map_horizon_exit_code(code: Option<i32>) -> (&'static str, ErrorCode) {
     match code {
@@ -339,8 +369,19 @@ pub fn build_native_launch_spec(
     }
 
     if let Some(backend) = gpu_backend {
-        if matches!(backend, "vulkan" | "dx12") {
-            env_set.insert("WGPU_BACKEND".to_string(), backend.to_string());
+        match backend {
+            "vulkan" => {
+                env_set.insert("HORIZON_GRAPHICS_API".to_string(), "vulkan".to_string());
+                env_set.insert("WGPU_BACKEND".to_string(), "vulkan".to_string());
+            }
+            "dx12" => {
+                env_set.insert("HORIZON_GRAPHICS_API".to_string(), "dx12".to_string());
+                env_set.insert("WGPU_BACKEND".to_string(), "dx12".to_string());
+            }
+            "opengl" | "gles3" => {
+                env_set.insert("HORIZON_GRAPHICS_API".to_string(), "opengl".to_string());
+            }
+            _ => {}
         }
     }
     // Pass explicit target protocol to IS7 Horizon for older-release servers so proxies
@@ -439,6 +480,13 @@ mod tests {
         assert!(online.args.contains(&"is7mc.net:25565".to_string()));
         assert!(online.stdin_session_json.is_some());
         assert_eq!(
+            online
+                .env_set
+                .get("HORIZON_GRAPHICS_API")
+                .map(String::as_str),
+            Some("vulkan")
+        );
+        assert_eq!(
             online.env_set.get("WGPU_BACKEND").map(String::as_str),
             Some("vulkan")
         );
@@ -485,6 +533,62 @@ mod tests {
             .env_remove
             .contains(&"HORIZON_SESSION_FILE".to_string()));
         assert!(!local.env_set.contains_key("WGPU_BACKEND"));
+        assert!(!local.env_set.contains_key("HORIZON_GRAPHICS_API"));
+
+        let dx12 = build_native_launch_spec(
+            &eng,
+            &res,
+            tmp.join("home"),
+            "1.21.11",
+            None,
+            None,
+            None,
+            Some("zonecluck"),
+            None,
+            Some("dx12"),
+        )
+        .unwrap();
+        assert_eq!(
+            dx12.env_set.get("HORIZON_GRAPHICS_API").map(String::as_str),
+            Some("dx12")
+        );
+        assert_eq!(
+            dx12.env_set.get("WGPU_BACKEND").map(String::as_str),
+            Some("dx12")
+        );
+
+        let ogl = build_native_launch_spec(
+            &eng,
+            &res,
+            tmp.join("home"),
+            "1.21.11",
+            None,
+            None,
+            None,
+            Some("zonecluck"),
+            None,
+            Some("opengl"),
+        )
+        .unwrap();
+        assert_eq!(
+            ogl.env_set.get("HORIZON_GRAPHICS_API").map(String::as_str),
+            Some("opengl")
+        );
+        assert!(!ogl.env_set.contains_key("WGPU_BACKEND"));
+
+        assert!(should_prefer_dx12_for_windows_gpu(
+            "Intel(R) Iris(R) Xe Graphics"
+        ));
+        assert!(should_prefer_dx12_for_windows_gpu(
+            "Intel(R) UHD Graphics 770"
+        ));
+        assert!(!should_prefer_dx12_for_windows_gpu(
+            "NVIDIA GeForce RTX 4060"
+        ));
+        assert!(!should_prefer_dx12_for_windows_gpu("AMD Radeon RX 7800 XT"));
+        assert!(!should_prefer_dx12_for_windows_gpu(
+            "Intel(R) Arc(TM) A750 Graphics"
+        ));
 
         assert_eq!(
             map_horizon_exit_code(Some(2)),

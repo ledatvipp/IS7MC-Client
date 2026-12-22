@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fix Intel Iris Xe Vulkan Device-Lost Crash & Sync CI `alsa-sys` Failure
+- **Horizon graphics API env var & Intel iGPU DX12 auto-routing (`crates/native-adapter/src/lib.rs`, `crates/launcher-core/src/lib.rs`, `crates/launcher-core/src/hardware_tuner.rs`):**
+  - Fixed `build_native_launch_spec` to emit `HORIZON_GRAPHICS_API` (which Horizon actually reads in `graphics.rs`) alongside `WGPU_BACKEND` for `vulkan` / `dx12` / `opengl`.
+  - Added `should_prefer_dx12_for_windows_gpu()` and cached `hardware_tuner::cached_hardware_profile()` so Windows Intel integrated GPUs (`Iris Xe` / `UHD` / `HD`) automatically route to `dx12` when `gpu_backend` is `auto` (and AI Tuner recommends `dx12` on `Engine::Native`), avoiding recurring Vulkan swapchain TDR `Device is lost` crashes under custom server resource-pack GUI shaders (`driver 101.7076`). Discrete GPUs (`NVIDIA`, `AMD RX`, `Intel Arc`) remain unchanged.
+  - Added unit tests for `HORIZON_GRAPHICS_API` env mapping and Intel iGPU vs discrete GPU classification.
+- **GitHub Actions `Sync Horizon Upstream` fix (`.github/workflows/sync-horizon-upstream.yml`):**
+  - Installed `libasound2-dev`, `libudev-dev`, and `pkg-config` before compiling `horizon-client` / `horizon-game` on `ubuntu-latest`, fixing the `alsa-sys` build panic seen in run `50932162503`.
+
 ### Signature IS7MC Update Button & Near-Autonomous GitHub Auto-Merge
 - **Signature IS7MC Update UI (`apps/desktop/src/components/UpdateActionButton.tsx`, `App.tsx`, `NewsOverlay.tsx`, `SettingsModal.tsx`, `styles.css`, `App.test.tsx`):**
   - Replaced the generic `+` footer button and buried Settings ghost button with a dedicated obsidian-gold architectural HUD component (`UpdateActionButton`) featuring corner brackets, 4 live states (`idle`/`up-to-date`, `checking` cyan scan, `available` molten-gold CTA with `SHA-256` badge and version delta `vX → vY`, and `applying` progress sweep), orbital-sync hover/spin icon, and clean error/status line.
