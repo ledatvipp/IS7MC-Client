@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -164,7 +164,7 @@ jobs:
       - name: Open or update sync PR
         id: cpr
         if: steps.check.outputs.update == 'true' && inputs.dry_run != true && inputs.merge_mode != 'direct-main'
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: chore/sync-horizon-upstream
           labels: auto-merge,horizon-sync
@@ -173,13 +173,10 @@ jobs:
           commit-message: "chore(native): sync Horizon upstream to ${{ steps.check.outputs.short_latest }}"
           delete-branch: true
 
-      - name: Enable auto-merge and merge when ready
+      - name: Note CI-gated auto-merge handoff
         if: steps.check.outputs.update == 'true' && inputs.dry_run != true && inputs.merge_mode != 'direct-main' && steps.cpr.outputs.pull-request-number != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
         shell: bash
         run: |
-          gh pr merge "$PR_NUMBER" --auto --squash --delete-branch || \
-            gh pr merge "$PR_NUMBER" --squash --delete-branch || \
-            echo "Auto-merge armed or waiting on required checks for PR #$PR_NUMBER."
+          echo "Sync PR #$PR_NUMBER labeled 'auto-merge,horizon-sync'. Auto-Merge Trusted PRs will squash-merge it once CI (verify-windows & verify-linux) completes with SUCCESS."

@@ -9,6 +9,10 @@
   - Added unit tests for `HORIZON_GRAPHICS_API` env mapping and Intel iGPU vs discrete GPU classification.
 - **GitHub Actions `Sync Horizon Upstream` fix (`.github/workflows/sync-horizon-upstream.yml`):**
   - Installed `libasound2-dev`, `libudev-dev`, and `pkg-config` before compiling `horizon-client` / `horizon-game` on `ubuntu-latest`, fixing the `alsa-sys` build panic seen in run `50932162503`.
+- **Safe CI-gated auto-merge & Dependabot revert (`Cargo.toml`, `Cargo.lock`, `apps/desktop/package.json`, `apps/desktop/pnpm-lock.yaml`, `.github/workflows/auto-merge-prs.yml`, `.github/dependabot.yml`):**
+  - Reverted broken Dependabot major-version bumps (`ed25519-dalek 2→3`, `zip 2→9`, `sha1/sha2 0.10→0.11`, `windows-sys 0.59→0.101`, `vitest 2→5`, `typescript 5→7`, `jsdom 25→31`) that merged on `main` before CI completed (no branch protection enabled). Preserved green GitHub Actions bumps (`#7`).
+  - Removed premature `gh pr merge --auto` on `pull_request` events; `auto-merge-prs.yml` now only merges inside `workflow_run` after `CI` (`verify-windows` & `verify-linux`) finishes with `SUCCESS`.
+  - Configured `dependabot.yml` to ignore `version-update:semver-major` for `cargo` and `npm`.
 
 ### Signature IS7MC Update Button & Near-Autonomous GitHub Auto-Merge
 - **Signature IS7MC Update UI (`apps/desktop/src/components/UpdateActionButton.tsx`, `App.tsx`, `NewsOverlay.tsx`, `SettingsModal.tsx`, `styles.css`, `App.test.tsx`):**

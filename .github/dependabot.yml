@@ -9,6 +9,10 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "auto-merge"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
     groups:
       cargo-minor-patch:
         update-types:
@@ -24,6 +28,10 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "auto-merge"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
     groups:
       desktop-minor-patch:
         update-types:
