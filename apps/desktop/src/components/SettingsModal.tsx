@@ -101,7 +101,7 @@ export function SettingsModal({
   onCachePreview,
   onCacheClean,
   onExportDiag,
-  currentVersion = "0.9.0",
+  currentVersion = "0.10.0",
   updateOffer: controlledOffer,
   checkingUpdate: controlledChecking,
   applyingUpdate: controlledApplying,

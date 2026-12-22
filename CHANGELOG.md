@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-22
+
+> These binaries contain the launcher only. The Horizon engine changes below (`patches/horizon`) are not shipped in this release.
+
 ### Version and account popups, Microsoft sign-in, pack download guard, PvP settings that stick
 - **UI:** version popup rebuilt in the news-deck style with far less text; account popup to match, showing sign-in progress (browser → Xbox Live → game profile) and a device-code option; new hero line; PvP module descriptions now say what each engine really does.
 - **Microsoft sign-in (`crates/account-core`):** the loopback listener reads whole requests (long codes and cookie headers were cut at 4 KiB), is no longer stalled by browser preconnects, also serves `::1`, and closes on Cancel or a new attempt. Network failures on token renewal are reported as such instead of "sign-in expired"; clearing the Client ID returns to the build's own; missing error strings added. Split into `callback.rs` / `chain.rs`, with the whole chain tested against a local mock.

@@ -315,7 +315,7 @@ export function App() {
     }
   };
 
-  const currentVersion = snapshot?.launcher_version ?? "0.9.0";
+  const currentVersion = snapshot?.launcher_version ?? "0.10.0";
   const hasUpdate = Boolean(updateOffer?.available && updateOffer.target_version);
 
   const handleCheckUpdate = useCallback(
