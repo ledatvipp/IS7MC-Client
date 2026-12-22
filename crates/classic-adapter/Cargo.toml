@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+content-store = { path = "../content-store" }
 launcher-contracts = { path = "../launcher-contracts" }
 serde.workspace = true
 serde_json.workspace = true

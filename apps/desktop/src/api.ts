@@ -63,6 +63,8 @@ export const launcherApi = {
     invoke<DeviceCodeChallenge>("begin_microsoft_login"),
   setMsClientId: (clientId: string | null) =>
     invoke<LauncherSettings>("set_ms_client_id", { clientId }),
+  cancelMicrosoftLogin: (operationId: string) =>
+    invoke<void>("cancel_microsoft_login", { operationId }),
   pollMicrosoftLogin: (operationId: string) =>
     invoke<MicrosoftPollResult>("poll_microsoft_login", { operationId }),
   stopGame: (sessionId: string, confirm: boolean) =>

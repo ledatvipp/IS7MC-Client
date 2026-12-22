@@ -13,6 +13,7 @@ interface ShowcaseDeckProps {
 export function ShowcaseDeck({
   serverStatus,
   lang,
+  pausedExternally,
   onCopyIp,
   onOpenExternal,
 }: ShowcaseDeckProps) {
@@ -109,13 +110,9 @@ export function ShowcaseDeck({
         {/* Collapsible IS7MC Server Promo Banner */}
         <div className={`showcase-collapsible ${collapsed ? "collapsed" : ""}`}>
           <div className="showcase-collapsible-inner">
-            <div className="showcase-media promo-media">
-              <img
-                src={PROMO_BANNER.image}
-                alt={lang === "vi" ? PROMO_BANNER.titleVi : PROMO_BANNER.titleEn}
-                className="showcase-img active"
-                draggable={false}
-              />
+            <div className={`showcase-media promo-media ${collapsed || pausedExternally ? "is-paused" : ""}`}>
+              <img src={PROMO_BANNER.images[0]} alt="" className="showcase-img active" draggable={false} />
+              <img src={PROMO_BANNER.images[1]} alt="" className="showcase-img promo-alternate" draggable={false} />
               <div className="showcase-scrim promo-scrim" aria-hidden="true" />
               <div className="promo-grid-overlay" aria-hidden="true" />
 
@@ -127,12 +124,8 @@ export function ShowcaseDeck({
 
               <div className="showcase-caption promo-caption">
                 <div className="promo-copy">
-                  <span className="showcase-mode-chip">
-                    {lang === "vi" ? PROMO_BANNER.badgeVi : PROMO_BANNER.badgeEn}
-                  </span>
-                  <p className="promo-title">
-                    {lang === "vi" ? PROMO_BANNER.titleVi : PROMO_BANNER.titleEn}
-                  </p>
+                  <span className="showcase-mode-chip">{PROMO_BANNER.networkName}</span>
+                  <p className="promo-title">{PROMO_BANNER.serverIp.toUpperCase()}</p>
                   <p className="promo-subtitle">
                     {lang === "vi" ? PROMO_BANNER.subtitleVi : PROMO_BANNER.subtitleEn}
                   </p>

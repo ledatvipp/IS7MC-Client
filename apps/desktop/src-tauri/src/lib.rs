@@ -100,6 +100,15 @@ async fn begin_microsoft_login(
 }
 
 #[tauri::command]
+async fn cancel_microsoft_login(
+    state: State<'_, AppState>,
+    operation_id: Uuid,
+) -> Result<(), LauncherError> {
+    state.core.cancel_microsoft_login(operation_id).await;
+    Ok(())
+}
+
+#[tauri::command]
 async fn begin_play(
     state: State<'_, AppState>,
     profile_id: Uuid,
@@ -456,6 +465,7 @@ pub fn run() {
             remove_account,
             begin_microsoft_browser_login,
             begin_microsoft_login,
+            cancel_microsoft_login,
             begin_play,
             cancel_operation,
             repair_instance,

@@ -23,8 +23,8 @@ import type {
   UpdateOffer,
 } from "./types";
 
-const HERO_WORDS_VI = ["chinh phục", "sinh tồn", "tu tiên", "đột phá"] as const;
-const HERO_WORDS_EN = ["conquer", "survive", "cultivate", "ascend"] as const;
+const HERO_WORDS_VI = ["sinh tồn", "chơi cùng bạn bè", "xây đảo trời", "so tài PvP"] as const;
+const HERO_WORDS_EN = ["survive", "play with friends", "build sky islands", "fight PvP"] as const;
 
 function BlurWord({ word, exiting }: { word: string; exiting: boolean }) {
   return (
@@ -902,7 +902,9 @@ export function App() {
             await loadAll();
           }}
           onStartMicrosoftBrowser={() => launcherApi.beginMicrosoftBrowserLogin()}
+          onStartMicrosoftDevice={() => launcherApi.beginMicrosoftLogin()}
           onPollMicrosoft={(opId) => launcherApi.pollMicrosoftLogin(opId)}
+          onCancelMicrosoft={(opId) => launcherApi.cancelMicrosoftLogin(opId)}
           onSaveMsClientId={async (cid) => {
             const s = await launcherApi.setMsClientId(cid);
             setSnapshot((prev) => (prev ? { ...prev, settings: s } : prev));

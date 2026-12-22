@@ -560,12 +560,16 @@ impl LauncherOrchestrator {
         let cleaned = client_id
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
-        self.accounts.set_ms_client_id(cleaned.clone()).await;
+        self.accounts.set_ms_client_id(cleaned.clone()).await?;
         let mut st = self.state.lock().await;
         st.settings.ms_client_id = cleaned;
         st.generation += 1;
         self.persist_state(&st)?;
         Ok(st.settings.clone())
+    }
+
+    pub async fn cancel_microsoft_login(&self, operation_id: Uuid) {
+        self.accounts.cancel_microsoft_login(operation_id).await;
     }
 
     pub async fn poll_microsoft_login(
@@ -1134,7 +1138,7 @@ impl LauncherOrchestrator {
                     }
                 }
 
-                // 3. Seed default options.txt only when absent, then merge safe PvP QoL options.
+                // 3. Seed default options.txt only when absent, then sync the PvP QoL options.
                 ensure_default_options_txt(
                     &game_dir,
                     profile.render_distance,
@@ -1149,9 +1153,7 @@ impl LauncherOrchestrator {
                         .unwrap_or_else(|| default_modules_for_preset(pvp_preset_ref));
                     let toggle_sprint = active_mods.iter().any(|m| m == "toggle-sprint");
                     let reduced_hurt_cam = active_mods.iter().any(|m| m == "hurt-cam");
-                    if toggle_sprint || reduced_hurt_cam {
-                        apply_classic_pvp_options(&game_dir, toggle_sprint, reduced_hurt_cam);
-                    }
+                    apply_classic_pvp_options(&game_dir, toggle_sprint, reduced_hurt_cam);
                 }
 
                 self.emit_progress(op_id, gen, OperationState::Launching, "launching", 1, 1)

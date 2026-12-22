@@ -882,6 +882,7 @@ export function SettingsModal({
                   <div className="pvp-modules-grid">
                     {PVP_MODULES.filter((m) => m.group === groupKey).map((mod) => {
                       const on = pvpModules.includes(mod.id);
+                      const native = profile.engine === "native" ? mod.native : undefined;
                       const mappedLabel =
                         profile.engine === "native" ? mod.rustLabel : mod.fabricLabel;
                       return (
@@ -895,7 +896,7 @@ export function SettingsModal({
                         >
                           <div className="pvp-mod-head">
                             <span className="pvp-mod-name">
-                              {lang === "vi" ? mod.nameVi : mod.nameEn}
+                              {lang === "vi" ? (native?.nameVi ?? mod.nameVi) : (native?.nameEn ?? mod.nameEn)}
                               {mod.keybindHint && (
                                 <kbd className="pvp-kbd">{mod.keybindHint}</kbd>
                               )}
@@ -905,7 +906,7 @@ export function SettingsModal({
                             </span>
                           </div>
                           <span className="pvp-mod-desc">
-                            {lang === "vi" ? mod.descVi : mod.descEn}
+                            {lang === "vi" ? (native?.descVi ?? mod.descVi) : (native?.descEn ?? mod.descEn)}
                           </span>
                           <span className="pvp-mod-origin">{mappedLabel}</span>
                         </button>

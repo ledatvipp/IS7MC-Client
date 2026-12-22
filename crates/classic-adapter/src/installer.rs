@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use content_store::managed_settings;
 use futures_util::stream::{self, StreamExt};
 use launcher_contracts::{ClassicFlavor, ErrorCode, GraphicsPreset, LauncherError, LauncherResult};
 use serde::Deserialize;
@@ -507,55 +508,24 @@ pub fn ensure_default_options_txt(
     let _ = std::fs::write(options_path, content);
 }
 
-/// Non-destructively updates safe PvP QoL keys (`toggleSprint`, `toggleCrouch`, `damageTiltStrength`)
-/// inside `options.txt` for Classic Java without overwriting unrelated player settings.
+/// Sets the PvP QoL keys (`toggleSprint`, `toggleCrouch`, `damageTiltStrength`) in Classic
+/// Java's `options.txt`, keeping what the player changes in-game (see [`managed_settings::sync`]).
+/// With neither module on and nothing set before, the file is not touched.
 pub fn apply_classic_pvp_options(game_dir: &Path, toggle_sprint: bool, reduced_hurt_cam: bool) {
     let options_path = game_dir.join("options.txt");
-    let existing = std::fs::read_to_string(&options_path).unwrap_or_default();
+    if !toggle_sprint && !reduced_hurt_cam && !managed_settings::is_managed(&options_path) {
+        return;
+    }
+    let sprint = toggle_sprint.to_string();
     let tilt = if reduced_hurt_cam { "0.25" } else { "1.0" };
-    let sprint = if toggle_sprint { "true" } else { "false" };
-
-    let mut seen_sprint = false;
-    let mut seen_crouch = false;
-    let mut seen_tilt = false;
-    let mut lines = Vec::new();
-    for raw in existing.lines() {
-        let line = raw.trim_end_matches('\r');
-        if let Some((k, _)) = line.split_once(':') {
-            match k.trim() {
-                "toggleSprint" => {
-                    lines.push(format!("toggleSprint:{sprint}"));
-                    seen_sprint = true;
-                    continue;
-                }
-                "toggleCrouch" => {
-                    lines.push(format!("toggleCrouch:{sprint}"));
-                    seen_crouch = true;
-                    continue;
-                }
-                "damageTiltStrength" => {
-                    lines.push(format!("damageTiltStrength:{tilt}"));
-                    seen_tilt = true;
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        lines.push(line.to_string());
+    let wanted = BTreeMap::from([
+        ("toggleSprint", sprint.clone()),
+        ("toggleCrouch", sprint),
+        ("damageTiltStrength", tilt.to_string()),
+    ]);
+    if let Err(error) = managed_settings::sync(&options_path, &wanted) {
+        tracing::warn!(%error, "could not update options.txt");
     }
-    if !seen_sprint {
-        lines.push(format!("toggleSprint:{sprint}"));
-    }
-    if !seen_crouch {
-        lines.push(format!("toggleCrouch:{sprint}"));
-    }
-    if !seen_tilt {
-        lines.push(format!("damageTiltStrength:{tilt}"));
-    }
-    let mut out = lines.join("\n");
-    out.push('\n');
-    let _ = std::fs::create_dir_all(game_dir);
-    let _ = std::fs::write(options_path, out);
 }
 
 #[derive(Clone)]

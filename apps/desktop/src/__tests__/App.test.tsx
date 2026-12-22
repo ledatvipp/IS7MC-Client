@@ -268,6 +268,7 @@ vi.mock("../api", () => ({
     beginMicrosoftLogin: vi.fn(),
     setMsClientId: vi.fn(),
     pollMicrosoftLogin: vi.fn(),
+    cancelMicrosoftLogin: vi.fn(),
     stopGame: vi.fn(),
     openExternalUrl: vi.fn(),
     openInstanceFolder: vi.fn().mockResolvedValue("D:\\LD Client\\.build-cache\\app-data\\instances\\p1"),
@@ -397,27 +398,27 @@ describe("IS7MC Desktop UI", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Phiên bản" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Phiên bản" }));
 
-    // Defaults to latest version (26.4.1), no "Khuyên dùng" badge, no "Quay lại" button
-    expect(screen.getByRole("button", { name: /26\.4\.1/ })).toBeInTheDocument();
+    // Defaults to latest version (26.4.1), shown in the list and on the apply button
+    expect(screen.getByRole("option", { name: /26\.4\.1/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Áp dụng · 26.4.1" })).toBeInTheDocument();
     expect(screen.queryByText(/Khuyên dùng/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Quay lại/i })).not.toBeInTheDocument();
 
     // Loader appears BEFORE Game Version in DOM order
-    const loaderLabel = screen.getByText(/02 \/\/ LOADER/i);
-    const versionLabel = screen.getByText(/03 \/\/ PHIÊN BẢN GAME/i);
+    const loader = screen.getByRole("tablist", { name: "Loader" });
+    const versionList = screen.getByRole("listbox", { name: "Phiên bản" });
     expect(
-      Boolean(loaderLabel.compareDocumentPosition(versionLabel) & Node.DOCUMENT_POSITION_FOLLOWING),
+      Boolean(loader.compareDocumentPosition(versionList) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
 
     // Toggle snapshot checkbox -> calls live listVersions with includeSnapshots = true
-    const snapCheckbox = screen.getByRole("checkbox", { name: /Hiện Snapshot/i });
+    const snapCheckbox = screen.getByRole("checkbox", { name: /Snapshot/i });
     fireEvent.click(snapCheckbox);
     await waitFor(() =>
       expect(launcherApi.listVersions).toHaveBeenCalledWith(undefined, true, false),
     );
 
-    // Open searchable version dropdown and pick 1.21.4 -> shows security warning
-    fireEvent.click(screen.getByRole("button", { name: /26\.4\.1/ }));
+    // Pick 1.21.4 -> shows security warning
     expect(screen.getByRole("option", { name: /26w14a/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: /1\.21\.4/ }));
     expect(screen.getByText(/tạm khóa chế độ Online IS7MC/i)).toBeInTheDocument();
@@ -431,7 +432,7 @@ describe("IS7MC Desktop UI", () => {
     // Switch to IS7 Horizon -> hides Loader & Fabric channel and resets to latest (26.4.1)
     fireEvent.click(screen.getByRole("tab", { name: /IS7 Horizon/ }));
     expect(screen.queryByRole("tab", { name: "Fabric tối ưu" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /26\.4\.1/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /26\.4\.1/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("runs AI Điều chỉnh v2 with 3 presets, diff preview, and apply-save", async () => {

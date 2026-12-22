@@ -1,6 +1,7 @@
 //! Managed data layout, cross-process locks, atomic JSON migrations, installer journal,
 //! resumable streaming downloader, safe archive extractor, repair, and mark-and-sweep GC.
 
+pub mod managed_settings;
 pub mod resource_pack_guard;
 pub mod servers_dat;
 

@@ -4,12 +4,14 @@
 //! and `options.txt` (verified directly against
 //! `engines/horizon/crates/horizon-client-render/src/{pvp.rs,extras.rs,graphics.rs,settings.rs}`).
 //! 100% anti-cheat clean: zero gameplay automation, zero reach changes, zero packet modification.
-//! Always performs non-destructive atomic merges so user edits (`hudPlace:*`, `lastShaderPack`,
-//! `pickedShaderPack`, `graphicsApi`, `fov`, `key_*`, `soundCategory_*`, etc.) are preserved intact.
+//! Merged through `content_store::managed_settings`: unrelated lines (`hudPlace:*`, `fov`,
+//! `key_*`, etc.) stay, and so does anything the player changes in-game until the launcher's own
+//! choice for that key changes.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
+use content_store::managed_settings;
 use launcher_contracts::{default_modules_for_preset, ErrorCode, LauncherError, LauncherResult};
 
 pub const HORIZON_EXTRAS_FILE: &str = "horizon-extras.txt";
@@ -294,78 +296,24 @@ pub fn resolve_horizon_pvp_suite(
     }
 }
 
-/// Non-destructively merges `updates` into a `key:value` config file, preserving every
-/// unrelated line, order, and player customization verbatim.
-pub fn merge_colon_kv_text(existing: &str, updates: &BTreeMap<&'static str, String>) -> String {
-    let mut written: HashSet<&str> = HashSet::with_capacity(updates.len());
-    let mut lines: Vec<String> = Vec::new();
-
-    for raw_line in existing.lines() {
-        let line = raw_line.trim_end_matches('\r');
-        if let Some((key, _val)) = line.split_once(':') {
-            let trimmed_key = key.trim();
-            if let Some((&k_static, new_val)) = updates.get_key_value(trimmed_key) {
-                lines.push(format!("{k_static}:{new_val}"));
-                written.insert(k_static);
-                continue;
-            }
-        }
-        lines.push(line.to_string());
-    }
-
-    for (&k, v) in updates {
-        if !written.contains(k) {
-            lines.push(format!("{k}:{v}"));
-        }
-    }
-
-    let mut out = lines.join("\n");
-    out.push('\n');
-    out
-}
-
-fn write_text_atomic(path: &Path, content: &str) -> LauncherResult<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|_| {
-            LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
-        })?;
-    }
-    let tmp = path.with_extension("is7-tmp");
-    std::fs::write(&tmp, content.as_bytes())
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
-    std::fs::rename(&tmp, path).map_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-        LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
-    })?;
-    Ok(())
-}
-
-/// Applies the resolved 1:1 PvP & FPS Boost suite directly to `game_dir/horizon-extras.txt`,
-/// `game_dir/horizon-graphics.txt`, and `game_dir/options.txt` atomically without overwriting
-/// unrelated user settings.
+/// Applies the resolved PvP & FPS Boost suite to `game_dir/horizon-extras.txt`,
+/// `game_dir/horizon-graphics.txt` and `game_dir/options.txt`. The counts returned are the
+/// keys the suite manages; in-game changes to them are kept, see [`managed_settings::sync`].
 pub fn apply_horizon_pvp_suite(
     game_dir: &Path,
     preset: &str,
     custom_modules: Option<&[String]>,
 ) -> LauncherResult<AppliedPvpSuite> {
     let cfg = resolve_horizon_pvp_suite(preset, custom_modules);
-    std::fs::create_dir_all(game_dir)
-        .map_err(|_| LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true))?;
-
-    let extras_path = game_dir.join(HORIZON_EXTRAS_FILE);
-    let existing_extras = std::fs::read_to_string(&extras_path).unwrap_or_default();
-    let merged_extras = merge_colon_kv_text(&existing_extras, &cfg.extras_entries);
-    write_text_atomic(&extras_path, &merged_extras)?;
-
-    let graphics_path = game_dir.join(HORIZON_GRAPHICS_FILE);
-    let existing_graphics = std::fs::read_to_string(&graphics_path).unwrap_or_default();
-    let merged_graphics = merge_colon_kv_text(&existing_graphics, &cfg.graphics_entries);
-    write_text_atomic(&graphics_path, &merged_graphics)?;
-
-    let options_path = game_dir.join(MINECRAFT_OPTIONS_FILE);
-    let existing_options = std::fs::read_to_string(&options_path).unwrap_or_default();
-    let merged_options = merge_colon_kv_text(&existing_options, &cfg.options_entries);
-    write_text_atomic(&options_path, &merged_options)?;
+    for (file, entries) in [
+        (HORIZON_EXTRAS_FILE, &cfg.extras_entries),
+        (HORIZON_GRAPHICS_FILE, &cfg.graphics_entries),
+        (MINECRAFT_OPTIONS_FILE, &cfg.options_entries),
+    ] {
+        managed_settings::sync(&game_dir.join(file), entries).map_err(|_| {
+            LauncherError::new(ErrorCode::DiskFull, "error.disk_write_failed", true)
+        })?;
+    }
 
     Ok(AppliedPvpSuite {
         preset: cfg.preset,

@@ -4,6 +4,7 @@ import { PlayerHead } from "./PlayerHead";
 import type {
   AccountKind,
   AccountSummary,
+  DeviceCodeChallenge,
   Language,
   LauncherError,
   MicrosoftBrowserAuthStart,
@@ -19,11 +20,27 @@ interface AccountModalProps {
   onSelect: (id: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   onStartMicrosoftBrowser: () => Promise<MicrosoftBrowserAuthStart>;
+  onStartMicrosoftDevice: () => Promise<DeviceCodeChallenge>;
   onPollMicrosoft: (operationId: string) => Promise<MicrosoftPollResult>;
+  onCancelMicrosoft: (operationId: string) => Promise<void>;
   onSaveMsClientId: (clientId: string | null) => Promise<void>;
   onOpenExternal: (url: string) => Promise<void>;
   onMicrosoftComplete: () => Promise<void>;
   onClose: () => void;
+}
+
+type SignIn =
+  | { method: "browser"; operationId: string; url: string }
+  | { method: "code"; operationId: string; url: string; code: string };
+
+const BROWSER_POLL_MS = 1000;
+const STEPS = ["msStepBrowser", "msStepXbox", "msStepProfile"] as const;
+
+/** Which of the three steps a backend phase belongs to. */
+function stepOfPhase(phase: string): number {
+  if (phase === "profile") return 2;
+  if (phase === "token" || phase === "xbox") return 1;
+  return 0;
 }
 
 export function AccountModal({
@@ -35,7 +52,9 @@ export function AccountModal({
   onSelect,
   onRemove,
   onStartMicrosoftBrowser,
+  onStartMicrosoftDevice,
   onPollMicrosoft,
+  onCancelMicrosoft,
   onSaveMsClientId,
   onOpenExternal,
   onMicrosoftComplete,
@@ -44,137 +63,144 @@ export function AccountModal({
   const [tab, setTab] = useState<AccountKind>("microsoft");
   const [offlineName, setOfflineName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [authSession, setAuthSession] = useState<MicrosoftBrowserAuthStart | null>(null);
-  const [pollStatus, setPollStatus] = useState<string | null>(null);
-  const [showClientIdConfig, setShowClientIdConfig] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [signIn, setSignIn] = useState<SignIn | null>(null);
+  const [step, setStep] = useState(0);
+  const [showClientId, setShowClientId] = useState(false);
   const [clientIdInput, setClientIdInput] = useState(msClientId ?? "");
-  const pollTimerRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const pendingRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  const cancelRef = useRef(onCancelMicrosoft);
+  cancelRef.current = onCancelMicrosoft;
 
-  const stopPolling = () => {
-    if (pollTimerRef.current !== null) {
-      window.clearTimeout(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
+  /** Stops polling and, if a sign-in is still open, closes it in the backend too. */
+  const abandonSignIn = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const operationId = pendingRef.current;
+    pendingRef.current = null;
+    if (operationId) void cancelRef.current(operationId)?.catch(() => {});
   };
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      stopPolling();
+      abandonSignIn();
     };
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        stopPolling();
-        onClose();
-      }
+      if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const schedulePoll = (opId: string) => {
-    stopPolling();
-    pollTimerRef.current = window.setTimeout(async () => {
+  const fail = (err: unknown, fallback: string) => {
+    const key = (err as LauncherError | undefined)?.message_key ?? fallback;
+    setErrorKey(key);
+    if (key.startsWith("error.ms_client_id")) setShowClientId(true);
+  };
+
+  const finish = () => {
+    pendingRef.current = null;
+    setSignIn(null);
+  };
+
+  const schedulePoll = (operationId: string, delayMs: number) => {
+    timerRef.current = window.setTimeout(async () => {
       try {
-        const res = await onPollMicrosoft(opId);
-        if (!mountedRef.current) return;
+        const res = await onPollMicrosoft(operationId);
+        if (!mountedRef.current || pendingRef.current !== operationId) return;
         if (res.state === "pending" || res.state === "slow-down") {
-          setPollStatus(
-            lang === "vi"
-              ? "Đã mở trình duyệt — Vui lòng đăng nhập Microsoft để tự động quay lại IS7MC Launcher..."
-              : "Browser opened — Complete Microsoft sign-in to return automatically...",
-          );
-          schedulePoll(opId);
-        } else if (res.state === "complete") {
-          setAuthSession(null);
-          setPollStatus(
-            lang === "vi"
-              ? `Đăng nhập thành công: ${res.account?.display_name ?? ""}`
-              : `Signed in as ${res.account?.display_name ?? ""}`,
-          );
-          await onMicrosoftComplete();
-          if (!mountedRef.current) return;
-        } else {
-          setAuthSession(null);
-          setPollStatus(null);
-          setErrorMsg(
-            t(lang, res.error?.message_key ?? "error.ms_oauth_bad_response"),
-          );
+          setStep(stepOfPhase(res.phase));
+          schedulePoll(operationId, res.state === "slow-down" ? delayMs + 5000 : delayMs);
+          return;
         }
-      } catch {
-        if (!mountedRef.current) return;
-        setAuthSession(null);
-        setPollStatus(null);
-        setErrorMsg(t(lang, "error.ms_oauth_unreachable"));
+        finish();
+        if (res.state === "complete") {
+          setNotice(`${t(lang, "msSignedIn")} ${res.account?.display_name ?? ""}`);
+          await onMicrosoftComplete();
+        } else {
+          setErrorKey(res.error?.message_key ?? "error.ms_oauth_bad_response");
+        }
+      } catch (err) {
+        if (!mountedRef.current || pendingRef.current !== operationId) return;
+        finish();
+        fail(err, "error.ms_oauth_unreachable");
       }
-    }, 1500);
+    }, delayMs);
   };
 
-  const handleCreateOffline = async () => {
-    setErrorMsg(null);
+  const startSignIn = async (method: SignIn["method"]) => {
+    abandonSignIn();
+    setSignIn(null);
+    setErrorKey(null);
+    setNotice(null);
+    setStep(0);
     setBusy(true);
     try {
-      await onCreateOffline(offlineName);
-      setOfflineName("");
-    } catch (err) {
-      const e = err as LauncherError;
-      setErrorMsg(t(lang, e?.message_key ?? "error.offline_name_chars"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleMicrosoft = async () => {
-    setErrorMsg(null);
-    setPollStatus(null);
-    setBusy(true);
-    try {
-      const session = await onStartMicrosoftBrowser();
-      setAuthSession(session);
-      await onOpenExternal(session.auth_url);
-      setPollStatus(
-        lang === "vi"
-          ? "Đã mở trình duyệt — Vui lòng hoàn tất đăng nhập Microsoft, launcher sẽ tự động nhận diện."
-          : "Browser opened — Complete sign-in and IS7MC Launcher will finish automatically.",
-      );
-      schedulePoll(session.operation_id);
-    } catch (err) {
-      const e = err as LauncherError;
-      setErrorMsg(t(lang, e?.message_key ?? "error.ms_client_id_missing"));
-      if (e?.message_key === "error.ms_client_id_missing") {
-        setShowClientIdConfig(true);
+      let next: SignIn;
+      let delayMs = BROWSER_POLL_MS;
+      if (method === "browser") {
+        const session = await onStartMicrosoftBrowser();
+        next = { method, operationId: session.operation_id, url: session.auth_url };
+      } else {
+        const challenge = await onStartMicrosoftDevice();
+        delayMs = challenge.interval_secs * 1000;
+        next = {
+          method,
+          operationId: challenge.operation_id,
+          url: challenge.verification_uri,
+          code: challenge.user_code,
+        };
       }
+      pendingRef.current = next.operationId;
+      if (!mountedRef.current) {
+        abandonSignIn();
+        return;
+      }
+      setSignIn(next);
+      schedulePoll(next.operationId, delayMs);
+      // The address stays on screen's "reopen" button if the system browser refuses.
+      await onOpenExternal(next.url).catch(() => setErrorKey("error.open_browser_failed"));
+    } catch (err) {
+      fail(err, "error.ms_oauth_unreachable");
     } finally {
       setBusy(false);
     }
   };
 
-  const handleCancelAuth = () => {
-    stopPolling();
-    setAuthSession(null);
-    setPollStatus(null);
+  const handleCancel = () => {
+    abandonSignIn();
+    setSignIn(null);
   };
 
-  const handleSaveClientId = async () => {
-    setErrorMsg(null);
+  const run = async (action: () => Promise<void>, fallback: string) => {
+    setErrorKey(null);
     setBusy(true);
     try {
-      await onSaveMsClientId(clientIdInput.trim() || null);
-      setShowClientIdConfig(false);
-      setPollStatus(
-        lang === "vi"
-          ? "Đã lưu Azure Client ID. Giờ bạn có thể bấm Đăng nhập bằng Microsoft."
-          : "Azure Client ID saved. You can now click Sign in with Microsoft.",
-      );
+      await action();
+    } catch (err) {
+      fail(err, fallback);
     } finally {
       setBusy(false);
     }
+  };
+
+  // "TÀI KHOẢN": the first word solid, the rest outlined, as the other popups do.
+  const words = t(lang, "account").toUpperCase().split(" ");
+  const titleLead = words.length > 1 ? words[0] : "";
+  const titleRest = words.slice(1);
+
+  const selectTab = (next: AccountKind) => {
+    setTab(next);
+    setErrorKey(null);
+    setNotice(null);
   };
 
   return (
@@ -183,145 +209,117 @@ export function AccountModal({
       role="dialog"
       aria-modal="true"
       aria-label={t(lang, "account")}
+      // A stray click must not throw away a sign-in that is waiting on the browser.
       onClick={() => {
-        stopPolling();
-        onClose();
+        if (!signIn) onClose();
       }}
     >
-      <div className="modal-card compact" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-top-accent" aria-hidden="true" />
-        <div className="modal-header">
+      <div className="ax-card" onClick={(e) => e.stopPropagation()}>
+        <header className="vx-header">
           <div>
-            <span className="modal-kicker">01 // PLAYER IDENTITY</span>
-            <h2 className="modal-title">{t(lang, "account")}</h2>
-            <p className="modal-subtitle">
-              {lang === "vi"
-                ? "Tách biệt xác thực Microsoft OAuth (trình duyệt) và hồ sơ Offline cục bộ."
-                : "Separated Microsoft OAuth (browser PKCE) and local Offline profiles."}
-            </p>
+            <span className="news-eyebrow">01 // IS7MC</span>
+            <h2 className="news-title vx-title">
+              {titleLead && `${titleLead} `}
+              <span className="text-stroke-amber">{titleRest.join(" ") || words[0]}.</span>
+            </h2>
           </div>
-          <button
-            type="button"
-            className="modal-close"
-            onClick={() => {
-              stopPolling();
-              onClose();
-            }}
-            aria-label={t(lang, "close")}
-          >
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t(lang, "close")}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
-        </div>
+        </header>
 
-        <div className="modal-body">
-          <div className="segmented" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "microsoft"}
-              className={`seg-btn ${tab === "microsoft" ? "active" : ""}`}
-              onClick={() => {
-                setTab("microsoft");
-                setErrorMsg(null);
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <rect x="1" y="1" width="6.2" height="6.2" />
-                <rect x="8.8" y="1" width="6.2" height="6.2" />
-                <rect x="1" y="8.8" width="6.2" height="6.2" />
-                <rect x="8.8" y="8.8" width="6.2" height="6.2" />
-              </svg>
-              <span>Microsoft</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "offline"}
-              className={`seg-btn ${tab === "offline" ? "active" : ""}`}
-              onClick={() => {
-                setTab("offline");
-                setErrorMsg(null);
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-              </svg>
-              <span>Offline</span>
-            </button>
+        <div className="ax-body">
+          <div className="vx-toggle" role="tablist">
+            {(["microsoft", "offline"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                role="tab"
+                aria-selected={tab === kind}
+                className={tab === kind ? "active" : ""}
+                onClick={() => selectTab(kind)}
+              >
+                {kind === "microsoft" ? "Microsoft" : "Offline"}
+              </button>
+            ))}
           </div>
 
           {tab === "microsoft" ? (
             <div className="field-group">
-              <div className="inline-note">
-                <strong style={{ color: "var(--text-primary)" }}>{t(lang, "msTitle")}</strong>
-                <br />
-                {t(lang, "msDesc")}
-              </div>
-
-              {authSession && (
-                <div className="ms-code-card">
-                  <span className="ms-code-label">
-                    {lang === "vi" ? "ĐANG CHỜ TRÌNH DUYỆT XÁC THỰC" : "WAITING FOR BROWSER"}
-                  </span>
-                  <div className="ms-code-actions">
+              {signIn ? (
+                <div className="ax-wait" aria-live="polite">
+                  <ol className="ax-steps">
+                    {STEPS.map((key, index) => (
+                      <li
+                        key={key}
+                        className={index < step ? "done" : index === step ? "current" : ""}
+                        aria-current={index === step ? "step" : undefined}
+                      >
+                        {t(lang, key)}
+                      </li>
+                    ))}
+                  </ol>
+                  {signIn.method === "code" && (
                     <button
                       type="button"
-                      className="btn-primary sm"
-                      onClick={() => void onOpenExternal(authSession.auth_url)}
+                      className="ax-code"
+                      title={t(lang, "msCopyCode")}
+                      onClick={() => {
+                        void navigator.clipboard
+                          ?.writeText(signIn.code)
+                          .then(() => setNotice(t(lang, "msCopied")));
+                      }}
                     >
-                      {lang === "vi" ? "Mở lại trình duyệt" : "Reopen browser"}
+                      {signIn.code}
                     </button>
-                    <button type="button" className="btn-ghost" onClick={handleCancelAuth}>
+                  )}
+                  <div className="ax-actions">
+                    <button type="button" className="btn-primary sm" onClick={() => void onOpenExternal(signIn.url)}>
+                      {t(lang, signIn.method === "code" ? "msOpenLink" : "msReopen")}
+                    </button>
+                    <button type="button" className="btn-ghost" onClick={handleCancel}>
                       {t(lang, "cancel")}
                     </button>
                   </div>
                 </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary ax-wide"
+                    onClick={() => void startSignIn("browser")}
+                    disabled={busy}
+                  >
+                    {t(lang, "msStart")}
+                  </button>
+                  <div className="ax-links">
+                    <button type="button" onClick={() => void startSignIn("code")} disabled={busy}>
+                      {t(lang, "msUseCode")}
+                    </button>
+                    {(showClientId || Boolean(msClientId)) && (
+                      <button type="button" onClick={() => setShowClientId((v) => !v)}>
+                        Client ID
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
 
-              {pollStatus && <div className="inline-note success">{pollStatus}</div>}
-
-              {!authSession && (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{ width: "100%" }}
-                  onClick={() => void handleMicrosoft()}
-                  disabled={busy}
-                >
-                  {t(lang, "msStart")}
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="btn-ghost subtle"
-                style={{ width: "100%", height: 30, fontSize: 11 }}
-                onClick={() => setShowClientIdConfig((v) => !v)}
-              >
-                {lang === "vi"
-                  ? "Cấu hình Azure Client ID (IS7MC_MS_CLIENT_ID)"
-                  : "Configure Azure Client ID (IS7MC_MS_CLIENT_ID)"}
-              </button>
-
-              {showClientIdConfig && (
+              {showClientId && !signIn && (
                 <div className="ms-clientid-box">
-                  <p className="setting-desc" style={{ margin: 0 }}>
-                    {lang === "vi"
-                      ? "Tạo App Registration tại portal.azure.com (Personal MS accounts, thêm Redirect URI http://localhost cho Mobile & desktop applications), rồi xin duyệt tại aka.ms/mce-reviewappid."
-                      : "Register a Personal MS public-client app at portal.azure.com (add Redirect URI http://localhost under Mobile & desktop applications), then submit Minecraft API review at aka.ms/mce-reviewappid."}
-                  </p>
+                  <p className="setting-desc">{t(lang, "msClientIdHelp")}</p>
                   <input
                     className="input-ctrl"
                     type="text"
+                    aria-label="Azure Client ID"
                     placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                     value={clientIdInput}
                     onChange={(e) => setClientIdInput(e.target.value)}
                   />
-                  <div style={{ display: "flex", gap: 6, justifyContent: "space-between" }}>
+                  <div className="ax-actions between">
                     <button
                       type="button"
                       className="btn-ghost subtle"
@@ -332,8 +330,14 @@ export function AccountModal({
                     <button
                       type="button"
                       className="btn-primary sm"
-                      onClick={() => void handleSaveClientId()}
                       disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await onSaveMsClientId(clientIdInput.trim() || null);
+                          setShowClientId(false);
+                          setNotice(t(lang, "msClientIdSaved"));
+                        }, "error.save_failed")
+                      }
                     >
                       {t(lang, "save")}
                     </button>
@@ -342,60 +346,73 @@ export function AccountModal({
               )}
             </div>
           ) : (
-            <div className="field-group">
-              <label className="field-label" htmlFor="offline-name-input">
-                {t(lang, "offlinePlaceholder")}
-              </label>
+            <form
+              className="field-group"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  await onCreateOffline(offlineName);
+                  setOfflineName("");
+                }, "error.offline_name_chars");
+              }}
+            >
               <div className="offline-input-row">
-                <PlayerHead name={offlineName.trim() || null} size={36} />
+                <PlayerHead name={offlineName.trim() || null} size={38} />
                 <input
-                  id="offline-name-input"
                   className="input-ctrl"
                   type="text"
                   maxLength={16}
+                  aria-label={t(lang, "offlinePlaceholder")}
                   placeholder={t(lang, "offlinePlaceholder")}
                   value={offlineName}
                   onChange={(e) => setOfflineName(e.target.value)}
                 />
               </div>
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ width: "100%" }}
-                onClick={() => void handleCreateOffline()}
-                disabled={busy}
-              >
+              <button type="submit" className="btn-primary ax-wide" disabled={busy}>
                 {t(lang, "offlineCreate")}
               </button>
+            </form>
+          )}
+
+          {notice && <div className="inline-note success">{notice}</div>}
+          {errorKey && (
+            <div className="inline-note error" role="alert">
+              {t(lang, errorKey)}
             </div>
           )}
 
-          {errorMsg && <div className="inline-note error">{errorMsg}</div>}
-
           {accounts.length > 0 && (
             <div className="field-group">
-              <span className="field-label">02 // {t(lang, "savedAccounts").toUpperCase()}</span>
+              <span className="field-label">{t(lang, "savedAccounts")}</span>
               <div className="account-list">
                 {accounts.map((acc) => {
                   const isSelected = acc.account_id === activeAccountId;
                   return (
                     <div key={acc.account_id} className={`account-item ${isSelected ? "selected" : ""}`}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <div className="ax-who">
                         <PlayerHead name={acc.display_name} size={30} />
-                        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                          <strong style={{ fontSize: 13 }}>{acc.display_name}</strong>
+                        <div>
+                          <strong>{acc.display_name}</strong>
                           <span className="account-kind-label">{acc.kind.toUpperCase()}</span>
                         </div>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div className="ax-actions">
                         {isSelected ? (
                           <span className="status-badge stable">{t(lang, "active")}</span>
                         ) : (
-                          <button type="button" className="btn-ghost" onClick={() => void onSelect(acc.account_id)}>
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            onClick={() => void run(() => onSelect(acc.account_id), "error.save_failed")}
+                          >
                             {t(lang, "select")}
                           </button>
                         )}
-                        <button type="button" className="btn-ghost" onClick={() => void onRemove(acc.account_id)}>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          onClick={() => void run(() => onRemove(acc.account_id), "error.save_failed")}
+                        >
                           {t(lang, "remove")}
                         </button>
                       </div>

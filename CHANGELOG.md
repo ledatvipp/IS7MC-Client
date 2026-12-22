@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Version and account popups, Microsoft sign-in, pack download guard, PvP settings that stick
+- **UI:** version popup rebuilt in the news-deck style with far less text; account popup to match, showing sign-in progress (browser → Xbox Live → game profile) and a device-code option; new hero line; PvP module descriptions now say what each engine really does.
+- **Microsoft sign-in (`crates/account-core`):** the loopback listener reads whole requests (long codes and cookie headers were cut at 4 KiB), is no longer stalled by browser preconnects, also serves `::1`, and closes on Cancel or a new attempt. Network failures on token renewal are reported as such instead of "sign-in expired"; clearing the Client ID returns to the build's own; missing error strings added. Split into `callback.rs` / `chain.rs`, with the whole chain tested against a local mock.
+- **Horizon:** server resource-pack downloads dial only public addresses (spellings like `http://127.1/` and names resolving to the LAN got through before), redirects included. The held-item HUD widget also counts carried totems.
+- **PvP suite:** launching no longer overwrites what was changed in-game; a setting is written only when missing or when the launcher's own choice for it changes (`content_store::managed_settings`). Java Classic now turns toggle sprint / hurt cam back off when the module is switched off.
+- **Verification (local, Windows):** `pnpm typecheck` / `test` (9/9) / `build`, `cargo fmt --all --check`, clippy and tests for the changed crates pass. Real Microsoft login and in-game Horizon behaviour: NOT RUN.
+
 ### Fix Intel Iris Xe Vulkan Device-Lost Crash & Sync CI `alsa-sys` Failure
 - **Horizon graphics API env var & Intel iGPU DX12 auto-routing (`crates/native-adapter/src/lib.rs`, `crates/launcher-core/src/lib.rs`, `crates/launcher-core/src/hardware_tuner.rs`):**
   - Fixed `build_native_launch_spec` to emit `HORIZON_GRAPHICS_API` (which Horizon actually reads in `graphics.rs`) alongside `WGPU_BACKEND` for `vulkan` / `dx12` / `opengl`.

@@ -17,8 +17,11 @@ export interface PvpModuleMeta {
   group: "fps" | "pvp" | "qol";
   nameVi: string;
   nameEn: string;
+  /** What the module does on Java Classic, where it installs the mods in `fabricLabel`. */
   descVi: string;
   descEn: string;
+  /** What the launcher actually turns on in IS7 Horizon, where that differs. */
+  native?: { nameVi?: string; nameEn?: string; descVi: string; descEn: string };
   fabricLabel: string;
   rustLabel: string;
   keybindHint?: string;
@@ -65,10 +68,10 @@ export const PVP_PRESETS: PvpPresetMeta[] = [
     id: "pvp-pro",
     labelVi: "PvP Pro",
     labelEn: "PvP Pro",
-    tagVi: "FULL 1:1",
-    tagEn: "FULL 1:1",
-    descVi: "PvP + FPS kèm TotemCounter, Shulker, Đèn động & cảm giác 1.8.9.",
-    descEn: "PvP + FPS plus TotemCounter, Shulker, dynamic lights & 1.8.9 feel.",
+    tagVi: "ĐẦY ĐỦ",
+    tagEn: "FULL",
+    descVi: "PvP + FPS kèm đếm totem, đèn động & các tiện ích nâng cao.",
+    descEn: "PvP + FPS plus totem counter, dynamic lights & advanced extras.",
     fabricCount: "25+ mod",
     modules: [
       "fps-core",
@@ -131,8 +134,12 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     nameEn: "Network Stack",
     descVi: "Giảm CPU xử lý gói tin & ổn định ping khi PvP.",
     descEn: "Lower packet overhead & steadier multiplayer pacing.",
+    native: {
+      descVi: "Tự kết nối lại khi rớt mạng & luôn chừa kênh cho âm thanh giao diện.",
+      descEn: "Reconnects after a drop & keeps a sound channel free for the interface.",
+    },
     fabricLabel: "Krypton",
-    rustLabel: "Rust Native · Tokio Netcode · Auto-Reconnect · UI Sound Reserve",
+    rustLabel: "Rust Native · autoReconnect · uiSoundReserve",
   },
   {
     id: "fast-load",
@@ -141,8 +148,12 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     nameEn: "Fast Load & Quit",
     descVi: "Thoát thế giới tức thì & đổi ngôn ngữ không đóng băng.",
     descEn: "Instant world exit & zero-freeze language reload.",
+    native: {
+      descVi: "Giảm hạt: ẩn hạt vỡ khối. Horizon vốn đã nạp tài nguyên bất đồng bộ.",
+      descEn: "Fewer particles: hides block-break particles. Horizon already loads resources asynchronously.",
+    },
     fabricLabel: "FastQuit · Language Reload",
-    rustLabel: "Rust Native · Async Resource Loader",
+    rustLabel: "Rust Native · hideBlockParticles · particles:1",
   },
   // ── PvP HUD & Combat ──
   {
@@ -161,8 +172,12 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     group: "pvp",
     nameVi: "Tâm Ngắm & Viền Khối",
     nameEn: "Crosshair & Outline",
-    descVi: "Tâm chữ thập trắng + chấm giữa, đổi đỏ khi trỏ địch, viền cyan.",
-    descEn: "Crisp outlined crosshair turning red on target + cyan block outline.",
+    descVi: "Tâm ngắm & viền khối tuỳ chỉnh được trong game qua AxolotlClient.",
+    descEn: "Crosshair and block outline, adjustable in-game through AxolotlClient.",
+    native: {
+      descVi: "Tâm chữ thập trắng có viền & chấm giữa, đỏ khi trỏ địch, viền khối cyan.",
+      descEn: "Outlined white crosshair with a dot, red on a target, cyan block outline.",
+    },
     fabricLabel: "AxolotlClient Crosshair",
     rustLabel: "Rust Native · crosshair & outline",
   },
@@ -171,8 +186,12 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     group: "pvp",
     nameVi: "Low Fire · Khiên/Totem Gọn",
     nameEn: "Low Fire & Compact UI",
-    descVi: "Hạ lửa 40%, thu nhỏ khiên 70% & hiệu ứng totem 60%.",
-    descEn: "Lowers fire 40%, scales shield 70% & totem pop 60%.",
+    descVi: "Chỉnh lửa & khiên gọn trong game qua AxolotlClient.",
+    descEn: "Lower fire & shield, adjustable in-game through AxolotlClient.",
+    native: {
+      descVi: "Hạ lửa 40%, khiên còn 70%, hiệu ứng totem còn 60%.",
+      descEn: "Fire lowered 40%, shield at 70%, totem pop at 60%.",
+    },
     fabricLabel: "AxolotlClient Visuals",
     rustLabel: "Rust Native · lowFire:40 · shield:70%",
   },
@@ -181,8 +200,12 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     group: "pvp",
     nameVi: "Màu Hit & Số Enchant",
     nameEn: "Hit Tint & Numeric Enchants",
-    descVi: "Nhấn màu đỏ khi đánh trúng + hiện Sharpness 5 thay vì V.",
-    descEn: "Tuned hit flash tint + numeric enchantment levels.",
+    descVi: "Đổi màu khi đánh trúng qua AxolotlClient.",
+    descEn: "Hit tint through AxolotlClient.",
+    native: {
+      descVi: "Nhấn đỏ 40% khi đánh trúng & hiện Sharpness 5 thay vì V.",
+      descEn: "40% red hit flash & numeric enchantment levels.",
+    },
     fabricLabel: "AxolotlClient HitColor",
     rustLabel: "Rust Native · hit:40% · numericEnchants",
   },
@@ -211,9 +234,13 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     group: "pvp",
     nameVi: "Cảm Giác Đánh 1.8.9",
     nameEn: "1.8.9 Visual Feel",
-    descVi: "Dáng cầm, block-hit & crouch kiểu 1.8 (chỉ thị giác, sạch anti-cheat).",
-    descEn: "Visual-only 1.8.9 poses & snap sneak (packets untouched).",
-    fabricLabel: "Classic Visuals",
+    descVi: "Chỉ có trên IS7 Horizon; Java Classic chưa cài mod cho mục này.",
+    descEn: "IS7 Horizon only; Java Classic installs no mod for this yet.",
+    native: {
+      descVi: "Dáng cầm, block-hit & cúi kiểu 1.8 — chỉ thị giác, không đổi gói tin.",
+      descEn: "1.8 poses, block-hit & snap sneak — visual only, packets untouched.",
+    },
+    fabricLabel: "Chỉ Horizon",
     rustLabel: "Rust Native · combatFeel:legacy",
   },
   // ── Utilities & Visuals ──
@@ -244,10 +271,16 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     group: "qol",
     nameVi: "Chat, Kho Đồ & Thức Ăn",
     nameEn: "Chat, Inventory & Food",
-    descVi: "Hiện bão hòa thức ăn, kéo chuột mượt, avatar chat & gộp tin lặp.",
-    descEn: "Saturation preview, mouse tweaks, chat heads & compact chat.",
+    descVi: "Bão hòa thức ăn, kéo chuột trong kho đồ, avatar trong chat.",
+    descEn: "Food saturation, mouse tweaks in inventories, chat heads.",
+    native: {
+      nameVi: "Chat Tiện Ích",
+      nameEn: "Chat Tools",
+      descVi: "Giờ gửi, gộp tin lặp, chép tin, tìm Ctrl+F & chat trượt mượt.",
+      descEn: "Timestamps, compact repeats, copy, Ctrl+F search & smooth chat.",
+    },
     fabricLabel: "AppleSkin · Mouse Tweaks · Chat Heads",
-    rustLabel: "Rust Native · Chat QoL (Timestamp/Compact/Copy/Ctrl+F/Anim)",
+    rustLabel: "Rust Native · Timestamp · Compact · Copy · Ctrl+F",
   },
   {
     id: "totem-kit",
@@ -255,9 +288,15 @@ export const PVP_MODULES: PvpModuleMeta[] = [
     nameVi: "Bộ PvP Pro (Totem/Shulker)",
     nameEn: "Pro Kit (Totem/Shulker)",
     descVi: "Đếm totem, xem nhanh shulker box & menu cấu hình mod.",
-    descEn: "Totem pop counter, shulker previews & Mod Menu.",
+    descEn: "Totem counter, shulker previews & Mod Menu.",
+    native: {
+      nameVi: "Bộ Totem",
+      nameEn: "Totem Kit",
+      descVi: "Đếm totem mang theo (kể cả tay phụ) trên HUD & hiệu ứng totem 60%.",
+      descEn: "Carried totems (off hand included) counted on the HUD & 60% totem pop.",
+    },
     fabricLabel: "TotemCounter · ShulkerBoxTooltip · Mod Menu",
-    rustLabel: "Rust Native · Held/Totem Count · Totem 60% · Shulker Cache",
+    rustLabel: "Rust Native · Đếm totem · totemSize:60 · Shulker cache",
   },
   {
     id: "dynamic-lights",
