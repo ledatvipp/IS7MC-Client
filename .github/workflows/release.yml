@@ -1,4 +1,4 @@
-name: Release Windows & Linux x64
+name: Release Windows, Linux & Android
 
 on:
   push:
@@ -152,8 +152,58 @@ jobs:
           name: release-linux
           path: dist-linux/*
 
+  build-android:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install Android NDK and cargo-ndk
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked
+
+      - name: Build Rust core for arm64
+        run: cargo ndk -t arm64-v8a --platform 26 -o apps/android/app/src/main/jniLibs build --release --locked -p android-jni
+
+      - name: Unit tests and debug APK
+        run: gradle -p apps/android :app:testDebugUnitTest :app:assembleDebug --no-daemon
+
+      - name: Stage Android artifact
+        run: |
+          mkdir -p dist-android
+          version="${GITHUB_REF_NAME#v}"
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk "dist-android/IS7MC-Launcher-${version//\//-}-android-arm64-debug.apk"
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: dist-android/*
+          if-no-files-found: error
+
   publish-release:
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-android]
+    # A broken Android build must not hold back the desktop release.
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -171,6 +221,13 @@ jobs:
           name: release-linux
           path: dist-release
 
+      - name: Download Android artifact
+        if: needs.build-android.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-android
+          path: dist-release
+
       - name: Generate unified SHA256SUMS.txt & release notes
         shell: pwsh
         run: |
@@ -180,6 +237,7 @@ jobs:
             "ld-client-desktop-linux-x86_64",
             "ld-client-desktop-linux-x86_64.tar.gz"
           )
+          $targets += @(Get-ChildItem dist-release -Filter *.apk | ForEach-Object Name)
           $sums = @()
           foreach ($file in $targets) {
             $full = Join-Path "dist-release" $file
@@ -207,6 +265,7 @@ jobs:
             dist-release/ld-client-desktop.exe
             dist-release/ld-client-desktop-linux-x86_64
             dist-release/ld-client-desktop-linux-x86_64.tar.gz
+            dist-release/*.apk
             dist-release/SHA256SUMS.txt
             dist-release/CHANGELOG.md
           body_path: dist-release/RELEASE_NOTES.md
